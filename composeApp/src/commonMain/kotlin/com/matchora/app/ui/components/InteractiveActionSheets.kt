@@ -196,7 +196,7 @@ fun AutoSquadSheet(
                                     Text(listOfNotNull(player.position, "${player.rating} MMR").joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MColors.Ink500, maxLines = 1)
                                 }
                                 if (player.verified) {
-                                    Icon(Icons.Rounded.Verified, "Doğrulanmış profil", tint = MColors.Mint, modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Rounded.Verified, appText("Doğrulanmış profil"), tint = MColors.Mint, modifier = Modifier.size(18.dp))
                                 }
                             }
                         }
@@ -353,16 +353,16 @@ fun PlayerProfileSheet(
                                     }
                                     Spacer(modifier = Modifier.height(2.dp))
                                     val locationSegment = displayArea.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
-                                    val rankSegment = if (rank > 0) " · $rank. sırada" else ""
+                                    val rankSegment = if (rank > 0) " · ${appText("$rank. sırada")}" else ""
                                     Text(
-                                        text = "${sport.emoji} ${sport.label}$locationSegment$rankSegment",
+                                        text = "${sport.emoji} ${appText(sport.label)}$locationSegment$rankSegment",
                                         fontSize = 12.sp,
                                         color = Color(0xFFD0D9E4),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = "ATLET PASAPORTU: ${player.id.uppercase()} · ${activeRole}",
+                                        text = "${appText("ATLET PASAPORTU")}: ${player.id.uppercase()} · ${appText(activeRole)}",
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.Bold,
                                         letterSpacing = 0.5.sp,
@@ -396,7 +396,7 @@ fun PlayerProfileSheet(
                                     )
                                 }
                                 IconButton(onClick = onDismiss, modifier = Modifier.size(30.dp)) {
-                                    Icon(Icons.Rounded.Close, contentDescription = "Kapat", tint = Color(0xFFD0D9E4), modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Rounded.Close, contentDescription = appText("Kapat"), tint = Color(0xFFD0D9E4), modifier = Modifier.size(18.dp))
                                 }
                             }
                         }
@@ -528,10 +528,10 @@ fun PlayerProfileSheet(
                         val profileMeta = listOfNotNull(
                             if (isPreview) player.sports.firstOrNull()?.label ?: sport.label else sport.label,
                             activeRole,
-                            sideText?.let { "Baskın yön: $it" },
+                            sideText?.let { "Baskın yön: ${appText(it)}" },
                             jerseyNum?.let { "#$it" },
-                            "Reliability $reliabilityLabel",
-                            availText?.let { "Müsaitlik: $it" } ?: if (isPreview) (if (player.availableNow) "Şu an müsait" else "Planlı katılıma açık") else null,
+                            "Reliability ${appText(reliabilityLabel)}",
+                            availText?.let { "Müsaitlik: ${appText(it)}" } ?: if (isPreview) (if (player.availableNow) "Şu an müsait" else "Planlı katılıma açık") else null,
                             campusText?.let { "🎓 $it" },
                             companyText?.let { "🏢 $it" }
                         ).joinToString(" · ")
@@ -846,7 +846,7 @@ fun TournamentDetailSheet(
             item {
                 MSheetHeading(
                     title = tournament.name,
-                    subtitle = "${tournament.displaySportEmoji} ${tournament.displaySportLabel} · ${tournament.format} · ${tournament.dates}",
+                    subtitle = "${tournament.displaySportEmoji} ${appText(tournament.displaySportLabel)} · ${appText(tournament.format)} · ${tournament.dates}",
                     icon = Icons.Rounded.EmojiEvents,
                     onDismiss = onDismiss
                 )
@@ -1179,7 +1179,7 @@ fun TournamentDetailSheet(
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text("TURNUVA BİLGİLERİ", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MColors.Ink900)
                                 }
-                                Text("Format · ${tournament.format}", fontSize = 11.sp, color = MColors.Ink700, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text("Format · ${appText(tournament.format)}", fontSize = 11.sp, color = MColors.Ink700, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 Text("Tarih · ${tournament.dates}", fontSize = 11.sp, color = MColors.Ink700)
                                 Text("Katılım · ${tournament.requirement}", fontSize = 11.sp, color = MColors.Ink700, maxLines = 3, overflow = TextOverflow.Ellipsis)
                                 Text("Bilgi · ${tournament.feeNote}", fontSize = 11.sp, color = MColors.Ink700, maxLines = 3, overflow = TextOverflow.Ellipsis)
@@ -1209,7 +1209,8 @@ fun TournamentDetailSheet(
 
             // 5. Kayıt durumu & organizatör kontrolü
             if (tournament.championTeamId != null) item {
-                Text("🏆 Şampiyon: ${tournament.registrations.firstOrNull { it.teamId == tournament.championTeamId }?.name ?: "Turnuva tamamlandı"}", color = MColors.Brand, fontWeight = FontWeight.Bold)
+                val champion = tournament.registrations.firstOrNull { it.teamId == tournament.championTeamId }?.name ?: appText("Turnuva tamamlandı")
+                Text("🏆 Şampiyon: $champion", color = MColors.Brand, fontWeight = FontWeight.Bold)
             }
             if (canCancelTournament || (tournament.creatorId == DemoData.ME && tournament.status !in listOf("Tamamlandı", "İptal edildi"))) {
                 item {
@@ -1313,7 +1314,7 @@ fun SkillBreakdownDialog(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(skill.sport.emoji, fontSize = 24.sp)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("${skill.sport.label} derecesi", fontWeight = FontWeight.Bold)
+                Text("${appText(skill.sport.label)} derecesi", fontWeight = FontWeight.Bold)
             }
         },
         text = {
@@ -1324,11 +1325,11 @@ fun SkillBreakdownDialog(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Text("${skill.rating} MMR · ${skill.tier.label}", fontWeight = FontWeight.Bold, color = MColors.Brand)
+                        Text("${skill.rating} MMR · ${appText(skill.tier.label)}", fontWeight = FontWeight.Bold, color = MColors.Brand)
                         Text("Kazanma oranı %${skill.winRate}", fontSize = 12.sp, color = MColors.Ink700)
                         Text("${skill.verifiedMatches} doğrulanmış maç", fontSize = 12.sp, color = MColors.Ink700)
                         skill.position?.takeIf { it.isNotBlank() }?.let {
-                            Text("Pozisyon / oyun stili: $it", fontSize = 12.sp, color = MColors.Ink700)
+                            Text("Pozisyon / oyun stili: ${appText(it)}", fontSize = 12.sp, color = MColors.Ink700)
                         }
                         Text(
                             skill.localRank?.let { "${skill.localRank}. sıra · $area" } ?: "Yerel sıralama henüz oluşmadı",
@@ -1339,7 +1340,7 @@ fun SkillBreakdownDialog(
                 }
                 RatingPolicyButton()
                 if (nextTier != null && progress != null) {
-                    Text("${nextTier.minRating - skill.rating} MMR sonra ${nextTier.label}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MColors.Ink700)
+                    Text("${nextTier.minRating - skill.rating} MMR sonra ${appText(nextTier.label)}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MColors.Ink700)
                     LinearProgressIndicator(
                         progress = { progress },
                         modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),

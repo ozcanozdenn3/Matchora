@@ -587,7 +587,7 @@ fun EventDetailSheet(
                                 }
                                 MBadge(text = "R:${p.reliabilityLabel}", textColor = MColors.Mint, backgroundColor = MColors.MintTint)
                                 if (isHost && canManageRoster && pid != event.hostId) IconButton(onClick = { removalTarget = p }) {
-                                    Icon(Icons.Rounded.PersonRemove, contentDescription = "${p.name} kadrodan çıkar", tint = MColors.Rose, modifier = Modifier.size(20.dp))
+                                    Icon(Icons.Rounded.PersonRemove, contentDescription = appText("${p.name} kadrodan çıkar"), tint = MColors.Rose, modifier = Modifier.size(20.dp))
                                 }
                                 if (p.chemistry != null) {
                                     Spacer(modifier = Modifier.width(6.dp))

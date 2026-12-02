@@ -7,12 +7,15 @@ import com.matchora.app.data.AndroidBackendRuntime
 import com.matchora.app.state.SportEvent
 
 actual fun shareEventInvitation(event: SportEvent) {
-    shareText("Maç davetini paylaş", eventInvitationText(event))
+    val lang = com.matchora.app.data.DeviceEventBridge.currentLanguageTag
+    shareText(com.matchora.app.state.appUiText("Maç davetini paylaş", lang), eventInvitationText(event))
 }
 
 actual fun shareText(title: String, text: String) {
+    val lang = com.matchora.app.data.DeviceEventBridge.currentLanguageTag
+    val localizedTitle = com.matchora.app.state.appUiText(title, lang)
     val intent = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, text) }
-    runCatching { AndroidBackendRuntime.context.startActivity(Intent.createChooser(intent, title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    runCatching { AndroidBackendRuntime.context.startActivity(Intent.createChooser(intent, localizedTitle).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 }
 actual fun openEventDirections(event: SportEvent): Boolean = runCatching {
     check(!isOnlineMeeting(event))

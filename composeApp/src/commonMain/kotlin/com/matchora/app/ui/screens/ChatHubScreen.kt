@@ -1,6 +1,7 @@
 @file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 package com.matchora.app.ui.screens
 
+import com.matchora.app.ui.components.appText
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -792,7 +793,7 @@ fun ChatHubScreen(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.AddAPhoto,
-                                        contentDescription = "Fotoğraf Ekle",
+                                        contentDescription = appText("Fotoğraf Ekle"),
                                         tint = Color(0xFFFFB37B),
                                         modifier = Modifier.size(15.dp)
                                     )
@@ -1003,7 +1004,7 @@ fun ChatHubScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = if (activeTyping.isNotEmpty()) "Yazıyor…" else if (active.type == ThreadType.DIRECT) "Sporcu Pasaportu için tıkla 🪪" else "${active.memberCount} kişi · ${active.type.label}",
+                            text = if (activeTyping.isNotEmpty()) "Yazıyor…" else if (active.type == ThreadType.DIRECT) "Sporcu Pasaportu için tıkla 🪪" else "${active.memberCount} kişi · ${appText(active.type.label)}",
                             style = MaterialTheme.typography.bodySmall,
                             color = if (active.type == ThreadType.DIRECT) MColors.BrandDeep else MColors.Ink500
                         )
@@ -1151,7 +1152,7 @@ fun ChatHubScreen(
                                 Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                                     Icon(
                                         imageVector = Icons.Rounded.AddPhotoAlternate,
-                                        contentDescription = "Galeriden Fotoğraf Gönder",
+                                        contentDescription = appText("Galeriden Fotoğraf Gönder"),
                                         tint = Color(0xFFFFB37B),
                                         modifier = Modifier.size(20.dp)
                                     )
@@ -1231,7 +1232,7 @@ fun ChatHubScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Text(
-                                text = if (active.locked) "Bu sohbet yalnızca katılımcılara açık." else "${active.type.label} · ${active.memberCount} kişi",
+                                text = if (active.locked) "Bu sohbet yalnızca katılımcılara açık." else "${appText(active.type.label)} · ${active.memberCount} kişi",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MColors.Ink500,
                                 modifier = Modifier.weight(1f)
@@ -1434,6 +1435,7 @@ private fun GridMemoryExploreTile(
     onClick: () -> Unit,
     onLike: () -> Unit
 ) {
+    val rejectedLabel = appText("Reddedildi")
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(18.dp),
@@ -1470,7 +1472,7 @@ private fun GridMemoryExploreTile(
                             post.distanceKm?.let { append(" · ≈$it km") }
                             when (post.status) {
                                 "pending" -> append(" · ⏳")
-                                "rejected" -> append(" · Red")
+                                "rejected" -> append(" · $rejectedLabel")
                             }
                         },
                         fontSize = 10.sp,
@@ -1806,7 +1808,7 @@ private fun CreateMemoryPostSheet(
                                         modifier = Modifier.size(15.dp)
                                     )
                                     Text(
-                                        text = if (pickedBitmap != null) "Fotoğrafı Değiştir" else "Galeriden Fotoğraf Seç",
+                                        text = if (pickedBitmap != null) "Fotoğrafı Değiştir" else "Fotoğraf Seç veya Çek",
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = Color.White
@@ -1952,7 +1954,8 @@ private fun MemoryDetailSheet(
                     Surface(shape = RoundedCornerShape(10.dp), color = MColors.SurfaceSunken, border = BorderStroke(1.dp, MColors.Line), modifier = Modifier.fillMaxWidth()) {
                         Text(
                             if (post.status == "rejected") {
-                                "Bu paylaşım yayınlanmadı${post.moderationReason?.let { ": $it" }.orEmpty()}. Düzenleyip yeniden incelemeye gönderebilirsin."
+                                post.moderationReason?.let { "Bu paylaşım yayınlanmadı: $it. Düzenleyip yeniden incelemeye gönderebilirsin." }
+                                    ?: "Bu paylaşım yayınlanmadı. Düzenleyip yeniden incelemeye gönderebilirsin."
                             } else "Paylaşımın içerik incelemesi bekliyor.",
                             style = MaterialTheme.typography.bodySmall, color = MColors.Ink600, modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
                         )
@@ -2008,10 +2011,11 @@ private fun MemoryDetailSheet(
                         )
                     }
 
-                    if (threads.isNotEmpty() && selectedThread != null) {
+                    val activeThread = selectedThread
+                    if (threads.isNotEmpty() && activeThread != null) {
                         MFloatingDropdownBox(
                             label = "Sohbet Odasına Gönder",
-                            selectedValue = selectedThread!!,
+                            selectedValue = activeThread,
                             options = threads,
                             optionLabel = { "${it.emoji} ${it.title}" },
                             onSelect = { selectedThread = it },
@@ -2061,9 +2065,9 @@ private fun MemoryDetailSheet(
                         }
 
                         // Sohbette Paylaş Butonu (Genişlik ve yazısı tam sığacak şekilde optimize edildi)
-                        if (selectedThread != null) {
+                        if (activeThread != null) {
                             Surface(
-                                onClick = { onShareToThread(selectedThread!!.id) },
+                                onClick = { onShareToThread(activeThread.id) },
                                 shape = RoundedCornerShape(13.dp),
                                 color = MColors.BrandDeep,
                                 shadowElevation = 4.dp,

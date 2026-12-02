@@ -13,6 +13,29 @@ import platform.darwin.dispatch_async
 import platform.darwin.dispatch_get_main_queue
 import kotlin.coroutines.resume
 
+internal fun activeIosTopViewController(): UIViewController? {
+    val activeScene = UIApplication.sharedApplication.connectedScenes
+        .filterIsInstance<UIWindowScene>()
+        .firstOrNull { it.activationState == UISceneActivationStateForegroundActive }
+        ?: UIApplication.sharedApplication.connectedScenes.filterIsInstance<UIWindowScene>().firstOrNull()
+    val sceneWindows = activeScene?.windows?.filterIsInstance<UIWindow>().orEmpty()
+    val window = sceneWindows.firstOrNull { it.isKeyWindow() && !it.hidden }
+        ?: sceneWindows.firstOrNull { !it.hidden && it.rootViewController != null }
+        ?: UIApplication.sharedApplication.keyWindow
+        ?: UIApplication.sharedApplication.windows.filterIsInstance<UIWindow>().firstOrNull { it.isKeyWindow() }
+    val root = window?.rootViewController ?: return null
+    var top: UIViewController = root
+    while (true) {
+        val next = top.presentedViewController
+        if (next != null && !next.isBeingDismissed()) {
+            top = next
+        } else {
+            break
+        }
+    }
+    return top
+}
+
 actual fun shareAccountExport(content: String) {
     val folder = NSTemporaryDirectory() + "matchora-exports/"
     val files = NSFileManager.defaultManager
@@ -20,10 +43,8 @@ actual fun shareAccountExport(content: String) {
     (files.contentsOfDirectoryAtPath(folder, error = null) as? List<*>)?.forEach { files.removeItemAtPath(folder + it.toString(), error = null) }
     val path = folder + "matchora-account.json"
     check(NSString.create(string = content).writeToFile(path, atomically = true, encoding = NSUTF8StringEncoding, error = null)) { "Dışa aktarma dosyası oluşturulamadı." }
-    val root = (UIApplication.sharedApplication.keyWindow
-        ?: UIApplication.sharedApplication.windows.filterIsInstance<UIWindow>().firstOrNull { it.isKeyWindow() })?.rootViewController
+    val top = activeIosTopViewController()
         ?: error("Paylaşım penceresi açılamadı. Tekrar deneyebilirsin.")
-    val top = generateSequence(root) { it.presentedViewController }.last()
     val sheet = UIActivityViewController(listOf(NSURL.fileURLWithPath(path)), null)
     sheet.popoverPresentationController?.sourceView = top.view
     top.presentViewController(sheet, animated = true, completion = null)
@@ -38,6 +59,9 @@ actual fun rememberAppActive(): Boolean {
             active = true
             if (CLLocationManager.authorizationStatus() !in listOf(kCLAuthorizationStatusAuthorizedAlways, kCLAuthorizationStatusAuthorizedWhenInUse))
                 DeviceLocationState.current.value = null
+            if (com.matchora.app.data.DeviceEventBridge.nativeServicesEnabled) {
+                UIApplication.sharedApplication.registerForRemoteNotifications()
+            }
         }
         val paused = center.addObserverForName(UIApplicationWillResignActiveNotification, null, NSOperationQueue.mainQueue) { active = false }
         onDispose { center.removeObserver(resumed); center.removeObserver(paused) }
@@ -193,12 +217,24 @@ actual fun rememberLocationRequester(requestPermission: Boolean, onResult: (Loca
 actual fun rememberNotificationPermissionRequester(onResult: (Boolean) -> Unit): () -> Unit {
     val callback by rememberUpdatedState(onResult)
     return {
-        UNUserNotificationCenter.currentNotificationCenter().requestAuthorizationWithOptions(
-            UNAuthorizationOptionAlert or UNAuthorizationOptionBadge or UNAuthorizationOptionSound
-        ) { granted, _ ->
-            dispatch_async(dispatch_get_main_queue()) {
-                UIApplication.sharedApplication.registerForRemoteNotifications()
-                callback(granted)
+        UNUserNotificationCenter.currentNotificationCenter().getNotificationSettingsWithCompletionHandler { settings ->
+            val status = settings?.authorizationStatus
+            if (status == UNAuthorizationStatusDenied) {
+                dispatch_async(dispatch_get_main_queue()) { callback(false) }
+            } else if (status == UNAuthorizationStatusAuthorized || status == UNAuthorizationStatusProvisional) {
+                dispatch_async(dispatch_get_main_queue()) {
+                    UIApplication.sharedApplication.registerForRemoteNotifications()
+                    callback(true)
+                }
+            } else {
+                UNUserNotificationCenter.currentNotificationCenter().requestAuthorizationWithOptions(
+                    UNAuthorizationOptionAlert or UNAuthorizationOptionBadge or UNAuthorizationOptionSound
+                ) { granted, _ ->
+                    dispatch_async(dispatch_get_main_queue()) {
+                        if (granted) UIApplication.sharedApplication.registerForRemoteNotifications()
+                        callback(granted)
+                    }
+                }
             }
         }
     }
@@ -211,6 +247,21 @@ actual fun hasForegroundLocationPermission(): Boolean {
 
 private const val INITIAL_NOTIFICATION_PROMPT_KEY = "matchora.initial_notification_prompted"
 private const val INITIAL_LOCATION_PROMPT_KEY = "matchora.initial_location_prompted"
+private const val APP_LANGUAGE_KEY = "matchora.app_language"
+
+actual fun loadPreferredAppLanguage(): String? =
+    NSUserDefaults.standardUserDefaults.stringForKey(APP_LANGUAGE_KEY)
+
+actual fun savePreferredAppLanguage(languageTag: String) {
+    NSUserDefaults.standardUserDefaults.setObject(languageTag, forKey = APP_LANGUAGE_KEY)
+}
+
+actual fun deviceAppLanguageTag(): String =
+    (NSLocale.preferredLanguages.firstOrNull() as? String)
+        ?: NSLocale.currentLocale.localeIdentifier.toString()
+
+@Suppress("UNUSED_PARAMETER")
+actual fun refreshSystemNotificationLanguage(languageTag: String) {}
 
 actual fun hasPromptedInitialNotificationPermission(): Boolean =
     NSUserDefaults.standardUserDefaults.boolForKey(INITIAL_NOTIFICATION_PROMPT_KEY)

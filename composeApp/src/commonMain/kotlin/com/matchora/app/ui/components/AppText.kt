@@ -1,0 +1,181 @@
+package com.matchora.app.ui.components
+
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.text.modifiers.TextAutoSizeLayoutScope
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.Text as MaterialText
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.takeOrElse
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.isSpecified
+import androidx.compose.ui.unit.sp
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
+import com.matchora.app.state.LocalAppLanguage
+import com.matchora.app.state.appUiCatalog
+import com.matchora.app.state.appUiText
+
+@Composable
+fun appText(text: String): String = appUiText(text, LocalAppLanguage.current.tag)
+
+@Composable
+fun appText(text: AnnotatedString): AnnotatedString = appUiText(text, LocalAppLanguage.current.tag)
+
+@Composable
+fun Text(
+    text: String,
+    modifier: Modifier = Modifier,
+    color: Color = Color.Unspecified,
+    fontSize: TextUnit = TextUnit.Unspecified,
+    fontStyle: FontStyle? = null,
+    fontWeight: FontWeight? = null,
+    fontFamily: FontFamily? = null,
+    letterSpacing: TextUnit = TextUnit.Unspecified,
+    textDecoration: TextDecoration? = null,
+    textAlign: TextAlign? = null,
+    lineHeight: TextUnit = TextUnit.Unspecified,
+    overflow: TextOverflow = TextOverflow.Clip,
+    softWrap: Boolean = true,
+    maxLines: Int = Int.MAX_VALUE,
+    minLines: Int = 1,
+    onTextLayout: (TextLayoutResult) -> Unit = {},
+    style: TextStyle = LocalTextStyle.current
+) {
+    LocalizedText(
+        AnnotatedString(text), modifier, color, fontSize, fontStyle, fontWeight, fontFamily, letterSpacing, textDecoration,
+        textAlign, lineHeight, overflow, softWrap, maxLines, minLines, onTextLayout, style
+    )
+}
+
+@Composable
+fun Text(
+    text: AnnotatedString,
+    modifier: Modifier = Modifier,
+    color: Color = Color.Unspecified,
+    fontSize: TextUnit = TextUnit.Unspecified,
+    fontStyle: FontStyle? = null,
+    fontWeight: FontWeight? = null,
+    fontFamily: FontFamily? = null,
+    letterSpacing: TextUnit = TextUnit.Unspecified,
+    textDecoration: TextDecoration? = null,
+    textAlign: TextAlign? = null,
+    lineHeight: TextUnit = TextUnit.Unspecified,
+    overflow: TextOverflow = TextOverflow.Clip,
+    softWrap: Boolean = true,
+    maxLines: Int = Int.MAX_VALUE,
+    minLines: Int = 1,
+    onTextLayout: (TextLayoutResult) -> Unit = {},
+    style: TextStyle = LocalTextStyle.current
+) {
+    LocalizedText(
+        text, modifier, color, fontSize, fontStyle, fontWeight, fontFamily, letterSpacing, textDecoration,
+        textAlign, lineHeight, overflow, softWrap, maxLines, minLines, onTextLayout, style
+    )
+}
+
+/**
+ * The app's single text sink: localizes [text] and, when the translation replaced the Turkish
+ * source, lets it shrink instead of clipping, wrapping past its line limit or being ellipsized.
+ * Layouts are sized for the Turkish copy, so untranslated text (Turkish UI, user content, numbers)
+ * keeps the stock Material behaviour.
+ */
+@Composable
+internal fun LocalizedText(
+    text: AnnotatedString,
+    modifier: Modifier,
+    color: Color,
+    fontSize: TextUnit,
+    fontStyle: FontStyle?,
+    fontWeight: FontWeight?,
+    fontFamily: FontFamily?,
+    letterSpacing: TextUnit,
+    textDecoration: TextDecoration?,
+    textAlign: TextAlign?,
+    lineHeight: TextUnit,
+    overflow: TextOverflow,
+    softWrap: Boolean,
+    maxLines: Int,
+    minLines: Int,
+    onTextLayout: (TextLayoutResult) -> Unit,
+    style: TextStyle
+) {
+    val languageTag = LocalAppLanguage.current.tag
+    val catalog = appUiCatalog
+    val localized = remember(text, languageTag, catalog) { appUiText(text, languageTag) }
+    if (localized.text == text.text) {
+        MaterialText(
+            localized, modifier, color, fontSize, fontStyle, fontWeight, fontFamily, letterSpacing, textDecoration,
+            textAlign, lineHeight, overflow, softWrap, maxLines, minLines, onTextLayout = onTextLayout, style = style
+        )
+        return
+    }
+
+    // Same style resolution as material3.Text.
+    val textColor = color.takeOrElse { style.color.takeOrElse { LocalContentColor.current } }
+    val merged = style.merge(
+        color = textColor,
+        fontSize = fontSize,
+        fontWeight = fontWeight,
+        textAlign = textAlign ?: TextAlign.Unspecified,
+        lineHeight = lineHeight,
+        fontFamily = fontFamily,
+        textDecoration = textDecoration,
+        fontStyle = fontStyle,
+        letterSpacing = letterSpacing
+    )
+    val designSize = if (merged.fontSize.isSpecified && merged.fontSize.isSp) merged.fontSize else DefaultFontSize
+    // Keep the line spacing proportional so a smaller font also needs less height.
+    val scalable = if (merged.lineHeight.isSpecified && merged.lineHeight.isSp) {
+        merged.copy(lineHeight = (merged.lineHeight.value / designSize.value).em)
+    } else merged
+    BasicText(
+        text = localized,
+        modifier = modifier,
+        style = scalable,
+        onTextLayout = onTextLayout,
+        overflow = overflow,
+        softWrap = softWrap,
+        maxLines = maxLines,
+        minLines = minLines,
+        autoSize = remember(designSize) { ShrinkToFit(designSize) }
+    )
+}
+
+private val DefaultFontSize = 14.sp
+private const val MinFontScale = 0.6f
+private const val MinFontSizeSp = 7f
+
+/** Uses [designSize] whenever the text fits; otherwise the largest smaller size that does, down to [MinFontScale]. */
+private class ShrinkToFit(private val designSize: TextUnit) : TextAutoSize {
+    override fun TextAutoSizeLayoutScope.getFontSize(constraints: Constraints, text: AnnotatedString): TextUnit {
+        if (!performLayout(constraints, text, designSize).overflows()) return designSize
+        var fits = minOf(designSize.value, maxOf(designSize.value * MinFontScale, MinFontSizeSp))
+        var tooBig = designSize.value
+        if (performLayout(constraints, text, fits.sp).overflows()) return fits.sp
+        repeat(4) {
+            val candidate = (fits + tooBig) / 2f
+            if (performLayout(constraints, text, candidate.sp).overflows()) tooBig = candidate else fits = candidate
+        }
+        return fits.sp
+    }
+
+    override fun equals(other: Any?): Boolean = other is ShrinkToFit && other.designSize == designSize
+    override fun hashCode(): Int = designSize.hashCode()
+}
+
+private fun TextLayoutResult.overflows(): Boolean =
+    didOverflowWidth || didOverflowHeight || (lineCount > 0 && isLineEllipsized(lineCount - 1))

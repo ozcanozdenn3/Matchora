@@ -353,7 +353,7 @@ private fun ProviderButton(title: String, action: () -> Unit, color: Color, ink:
 
 @Composable
 private fun AuthHeader(title: String, subtitle: String, onDismiss: () -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Surface(shape = RoundedCornerShape(12.dp), color = MColors.BrandTint) {
             Icon(Icons.Rounded.SportsSoccer, null, Modifier.padding(10.dp).size(23.dp), tint = MColors.BrandDeep)
         }
@@ -361,7 +361,8 @@ private fun AuthHeader(title: String, subtitle: String, onDismiss: () -> Unit) {
             Text(title, style = MaterialTheme.typography.headlineSmall, color = MColors.Ink900)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MColors.Ink500)
         }
-        IconButton(onClick = onDismiss, modifier = Modifier.size(44.dp)) { Icon(Icons.Rounded.Close, "Kapat", tint = MColors.Ink500) }
+        AppLanguagePill()
+        IconButton(onClick = onDismiss, modifier = Modifier.size(44.dp)) { Icon(Icons.Rounded.Close, appText("Kapat"), tint = MColors.Ink500) }
     }
 }
 
@@ -379,7 +380,7 @@ private fun PassportSetupView(draft: PassportDraft, onDraft: (PassportDraft) -> 
     val titles = listOf("Kimlik", "Spor & rol", "Tercihler")
     Column(Modifier.fillMaxWidth().fillMaxHeight(.92f).imePadding()) {
         Column(Modifier.padding(horizontal = 22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            AuthHeader("Sporcu pasaportun", "${section + 1} / 3 · ${titles[section]}", onBack)
+            AuthHeader("Sporcu pasaportun", "${section + 1} / 3 · ${appText(titles[section])}", onBack)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 titles.forEachIndexed { index, _ -> Box(Modifier.weight(1f).height(3.dp).background(if (index <= section) MColors.Brand else MColors.Line, CircleShape)) }
             }
@@ -394,7 +395,7 @@ private fun PassportSetupView(draft: PassportDraft, onDraft: (PassportDraft) -> 
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(draft.name.ifBlank { "Sahadaki yerin hazır" }, color = Color.White, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("${draft.sport.emoji} ${draft.sport.label} · ${draft.district}", color = Color(0xFFB8C7CE), style = MaterialTheme.typography.bodySmall)
+                        Text("${draft.sport.emoji} ${appText(draft.sport.label)} · ${draft.district}", color = Color(0xFFB8C7CE), style = MaterialTheme.typography.bodySmall)
                         Text("SPORCU PASAPORTU · $provider", color = Color(0xFFE1C49D), fontSize = 9.sp, letterSpacing = 1.sp)
                     }
                 }
@@ -441,8 +442,8 @@ private fun PassportSetupView(draft: PassportDraft, onDraft: (PassportDraft) -> 
                     }
                     MCard(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("${draft.sport.emoji} ${draft.sport.label} · ${draft.position}", style = MaterialTheme.typography.titleMedium)
-                            Text("${draft.level.label} · ${draft.city} / ${draft.district}", color = MColors.Ink500, style = MaterialTheme.typography.bodySmall)
+                            Text("${draft.sport.emoji} ${appText(draft.sport.label)} · ${appText(draft.position)}", style = MaterialTheme.typography.titleMedium)
+                            Text("${appText(draft.level.label)} · ${draft.city} / ${draft.district}", color = MColors.Ink500, style = MaterialTheme.typography.bodySmall)
                         }
                     }
                     AppLegalLinks()
@@ -474,7 +475,7 @@ private fun PassportSetupView(draft: PassportDraft, onDraft: (PassportDraft) -> 
                 error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MColors.Rose) }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedIconButton(onClick = { if (section == 0) onBack() else onSection(section - 1) }, modifier = Modifier.size(50.dp), shape = RoundedCornerShape(14.dp)) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Geri") }
-                    MButton(if (section < 2) "Devam et · ${titles[section + 1]}" else "Pasaportumu oluştur", {
+                    MButton(if (section < 2) "Devam et · ${appText(titles[section + 1])}" else "Pasaportumu oluştur", {
                         val validation = if (section == 0) draft.identityError() else if (section == 2) draft.identityError() ?: draft.preferencesError() else null
                         if (validation != null) error = validation else if (section < 2) onSection(section + 1) else onSave()
                     }, Modifier.weight(1f), icon = if (section == 2) Icons.Rounded.Check else null, enabled = !busy && (section < 2 || !legalRequired || legalAccepted))
@@ -626,7 +627,7 @@ private fun TimePickerMenu(
                 }
                 Icon(
                     imageVector = if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
-                    contentDescription = "Saat Menüsü",
+                    contentDescription = appText("Saat Menüsü"),
                     tint = MColors.Ink500,
                     modifier = Modifier.size(18.dp)
                 )

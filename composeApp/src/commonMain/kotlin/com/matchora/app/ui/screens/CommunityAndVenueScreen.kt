@@ -1,5 +1,6 @@
 package com.matchora.app.ui.screens
 
+import com.matchora.app.ui.components.appText
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -82,15 +83,15 @@ fun CommunityAndVenueScreen(
     pendingWithdrawApp?.let { targetApp ->
         AlertDialog(
             onDismissRequest = { pendingWithdrawApp = null },
-            title = { Text("Tesis başvurusu geri çekilsin mi?") },
-            text = { Text("Bekleyen tesis başvurunu iptal etmek istediğine emin misin?") },
+            title = { Text(appText("Tesis başvurusu geri çekilsin mi?")) },
+            text = { Text(appText("Bekleyen tesis başvurunu iptal etmek istediğine emin misin?")) },
             confirmButton = {
                 TextButton(onClick = {
                     withdrawCommand("venue.application.withdraw", apiPayload("applicationId" to targetApp.s("id"), "expectedVersion" to targetApp.i("version", 1)))
                     pendingWithdrawApp = null
-                }) { Text("Geri çek", color = MColors.Rose) }
+                }) { Text(appText("Geri çek"), color = MColors.Rose) }
             },
-            dismissButton = { TextButton(onClick = { pendingWithdrawApp = null }) { Text("Vazgeç") } }
+            dismissButton = { TextButton(onClick = { pendingWithdrawApp = null }) { Text(appText("Vazgeç")) } }
         )
     }
     LaunchedEffect(initialTab) { selectedTab = initialTab.coerceIn(0, 1) }
@@ -184,14 +185,8 @@ fun CommunityAndVenueScreen(
             0 -> {
                 // ═══════════════ TAB 0: TEK DERLİ TOPLU FİLTRE KARTI ═══════════════
                 item {
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = Color.White,
-                        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
+                    MFilterPanel {
                         Column(
-                            modifier = Modifier.padding(10.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Row(
@@ -219,12 +214,12 @@ fun CommunityAndVenueScreen(
                                     ) {
                                         Icon(
                                             imageVector = Icons.Rounded.FlightTakeoff,
-                                            contentDescription = "Seyahat modu",
+                                            contentDescription = appText("Seyahat modu"),
                                             tint = if (travelModeActive) Color(0xFFFFB37B) else MColors.BrandDeep,
                                             modifier = Modifier.size(15.dp)
                                         )
                                         Text(
-                                            text = if (travelModeActive) travelCity.ifBlank { "Seyahat açık" } else "Seyahat modu",
+                                            text = appText(if (travelModeActive) travelCity.ifBlank { "Seyahat açık" } else "Seyahat modu"),
                                             fontSize = 11.5.sp,
                                             fontWeight = if (travelModeActive) FontWeight.Bold else FontWeight.SemiBold,
                                             color = if (travelModeActive) Color.White else MColors.Ink700,
@@ -235,7 +230,7 @@ fun CommunityAndVenueScreen(
                                         if (travelModeActive) {
                                             Icon(
                                                 imageVector = Icons.Rounded.Close,
-                                                contentDescription = "Seyahat modunu kapat",
+                                                contentDescription = appText("Seyahat modunu kapat"),
                                                 tint = Color.White.copy(alpha = 0.85f),
                                                 modifier = Modifier
                                                     .size(15.dp)
@@ -289,7 +284,7 @@ fun CommunityAndVenueScreen(
                     item {
                         MSubCard {
                             Text(
-                                text = if (activeCommunityCity != null) "$activeCommunityCity içinde uygun topluluk bulunamadı." else "Bu filtrede uygun topluluk bulunamadı.",
+                                text = appText(if (activeCommunityCity != null) "$activeCommunityCity içinde uygun topluluk bulunamadı." else "Bu filtrede uygun topluluk bulunamadı."),
                                 modifier = Modifier.fillMaxWidth().padding(14.dp),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MColors.Ink600
@@ -321,14 +316,8 @@ fun CommunityAndVenueScreen(
             1 -> {
                 // ═══════════════ TAB 1: TEK DERLİ TOPLU TESİS FİLTRE KARTI ═══════════════
                 item {
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = Color.White,
-                        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
+                    MFilterPanel {
                         Column(
-                            modifier = Modifier.padding(10.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             MCompactSportPill(
@@ -419,8 +408,11 @@ fun CommunityAndVenueScreen(
                 if (scopedVenues.isEmpty()) {
                     item {
                         MSubCard {
+                            val emptyVenueText = maxVenueRadiusKm?.let {
+                                appText("$currentCity için $it km içinde uygun tesis bulunamadı.")
+                            } ?: appText("$currentCity için uygun tesis bulunamadı.")
                             Text(
-                                text = "$currentCity için ${maxVenueRadiusKm?.let { "$it km içinde " }.orEmpty()}uygun tesis bulunamadı.",
+                                text = emptyVenueText,
                                 modifier = Modifier.fillMaxWidth().padding(14.dp),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MColors.Ink600
@@ -452,14 +444,14 @@ fun CommunityAndVenueScreen(
     leaveCommunityConfirm?.let { community ->
         AlertDialog(
             onDismissRequest = { leaveCommunityConfirm = null },
-            title = { Text("Topluluktan ayrıl?") },
-            text = { Text("${community.name} üyeliğinden ayrılmak istediğine emin misin?") },
+            title = { Text(appText("Topluluktan ayrıl?")) },
+            text = { Text(appText("${community.name} üyeliğinden ayrılmak istediğine emin misin?")) },
             confirmButton = {
                 TextButton(onClick = { onJoinCommunity(community); leaveCommunityConfirm = null }) {
-                    Text("Ayrıl", color = MColors.Rose)
+                    Text(appText("Ayrıl"), color = MColors.Rose)
                 }
             },
-            dismissButton = { TextButton(onClick = { leaveCommunityConfirm = null }) { Text("Vazgeç") } }
+            dismissButton = { TextButton(onClick = { leaveCommunityConfirm = null }) { Text(appText("Vazgeç")) } }
         )
     }
 
@@ -482,7 +474,7 @@ fun CommunityAndVenueScreen(
                 item {
                     MSheetHeading(
                         title = fresh.name,
-                        subtitle = "${fresh.city} · ${fresh.area} · ${fresh.type.label}",
+                        subtitle = "${fresh.city} · ${fresh.area} · ${appText(fresh.type.label)}",
                         icon = Icons.Rounded.Hub,
                         onDismiss = { detailCommunity = null }
                     )
@@ -514,7 +506,7 @@ fun CommunityAndVenueScreen(
                                 }
                             }
                             Text(
-                                text = fresh.description.ifBlank { "Yerel sporcuları aynı çatı altında buluşturan topluluk ağı." },
+                                text = fresh.description.ifBlank { appText("Yerel sporcuları aynı çatı altında buluşturan topluluk ağı.") },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MColors.Ink700
                             )
@@ -527,7 +519,7 @@ fun CommunityAndVenueScreen(
                                             border = BorderStroke(1.dp, Color(0xFFE2E8F0))
                                         ) {
                                             Text(
-                                                text = "${sport.emoji} ${sport.label}",
+                                                text = "${sport.emoji} ${appText(sport.label)}",
                                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                                 fontSize = 10.5.sp,
                                                 fontWeight = FontWeight.SemiBold,
@@ -582,7 +574,7 @@ fun CommunityAndVenueScreen(
                                 ) {
                                     Icon(Icons.Rounded.Share, null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(5.dp))
-                                    Text(if (backendEnabled) "Paylaş" else "+2 TKN", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    Text(appText(if (backendEnabled) "Paylaş" else "+2 TKN"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }

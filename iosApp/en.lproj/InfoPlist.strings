@@ -1,0 +1,7 @@
+"NSPhotoLibraryUsageDescription" = "Choose photos from your library to add to your athlete passport, chats, and match memories.";
+"NSPhotoLibraryAddUsageDescription" = "Allow Matchora to save photos you take or edit to your photo library.";
+"NSCameraUsageDescription" = "Use your camera to take photos for your athlete passport, chats, and match memories.";
+"NSLocationWhenInUseUsageDescription" = "Your location helps find nearby matches and sports facilities while you use the app.";
+"NSCalendarsUsageDescription" = "Allow calendar access to add matches you join to your device calendar.";
+"NSCalendarsWriteOnlyAccessUsageDescription" = "Allow Matchora to add matches you join to your device calendar.";
+"NSLocalNetworkUsageDescription" = "Local network access is needed to connect to the development server.";

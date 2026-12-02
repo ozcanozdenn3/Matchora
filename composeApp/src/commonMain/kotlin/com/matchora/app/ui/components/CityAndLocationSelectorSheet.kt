@@ -132,18 +132,23 @@ value = if (expanded) query else city, onValueChange = { query = it },
                 ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false; query = "" }, modifier = Modifier.heightIn(max = 320.dp)) {
                     com.matchora.app.state.turkeyCities.filter { com.matchora.app.state.canonicalTurkishKey(it).contains(com.matchora.app.state.canonicalTurkishKey(query)) }.forEach { name ->
                         DropdownMenuItem(text = { Text(name) }, onClick = { city = name; district = "Merkez"; gpsSelected = false; expanded = false; query = "" },
-                            trailingIcon = { if (city == name) Icon(Icons.Rounded.Check, null, tint = MColors.Brand) })
+                            trailingIcon = { if (city == name) Icon(Icons.Rounded.Check, null, tint = MColors.BrandDeep) })
                     }
                 }
             }
+            val localizedCenter = appText("Merkez")
             OutlinedTextField(
                     colors = com.matchora.app.ui.components.premiumTextFieldColors(),
                     textStyle = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
-                    value = district, onValueChange = { district = it; gpsSelected = false }, label = { Text("İlçe / bölge") }, singleLine = true,
+                    value = if (district == "Merkez") localizedCenter else district,
+                    onValueChange = { district = if (it == localizedCenter) "Merkez" else it; gpsSelected = false },
+                    label = { Text("İlçe / bölge") }, singleLine = true,
                 modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))
+            MButton("$city için uygula", { onSelectLocation(city, district.trim().ifBlank { "Merkez" }, gpsSelected); onDismiss() }, icon = Icons.Rounded.Check)
             MButton("$city için uygula", {
                 val cleanCity = canonicalRegionCity(city) ?: city.trim()
-                val cleanDistrict = canonicalRegionDistrict(district) ?: "Merkez"
+                val rawDistrict = if (district.trim() == localizedCenter) "Merkez" else district
+                val cleanDistrict = canonicalRegionDistrict(rawDistrict) ?: "Merkez"
                 onSelectLocation(cleanCity, cleanDistrict, gpsSelected)
                 onDismiss()
             }, icon = Icons.Rounded.Check)
@@ -151,6 +156,14 @@ value = if (expanded) query else city, onValueChange = { query = it },
     }
     locationError?.let { failure -> AlertDialog(onDismissRequest = { locationError = null },
         title = { Text("Konum erişimi") }, text = { Text(failure.message) },
-        confirmButton = { TextButton(onClick = { locationError = null }) { Text("Tamam") } },
-        dismissButton = { if (failure.settingsAvailable) TextButton(onClick = { locationError = null; openApplicationSettings() }) { Text("Ayarları aç") } }) }
+        confirmButton = {
+            if (failure.settingsAvailable) {
+                TextButton(onClick = { locationError = null; openApplicationSettings() }) { Text("Ayarları aç") }
+            } else {
+                TextButton(onClick = { locationError = null }) { Text("Tamam") }
+            }
+        },
+        dismissButton = if (failure.settingsAvailable) {
+            { TextButton(onClick = { locationError = null }) { Text("Elle seç") } }
+        } else null) }
 }

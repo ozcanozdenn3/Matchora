@@ -163,7 +163,7 @@ fun CommunitySpotlightCard(
             title = community.name,
             subtitle = placeLabel,
             emblem = community.emoji,
-            category = "${community.type.label} · ${community.access.label}",
+            category = "${appText(community.type.label)} · ${appText(community.access.label)}",
             accent = MintAccent,
             codeBadge = communityDisplayId(community.id)
         )
@@ -172,7 +172,7 @@ fun CommunitySpotlightCard(
                 listOf(
                     "${community.members}" to "Üye",
                     "${community.upcomingEvents}" to "Yaklaşan",
-                    community.access.label to "Katılım"
+                    appText(community.access.label) to "Katılım"
                 )
             )
             if (community.description.isNotBlank()) {
@@ -195,7 +195,7 @@ fun CommunitySpotlightCard(
                             border = BorderStroke(1.dp, Color(0xFFE2E8F0))
                         ) {
                             Text(
-                                text = "${sport.emoji} ${sport.label}",
+                                text = "${sport.emoji} ${appText(sport.label)}",
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                 fontSize = 10.5.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -225,7 +225,7 @@ fun CommunitySpotlightCard(
                     ) {
                         Icon(
                             Icons.Rounded.Share,
-                            if (backendEnabled) "Paylaş" else "Paylaş (+2 TKN)",
+                            appText(if (backendEnabled) "Paylaş" else "Paylaş (+2 TKN)"),
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -287,7 +287,7 @@ fun TournamentSpotlightCard(
     MCard(Modifier.fillMaxWidth(), cornerRadius = 16.dp, elevation = 2.dp, onClick = onOpen) {
         SpotlightTitle(
             title = tournament.name,
-            subtitle = "${tournament.format} · ${tournament.dates}",
+            subtitle = "${appText(tournament.format)} · ${tournament.dates}",
             emblem = tournament.displaySportEmoji,
             category = tournament.status,
             accent = GoldAccent,
@@ -297,7 +297,7 @@ fun TournamentSpotlightCard(
             SpotlightStats(
                 listOf(
                     "${tournament.participants}/${tournament.capacity}" to "Katılım",
-                    if (tournament.isLeague) "Lig" to "Tür" else "Kupa" to "Tür"
+                    (if (tournament.isLeague) appText("Lig") else appText("Kupa")) to "Tür"
                 )
             )
             LinearProgressIndicator(
@@ -325,7 +325,7 @@ fun TournamentSpotlightCard(
                     ) {
                         Icon(
                             Icons.Rounded.Share,
-                            if (backendEnabled) "Paylaş" else "Paylaş (+2 TKN)",
+                            appText(if (backendEnabled) "Paylaş" else "Paylaş (+2 TKN)"),
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -340,7 +340,7 @@ fun TeamSpotlightCard(team: TeamProfile, primaryLabel: String, onPrimary: () -> 
     MCard(Modifier.fillMaxWidth(), cornerRadius = 16.dp, elevation = 2.dp, onClick = onDetails) {
         SpotlightTitle(
             title = team.name,
-            subtitle = "${team.sport.emoji} ${team.sport.label} · ${team.area}",
+            subtitle = "${team.sport.emoji} ${appText(team.sport.label)} · ${team.area}",
             emblem = team.badge,
             category = if (team.isMine) "TAKIMIN · KAPTANSIN" else if (team.lookingForOpponent) "RAKİP ARIYOR" else "KULÜP PROFİLİ",
             accent = if (team.isMine) GoldAccent else MintAccent,

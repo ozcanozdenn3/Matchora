@@ -72,7 +72,7 @@ fun PhoneNumberFieldWithCountryPicker(
                     )
                     Icon(
                         Icons.Rounded.KeyboardArrowDown,
-                        contentDescription = "Ülke kodu seç",
+                        contentDescription = appText("Ülke kodu seç"),
                         tint = MColors.Ink500,
                         modifier = Modifier.size(18.dp)
                     )
@@ -238,7 +238,7 @@ private fun CountryCodePickerSheet(
                                 if (isSelected) {
                                     Icon(
                                         Icons.Rounded.Check,
-                                        contentDescription = "Seçili",
+                                        contentDescription = appText("Seçili"),
                                         tint = MColors.BrandDeep,
                                         modifier = Modifier.size(18.dp)
                                     )

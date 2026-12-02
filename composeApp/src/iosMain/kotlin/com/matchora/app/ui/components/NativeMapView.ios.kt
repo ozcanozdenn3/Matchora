@@ -71,14 +71,15 @@ actual fun NativeMapView(
         MapCoordinator(pins) { callback(it) }
     }
 
-    var appliedPins by remember { mutableStateOf(pins) }
+    val languageTag = com.matchora.app.state.LocalAppLanguage.current.tag
+    var appliedPins by remember { mutableStateOf(pins to languageTag) }
     var appliedViewport by remember { mutableStateOf(Triple(latitude, longitude, zoomMeters)) }
-    val annotations = remember(pins) {
+    val annotations = remember(pins, languageTag) {
         pins.filter { validMapCoordinate(it.latitude, it.longitude) }.distinctBy { it.id }.map { pin ->
             SportPinAnnotation(pin.id).apply {
                 setCoordinate(CLLocationCoordinate2DMake(pin.latitude, pin.longitude))
-                setTitle(pin.title)
-                setSubtitle("${pin.sportEmoji} ${pin.subtitle}")
+                setTitle(com.matchora.app.state.appUiText(pin.title, languageTag))
+                setSubtitle("${pin.sportEmoji} ${com.matchora.app.state.appUiText(pin.subtitle, languageTag)}")
             }
         }
     }
@@ -120,10 +121,11 @@ actual fun NativeMapView(
             } else {
                 UIEdgeInsetsMake(0.0, 0.0, 0.0, 0.0)
             }
-            if (appliedPins != pins) {
+            val pinState = pins to languageTag
+            if (appliedPins != pinState) {
                 mapView.removeAnnotations(mapView.annotations)
                 annotations.forEach { mapView.addAnnotation(it) }
-                appliedPins = pins
+                appliedPins = pinState
             }
             val viewport = Triple(latitude, longitude, zoomMeters)
             if (appliedViewport != viewport) {

@@ -1,0 +1,79 @@
+# Literals scripts/i18n_audit.py must not report: code tokens, log lines and
+# provider error fragments that are never shown as UI copy. One literal per line.
+Accept
+Authorization
+Origin
+Prefer
+Vary
+From
+Mon
+Tue
+Wed
+Thu
+Fri
+Sat
+Sun
+AndroidKeyStore
+CIQRCodeGenerator
+MissingPermission
+PassportFoot
+SportVenueMarker
+MessagingServiceSid
+Europe/Istanbul
+AES/GCM/NoPadding
+X-Accel-Buffering
+X-Content-Type-Options
+X-Request-Id
+Legacy location callback
+Atomic command result and current user-scoped snapshot
+Authentication required
+Conflict
+Forbidden
+Invalid public health URL for runtime schema
+Matchora API
+Multi-court migration failed foreign key validation
+Postgres client socket warning:
+Postgres pool idle client warning:
+Push delivery rejected
+Unsafe database integer
+Validation error
+[ID_TOKEN_ERROR]
+"pending"
+$RCAnonymousID
+Bearer 
+Basic {{0}}
+Bearer {{0}}
+[API] {{0}} {{1}} from {{2}}
+Matchora API listening on {{0}}:{{1}}
+geo:0,0?q={{0}}
+{{0}}/MatchoraPending
+lower({{0}})
+image/*
+firebase console
+timed out
+connection refused
+failed to connect
+unable to resolve
+status code
+internal error
+permission denied
+an error occurred
+operation couldn't be completed
+region enabled
+sms quota
+too many
+blocked all requests
+unusual activity
+invalid verification code
+web context was cancelled
+Authorization,Content-Type,Idempotency-Key,Prefer
+GET,POST,OPTIONS
+venue_id,starts_at,ends_at
+fotoğraf
+şikâyet
+anı
+yayından
+değerlendirme
+bağlanılamadı
+ulaşılamadı
+internet bağlantısı

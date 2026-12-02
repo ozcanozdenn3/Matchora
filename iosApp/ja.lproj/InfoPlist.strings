@@ -1,0 +1,7 @@
+"NSPhotoLibraryUsageDescription" = "スポーツパスポート、チャット、試合の思い出に写真を追加するため、写真ライブラリから写真を選択します。";
+"NSPhotoLibraryAddUsageDescription" = "撮影または編集した写真をライブラリに保存できるよう、Matchoraに許可します。";
+"NSCameraUsageDescription" = "スポーツパスポート、チャット、試合の思い出に使う写真を撮影するため、カメラを使用します。";
+"NSLocationWhenInUseUsageDescription" = "アプリの使用中に、近くの試合やスポーツ施設を見つけるため位置情報を使用します。";
+"NSCalendarsUsageDescription" = "参加する試合を端末のカレンダーに追加するため、カレンダーへのアクセスを許可してください。";
+"NSCalendarsWriteOnlyAccessUsageDescription" = "参加する試合を端末のカレンダーに追加できるよう、Matchoraに許可します。";
+"NSLocalNetworkUsageDescription" = "開発サーバーに接続するため、ローカルネットワークへのアクセスが必要です。";

@@ -106,10 +106,11 @@ export const identityHandlers = {
   'account.delete.cancel': async (ctx,p) => { keys(p,[]); await ctx.db.run("UPDATE deletion_requests SET status='cancelled' WHERE user_id=? AND status='pending'",[ctx.actor.id]); return {status:'cancelled'}; },
   'notification.read': async (ctx,p) => { keys(p,['notificationId']); if (p.notificationId) await ctx.db.run('UPDATE notifications SET read_at=? WHERE id=? AND user_id=?',[ctx.now,p.notificationId,ctx.actor.id]); else await ctx.db.run('UPDATE notifications SET read_at=? WHERE user_id=? AND read_at IS NULL',[ctx.now,ctx.actor.id]); return {read:true}; },
   'device.register': async (ctx,p) => {
-    keys(p,['platform','token']); const platform = choice(p.platform,['ios','android'],'Platform'), token = text(p.token,'Cihaz tokenı',16,4096);
+    keys(p,['platform','token','languageTag']); const platform = choice(p.platform,['ios','android'],'Platform'), token = text(p.token,'Cihaz tokenı',16,4096);
+    const languageTag = choice(p.languageTag ?? 'tr-TR', ['tr-TR','en-US','es-ES','pt-BR','de-DE','fr-FR','it-IT','ar','ja-JP','zh-Hans','hi-IN','id-ID','ko-KR','nl-NL','ru-RU'], 'Dil');
     const old = await ctx.db.get('SELECT * FROM push_devices WHERE token=?',[token]);
-    if (old) await ctx.db.run('UPDATE push_devices SET user_id=?,platform=?,updated_at=? WHERE id=?',[ctx.actor.id,platform,ctx.now,old.id]);
-    else await ctx.db.run('INSERT INTO push_devices(id,user_id,platform,token,updated_at) VALUES(?,?,?,?,?)',[id(),ctx.actor.id,platform,token,ctx.now]); return {registered:true};
+    if (old) await ctx.db.run('UPDATE push_devices SET user_id=?,platform=?,language_tag=?,updated_at=? WHERE id=?',[ctx.actor.id,platform,languageTag,ctx.now,old.id]);
+    else await ctx.db.run('INSERT INTO push_devices(id,user_id,platform,token,language_tag,updated_at) VALUES(?,?,?,?,?,?)',[id(),ctx.actor.id,platform,token,languageTag,ctx.now]); return {registered:true};
   },
   'device.remove': async(ctx,p)=>{ keys(p,['token']); await ctx.db.run('DELETE FROM push_devices WHERE token=? AND user_id=?',[p.token,ctx.actor.id]); return {removed:true}; }
 };

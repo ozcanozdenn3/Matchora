@@ -191,8 +191,7 @@ fun MCityFilterBar(
 
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = Color(0xFFF1F5F9),
-        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+        color = Color(0xFFF4F6F9),
         modifier = modifier.fillMaxWidth()
     ) {
         Row(
@@ -273,8 +272,8 @@ fun <T> MSegmentPillBar(
     modifier: Modifier = Modifier,
     pillHeightDp: Int = 35,
     fontSizeSp: Float = 11.5f,
-    containerColor: Color = Color(0xFFF1F5F9),
-    borderColor: Color = Color(0xFFE2E8F0)
+    containerColor: Color = Color(0xFFF4F6F9),
+    borderColor: Color = Color.Transparent
 ) {
     Surface(
         shape = RoundedCornerShape(12.dp),
@@ -323,8 +322,7 @@ fun MRadiusFilterBar(
     val allCityLabel = if (safeCity.length <= 8) "Tüm $safeCity" else "Tüm il"
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = Color(0xFFF1F5F9),
-        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+        color = Color(0xFFF4F6F9),
         modifier = modifier.fillMaxWidth()
     ) {
         Row(
@@ -377,19 +375,18 @@ private fun UnifiedSegmentPill(
     fontSizeSp: Float = 11.5f
 ) {
     val bgColor by animateColorAsState(
-        targetValue = if (selected) MColors.Ink900 else Color.White.copy(alpha = 0.68f),
+        targetValue = if (selected) MColors.Ink900 else Color.Transparent,
         animationSpec = tween(180),
         label = "unified_segment_pill_bg"
     )
-    val contentColor = if (selected) Color.White else MColors.Ink800
-    val iconColor = if (selected) Color(0xFFFFB37B) else MColors.BrandDeep
+    val contentColor = if (selected) Color.White else MColors.Ink600
+    val iconColor = if (selected) Color(0xFFFFB37B) else MColors.Ink400
     val iconTextSpacing = if (horizontalPadding <= 5.dp) 3.dp else 4.dp
 
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(9.dp),
+        shape = RoundedCornerShape(10.dp),
         color = bgColor,
-        shadowElevation = if (selected) 2.dp else 0.dp,
         modifier = modifier.height(pillHeightDp.dp)
     ) {
         Row(
@@ -556,7 +553,7 @@ fun CityFilterPickerSheet(
                             if (isSelected) {
                                 Icon(
                                     imageVector = Icons.Rounded.CheckCircle,
-                                    contentDescription = "Seçili",
+                                    contentDescription = appText("Seçili"),
                                     tint = MColors.BrandDeep,
                                     modifier = Modifier.size(20.dp)
                                 )

@@ -86,21 +86,27 @@ private fun defaultListingTitle(
     city: String,
     sport: Sport,
     customSportName: String,
-    initialVenue: String
+    initialVenue: String,
+    languageTag: String
 ): String {
-    val place = area.trim().ifBlank { city.trim().ifBlank { "Merkez" } }
+    val place = area.trim().ifBlank { city.trim().ifBlank { appUiText("Merkez", languageTag) } }
+    val localizedSport = appUiText(sport.label, languageTag)
     return when {
-        initialVenue.isNotBlank() -> "${initialVenue.trim()} · ${sport.label} Maçı"
-        sport == Sport.CUSTOM && customSportName.isNotBlank() -> "$place ${customSportName.trim()} Maçı"
-        else -> "$place ${sport.label} Maçı"
+        initialVenue.isNotBlank() -> appUiText("${initialVenue.trim()} · $localizedSport Maçı", languageTag)
+        sport == Sport.CUSTOM && customSportName.isNotBlank() ->
+            appUiText("$place ${customSportName.trim()} Maçı", languageTag)
+        else -> appUiText("$place $localizedSport Maçı", languageTag)
     }
 }
 
-private fun defaultVenueName(area: String, city: String): String =
-    "${area.trim().ifBlank { city.trim().ifBlank { "Merkez" } }} Merkez Saha"
+private fun defaultVenueName(area: String, city: String, languageTag: String): String {
+    val place = area.trim().ifBlank { city.trim() }
+    return if (place.isBlank()) appUiText("Merkez Saha", languageTag)
+    else appUiText("$place Merkez Saha", languageTag)
+}
 
-private fun defaultPositionForSport(sport: Sport): String =
-    positionsForSport(sport).firstOrNull() ?: "Oyuncu"
+private fun defaultPositionForSport(sport: Sport, languageTag: String): String =
+    appUiText(positionsForSport(sport).firstOrNull() ?: "Oyuncu", languageTag)
 
 @Composable
 private fun ExpandableListingSectionToggle(
@@ -193,6 +199,7 @@ fun PlayNowModalSheet(
     val restored = remember(draftOwnerKey) { draftStore.restore() ?: apiPayload() }
     val scope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
+    val languageTag = LocalAppLanguage.current.tag
     var publishing by remember(draftOwnerKey) { mutableStateOf(false) }
     var draftFinished by remember(draftOwnerKey) { mutableStateOf(false) }
     var showDraftClose by remember(draftOwnerKey) { mutableStateOf(false) }
@@ -222,11 +229,11 @@ fun PlayNowModalSheet(
     var customIsGaming by remember(draftOwnerKey) { mutableStateOf(restored.b("customGaming", false)) }
     var adLocation by remember(draftOwnerKey) { mutableStateOf(restored.s("area", currentArea.ifBlank { currentCity })) }
     var adCity by remember(draftOwnerKey) { mutableStateOf(restored.s("city", currentCity)) }
-    val initialDefaultTitle = remember(draftOwnerKey) {
-        defaultListingTitle(currentArea, currentCity, Sport.FOOTBALL, "", initialVenue)
+    val initialDefaultTitle = remember(draftOwnerKey, languageTag) {
+        defaultListingTitle(currentArea, currentCity, Sport.FOOTBALL, "", initialVenue, languageTag)
     }
-    val initialDefaultVenue = remember(draftOwnerKey) {
-        initialVenue.ifBlank { defaultVenueName(currentArea, currentCity) }
+    val initialDefaultVenue = remember(draftOwnerKey, languageTag) {
+        initialVenue.ifBlank { defaultVenueName(currentArea, currentCity, languageTag) }
     }
     var adTitle by remember(draftOwnerKey) {
         mutableStateOf(restored.s("title").ifBlank { initialDefaultTitle })
@@ -241,7 +248,9 @@ fun PlayNowModalSheet(
         mutableStateOf(restored.s("venue").isNotBlank() || initialVenue.isNotBlank())
     }
     var adPosition by remember(draftOwnerKey) {
-        mutableStateOf(restored.s("role").ifBlank { defaultPositionForSport(draftEnum(restored.s("sport"), Sport.FOOTBALL)) })
+        mutableStateOf(restored.s("role").ifBlank {
+            defaultPositionForSport(draftEnum(restored.s("sport"), Sport.FOOTBALL), languageTag)
+        })
     }
     var adPositionCustomized by remember(draftOwnerKey) {
         mutableStateOf(restored.s("role").isNotBlank())
@@ -299,7 +308,9 @@ fun PlayNowModalSheet(
     var esVoiceComm by remember(draftOwnerKey) { mutableStateOf(restored.s("voice", "")) }
     var esGamerTag by remember(draftOwnerKey) { mutableStateOf(restored.s("gamerTag", "")) }
     var esAdType by remember(draftOwnerKey) { mutableStateOf(restored.s("gamingFormat", "5v5")) }
-    var esNeededRole by remember(draftOwnerKey) { mutableStateOf(restored.s("gamingRole", "Esnek Rol").ifBlank { "Esnek Rol" }) }
+    var esNeededRole by remember(draftOwnerKey) {
+        mutableStateOf(restored.s("gamingRole").ifBlank { appUiText("Esnek Rol", languageTag) })
+    }
     var urgentPlayerFill by remember(draftOwnerKey) { mutableStateOf(restored.b("urgent", false)) }
 
     fun draftFields() = apiPayload(
@@ -413,11 +424,11 @@ fun PlayNowModalSheet(
         ) {
             // Başlık & İkili Sekme Seçici
             item {
-                MSheetHeading(if (activeTab == 0) "Şimdi oyna" else "İlan oluştur",
+                MSheetHeading(if (activeTab == 0) "Şimdi Oyna" else "İlan oluştur",
                     if (activeTab == 0) "Sana uygun buluşmayı keşfet." else "Oyunu başlat. Ekibini tamamla.",
                     Icons.Rounded.Sports, ::requestDismiss)
                 Spacer(Modifier.height(12.dp))
-                MSegmentedControl(listOf("Maç bul", "İlan ver"), activeTab, { activeTab = it })
+                MSegmentedControl(listOf("Maç bul", appText("İlan oluştur")), activeTab, { activeTab = it })
             }
 
             if (activeTab == 0) {
@@ -743,7 +754,15 @@ fun PlayNowModalSheet(
                                 }
                             }
 
-                            MSegmentedControl(listOf("1 · Branş", "2 · Buluşma", "3 · Tercihler"), adStep, ::selectStep)
+                            MSegmentedControl(
+                                listOf(
+                                    "1 · ${appText("Branşlar")}",
+                                    "2 · ${appText("Buluşma Özeti")}",
+                                    "3 · ${appText("Tercihler")}"
+                                ),
+                                adStep,
+                                ::selectStep
+                            )
                             if (adStep == 0) {
                                 if (adCategory == SportCategory.CUSTOM || adSport == Sport.CUSTOM) {
                                     MFloatingInputBox(
@@ -752,7 +771,7 @@ fun PlayNowModalSheet(
                                         onValueChange = {
                                             customSportName = it
                                             if (!adTitleCustomized) {
-                                                adTitle = defaultListingTitle(adLocation, adCity, adSport, it, initialVenue)
+                                                adTitle = defaultListingTitle(adLocation, adCity, adSport, it, initialVenue, languageTag)
                                             }
                                             adFormError = null
                                         },
@@ -779,10 +798,10 @@ fun PlayNowModalSheet(
                                             adSport = selected
                                             adFormat = defaultFormatForSport(selected)
                                             esAdType = defaultFormatForSport(selected)
-                                            if (!adPositionCustomized) adPosition = defaultPositionForSport(selected)
-                                            esNeededRole = if (selected.isTeamSport) "Oyuncu" else "Rakip"
+                                            if (!adPositionCustomized) adPosition = defaultPositionForSport(selected, languageTag)
+                                            esNeededRole = appUiText(if (selected.isTeamSport) "Oyuncu" else "Rakip", languageTag)
                                             if (!adTitleCustomized) {
-                                                adTitle = defaultListingTitle(adLocation, adCity, selected, customSportName, initialVenue)
+                                                adTitle = defaultListingTitle(adLocation, adCity, selected, customSportName, initialVenue, languageTag)
                                             }
                                         }
                                     }, sports = currentList, allowAll = false)
@@ -798,7 +817,7 @@ fun PlayNowModalSheet(
                                     singleLine = true,
                                     isError = adFormError != null && adTitle.isBlank(),
                                     suggestions = listOf(
-                                        "$adLocation ${adSport.label} · Eksik oyuncu",
+                                        "$adLocation ${appUiText(adSport.label, languageTag)} · Eksik oyuncu",
                                         "$adLocation akşam maçı",
                                         "Hafta sonu keyif maçı"
                                     )
@@ -810,7 +829,7 @@ fun PlayNowModalSheet(
 
                                 ExpandableListingSectionToggle(
                                     title = "Ağ, kategori ve açıklama",
-                                    summary = "${networkScopeLabel(adNetworkScope)} · ${adCategory.label}${if (adDescription.isNotBlank()) " · Açıklama eklendi" else ""}",
+                                    summary = "${appUiText(networkScopeLabel(adNetworkScope), languageTag)} · ${appUiText(adCategory.label, languageTag)}${if (adDescription.isNotBlank()) " · ${appUiText("Açıklama eklendi", languageTag)}" else ""}",
                                     expanded = showStep1Advanced,
                                     icon = Icons.Rounded.Tune,
                                     onClick = { showStep1Advanced = !showStep1Advanced }
@@ -908,9 +927,9 @@ fun PlayNowModalSheet(
                                                         adSport = Sport.CUSTOM
                                                         adFormat = defaultFormatForSport(Sport.CUSTOM)
                                                     }
-                                                    if (!adPositionCustomized) adPosition = defaultPositionForSport(adSport)
+                                                    if (!adPositionCustomized) adPosition = defaultPositionForSport(adSport, languageTag)
                                                     if (!adTitleCustomized) {
-                                                        adTitle = defaultListingTitle(adLocation, adCity, adSport, customSportName, initialVenue)
+                                                        adTitle = defaultListingTitle(adLocation, adCity, adSport, customSportName, initialVenue, languageTag)
                                                     }
                                                 }
                                             )
@@ -954,7 +973,8 @@ fun PlayNowModalSheet(
                                         placeholder = "Örn. Düellocu, destek",
                                         icon = Icons.Rounded.PersonSearch,
                                         badgeText = if (esNeededRole.isNotBlank()) "Hazır" else "Zorunlu",
-                                        suggestions = positionsForSport(adSport).ifEmpty { listOf("Esnek Rol", "Oyuncu", "Destek") }
+                                        suggestions = (positionsForSport(adSport).ifEmpty { listOf("Esnek Rol", "Oyuncu", "Destek") })
+                                            .map { appUiText(it, languageTag) }
                                     )
                                 }
 
@@ -1026,13 +1046,13 @@ fun PlayNowModalSheet(
                                         placeholder = "İstediğin pozisyonu veya rolü yaz",
                                         icon = Icons.Rounded.PersonSearch,
                                         badgeText = if (adPosition.isNotBlank()) "Hazır" else "Kadro",
-                                        suggestions = positionsForSport(adSport)
+                                        suggestions = positionsForSport(adSport).map { appUiText(it, languageTag) }
                                     )
                                 }
 
                                 ExpandableListingSectionToggle(
                                     title = "Bölge, harita konumu ve format",
-                                    summary = "$adCity · $adLocation · $adFormat · ${if (adPoint != null) "Harita hazır" else "Konum seç"}",
+                                    summary = "$adCity · $adLocation · ${appUiText(adFormat, languageTag)} · ${appUiText(if (adPoint != null) "Harita hazır" else "Konum seç", languageTag)}",
                                     expanded = showStep2Advanced,
                                     icon = Icons.Rounded.Tune,
                                     onClick = { showStep2Advanced = !showStep2Advanced }
@@ -1073,7 +1093,7 @@ fun PlayNowModalSheet(
                                             placeholder = "İstediğin pozisyonu veya rolü yaz",
                                             icon = Icons.Rounded.PersonSearch,
                                             badgeText = "Opsiyonel",
-                                            suggestions = positionsForSport(adSport)
+                                            suggestions = positionsForSport(adSport).map { appUiText(it, languageTag) }
                                         )
                                     }
                                 }
@@ -1092,9 +1112,9 @@ fun PlayNowModalSheet(
                                         verticalArrangement = Arrangement.spacedBy(2.dp)
                                     ) {
                                         Text("Buluşma Özeti", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = MColors.Ink900)
-                                        Text("${eventDateLabel(adCalendarDate)} · ${formatTime(adHour, adMinute)} · ${adDurationText.ifBlank { "--" }} dk", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MColors.Ink700)
+                                        Text("${eventDateLabel(adCalendarDate)} · ${formatTime(adHour, adMinute)} · ${appUiText("${adDurationText.ifBlank { "--" }} dk", languageTag)}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MColors.Ink700)
                                         Text(
-                                            text = if (isGaming) "$esPlatform · ${esServer.ifBlank { "Sunucu seçilmedi" }}" else "$adCity · $adLocation${if (adVenue.isNotBlank()) " · $adVenue" else ""}",
+                                            text = if (isGaming) "${appUiText(esPlatform, languageTag)} · ${appUiText(esServer.ifBlank { "Sunucu seçilmedi" }, languageTag)}" else "$adCity · $adLocation${if (adVenue.isNotBlank()) " · $adVenue" else ""}",
                                             fontSize = 11.5.sp,
                                             color = MColors.Ink500,
                                             maxLines = 1,
@@ -1131,7 +1151,7 @@ fun PlayNowModalSheet(
 
                             ExpandableListingSectionToggle(
                                 title = "Detaylı maç kuralları",
-                                summary = "$adLevelRange · ${adDurationText.ifBlank { "60" }} dk · ${if (adMode == PlayMode.SOCIAL) "Sosyal" else "Rekabetçi"}",
+                                summary = "${appUiText(adLevelRange, languageTag)} · ${appUiText("${adDurationText.ifBlank { "60" }} dk", languageTag)} · ${appUiText(if (adMode == PlayMode.SOCIAL) "Sosyal" else "Rekabetçi", languageTag)}",
                                 expanded = showStep3Advanced,
                                 icon = Icons.Rounded.Tune,
                                 onClick = { showStep3Advanced = !showStep3Advanced }
@@ -1384,8 +1404,10 @@ fun PlayNowModalSheet(
             adLocation = district
             adPoint = if (isGps) DeviceLocationState.current.value?.let { EventGeoPoint(it.latitude, it.longitude) } ?: cityMapCenter(city)
             else cityMapCenter(city)
-            if (!adVenueCustomized || adVenue.isBlank()) adVenue = defaultVenueName(district, city)
-            if (!adTitleCustomized || adTitle.isBlank()) adTitle = defaultListingTitle(district, city, adSport, customSportName, initialVenue)
+            if (!adVenueCustomized || adVenue.isBlank()) adVenue = defaultVenueName(district, city, languageTag)
+            if (!adTitleCustomized || adTitle.isBlank()) {
+                adTitle = defaultListingTitle(district, city, adSport, customSportName, initialVenue, languageTag)
+            }
             showAdRegion = false
             adFormError = null
         })

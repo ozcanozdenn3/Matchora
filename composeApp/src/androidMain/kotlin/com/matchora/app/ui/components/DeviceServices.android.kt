@@ -22,6 +22,8 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.matchora.app.data.AndroidBackendRuntime
+import com.matchora.app.state.LocalAppLanguage
+import com.matchora.app.state.appUiText
 import kotlinx.coroutines.*
 import java.util.Locale
 import kotlin.coroutines.resume
@@ -35,7 +37,7 @@ actual fun shareAccountExport(content: String) {
     context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
         type = "application/json"; putExtra(Intent.EXTRA_STREAM, uri)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    }, "Verilerini kaydet").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }, appUiText("Verilerini kaydet", com.matchora.app.data.DeviceEventBridge.currentLanguageTag)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }
 
 @Composable
@@ -187,8 +189,22 @@ actual fun rememberLocationRequester(requestPermission: Boolean, onResult: (Loca
         Unit
     }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { permissions ->
-        if (permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true || permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true) locate()
-        else { DeviceLocationState.current.value = null; callback(LocationOutcome.Failed("Yakındaki maçları bulmak için konum izni gerekiyor. Bölgeni elle de seçebilirsin.", true)) }
+        val granted = permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true ||
+            permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true
+        if (granted) locate()
+        else {
+            DeviceLocationState.current.value = null
+            val activity = generateSequence(context) { (it as? android.content.ContextWrapper)?.baseContext }
+                .filterIsInstance<androidx.activity.ComponentActivity>().firstOrNull()
+            val permanent = activity?.let {
+                !it.shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_FINE_LOCATION) &&
+                    !it.shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_COARSE_LOCATION)
+            } == true
+            callback(LocationOutcome.Failed(
+                "Konum izni verilmedi. Yakındaki maçları bulmak için konum izni gerekir; bölgeni elle de seçebilirsin.",
+                permanent
+            ))
+        }
     }
     return {
         if (context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
@@ -201,11 +217,18 @@ actual fun rememberLocationRequester(requestPermission: Boolean, onResult: (Loca
 @Composable
 actual fun rememberNotificationPermissionRequester(onResult: (Boolean) -> Unit): () -> Unit {
     val context = LocalContext.current
+    val languageTag = LocalAppLanguage.current.tag
     val callback by rememberUpdatedState(onResult)
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { callback(it) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        callback(granted && NotificationManagerCompat.from(context).areNotificationsEnabled())
+    }
     return {
         if (Build.VERSION.SDK_INT >= 26) context.getSystemService(NotificationManager::class.java)
-            .createNotificationChannel(NotificationChannel("matchora_activity", "Maçlar ve mesajlar", NotificationManager.IMPORTANCE_DEFAULT))
+            .createNotificationChannel(NotificationChannel(
+                "matchora_activity",
+                appUiText("Maçlar ve mesajlar", languageTag),
+                NotificationManager.IMPORTANCE_DEFAULT
+            ))
         if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
             launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
         else callback(NotificationManagerCompat.from(context).areNotificationsEnabled())
@@ -224,6 +247,34 @@ actual fun hasForegroundLocationPermission(): Boolean {
 private const val DEVICE_PREFS_NAME = "matchora_device_prefs"
 private const val INITIAL_NOTIFICATION_PROMPT_KEY = "initial_notification_prompted"
 private const val INITIAL_LOCATION_PROMPT_KEY = "initial_location_prompted"
+private const val APP_LANGUAGE_KEY = "app_language"
+
+actual fun loadPreferredAppLanguage(): String? =
+    AndroidBackendRuntime.context.getSharedPreferences(DEVICE_PREFS_NAME, android.content.Context.MODE_PRIVATE)
+        .getString(APP_LANGUAGE_KEY, null)
+
+actual fun savePreferredAppLanguage(languageTag: String) {
+    val context = AndroidBackendRuntime.context
+    context.getSharedPreferences(DEVICE_PREFS_NAME, android.content.Context.MODE_PRIVATE)
+        .edit().putString(APP_LANGUAGE_KEY, languageTag).apply()
+    if (Build.VERSION.SDK_INT >= 33) {
+        context.getSystemService(android.app.LocaleManager::class.java).applicationLocales =
+            android.os.LocaleList.forLanguageTags(languageTag)
+    }
+}
+
+actual fun deviceAppLanguageTag(): String = java.util.Locale.getDefault().toLanguageTag()
+
+actual fun refreshSystemNotificationLanguage(languageTag: String) {
+    if (Build.VERSION.SDK_INT >= 26) {
+        AndroidBackendRuntime.context.getSystemService(NotificationManager::class.java)
+            .createNotificationChannel(NotificationChannel(
+                "matchora_activity",
+                appUiText("Maçlar ve mesajlar", languageTag),
+                NotificationManager.IMPORTANCE_DEFAULT
+            ))
+    }
+}
 
 actual fun hasPromptedInitialNotificationPermission(): Boolean {
     val context = runCatching { AndroidBackendRuntime.context }.getOrNull() ?: return false

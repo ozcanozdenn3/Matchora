@@ -431,7 +431,7 @@ fun ManageJoinRequestsSheet(
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(
                                             imageVector = Icons.Rounded.ChatBubbleOutline,
-                                            contentDescription = "Mesaj Gönder",
+                                            contentDescription = appText("Mesaj Gönder"),
                                             tint = MColors.Brand,
                                             modifier = Modifier.size(18.dp)
                                         )

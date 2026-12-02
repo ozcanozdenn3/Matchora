@@ -203,7 +203,7 @@ fun AthleteQrPassSheet(
                                 else CircularProgressIndicator(color = MColors.Brand)
                             } else Icon(
                                 imageVector = Icons.Rounded.QrCode2,
-                                contentDescription = "Örnek QR görünümü",
+                                contentDescription = appText("Örnek QR görünümü"),
                                 tint = MColors.Ink900,
                                 modifier = Modifier.size(165.dp)
                             )
@@ -246,7 +246,7 @@ fun AthleteQrPassSheet(
                         Spacer(modifier = Modifier.height(6.dp))
 
                         Text(
-                            text = if (backend == null) "DEMO · ${user.area.uppercase()}" else "ID · ${backend.userId.orEmpty().takeLast(8).uppercase()}",
+                            text = if (backend == null) "${appText("DEMO")} · ${appText(user.area).uppercase()}" else "ID · ${backend.userId.orEmpty().takeLast(8).uppercase()}",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = FontFamily.Monospace,
@@ -326,7 +326,7 @@ fun AthleteQrPassSheet(
                             modifier = Modifier.weight(1f)
                         )
                         IconButton(onClick = pickQrImage) {
-                            Icon(Icons.Rounded.PhotoCamera, contentDescription = "Görselden QR oku", tint = MColors.BrandDeep)
+                            Icon(Icons.Rounded.PhotoCamera, contentDescription = appText("Görselden QR oku"), tint = MColors.BrandDeep)
                         }
                         MPillActionButton(
                             text = "Doğrula",

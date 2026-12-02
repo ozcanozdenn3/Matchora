@@ -67,7 +67,7 @@ fun MatchoraWalletCard(holder: String, balance: Int = 0, locked: Int = 0, card: 
                     }
                     Icon(
                         imageVector = Icons.Rounded.Contactless,
-                        contentDescription = "Temassız",
+                        contentDescription = appText("Temassız"),
                         tint = MColors.BrandDeep,
                         modifier = Modifier.size(28.dp)
                     )
@@ -82,7 +82,7 @@ fun MatchoraWalletCard(holder: String, balance: Int = 0, locked: Int = 0, card: 
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Memory,
-                            contentDescription = "Çip",
+                            contentDescription = appText("Çip"),
                             modifier = Modifier.padding(7.dp).size(24.dp),
                             tint = Color(0xFF5E3F18)
                         )
@@ -133,7 +133,7 @@ fun MatchoraWalletCard(holder: String, balance: Int = 0, locked: Int = 0, card: 
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = holder.uppercase(),
+                            text = appText(holder).uppercase(),
                             color = MColors.Ink900,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,

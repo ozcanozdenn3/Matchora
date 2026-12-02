@@ -43,6 +43,7 @@ fun AccountSettingsSheet(privacy: PrivacyPrefs, onPrivacy: (PrivacyPrefs) -> Uni
     notifications: NotificationPrefs, onNotifications: (NotificationPrefs) -> Unit,
     blockedChats: List<ChatThread>, onUnblock: (String) -> Unit,
     supportRequests: List<SupportRequest>, reports: List<ModerationReport>,
+    appLanguageTag: String, onAppLanguageChange: (String) -> Unit,
     onSupport: (String, String, String) -> Unit, onLogout: () -> Unit,
     onRequestDeletion: () -> Unit, onDismiss: () -> Unit) {
     var section by remember { mutableIntStateOf(0) }
@@ -65,6 +66,43 @@ fun AccountSettingsSheet(privacy: PrivacyPrefs, onPrivacy: (PrivacyPrefs) -> Uni
     var exporting by remember { mutableStateOf(false) }
     var sessions by remember { mutableStateOf<List<JsonObject>?>(null) }
     ActivitySheet("Hesap ve tercihler", "Spor hayatının kontrolü sende", onDismiss) {
+        SettingsGroup("Dil / Language") {
+            var languageMenuExpanded by remember { mutableStateOf(false) }
+            val selectedLanguage = appLanguageFor(appLanguageTag)
+            Text(
+                "Uygulamanın görüntüleme dilini seç",
+                style = MaterialTheme.typography.bodySmall,
+                color = MColors.Ink500
+            )
+            Box {
+                OutlinedButton(
+                    onClick = { languageMenuExpanded = true },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text(selectedLanguage.label, modifier = Modifier.weight(1f))
+                    Icon(Icons.Rounded.ExpandMore, contentDescription = null)
+                }
+                DropdownMenu(
+                    expanded = languageMenuExpanded,
+                    onDismissRequest = { languageMenuExpanded = false },
+                    modifier = Modifier.heightIn(max = 420.dp)
+                ) {
+                    supportedAppLanguages.forEach { language ->
+                        DropdownMenuItem(
+                            text = { Text(language.label) },
+                            onClick = {
+                                languageMenuExpanded = false
+                                onAppLanguageChange(language.tag)
+                            },
+                            trailingIcon = if (language.tag == appLanguageTag) {
+                                { Icon(Icons.Rounded.Check, contentDescription = null, tint = MColors.BrandDeep) }
+                            } else null
+                        )
+                    }
+                }
+            }
+        }
         MSegmentedControl(listOf("Gizlilik", "Bildirim", "Destek"), section, { section = it })
         when (section) {
             0 -> {

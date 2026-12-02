@@ -4,6 +4,7 @@ import { randomUUID, generateKeyPairSync } from 'node:crypto';
 import { fixture } from './helpers.mjs';
 import { progression, weekNumber } from '../src/progression.mjs';
 import { runJobs } from '../src/jobs.mjs';
+import { localizeNotification } from '../src/push.mjs';
 import { notify } from '../src/model.mjs';
 import { migrate } from '../src/store.mjs';
 
@@ -173,6 +174,44 @@ test('native push skips invalid-only device sets without provider acceptance or 
   assert.equal(job.claim_token, null); assert.equal(job.delivered_at, null);
   assert.equal((await f.store.get('SELECT COUNT(*) AS n FROM push_devices WHERE user_id=?', [f.host.id])).n, 0);
   assert.equal((await f.store.get('SELECT COUNT(*) AS n FROM notifications WHERE user_id=?', [f.host.id])).n, 1);
+});
+
+test('push device registration saves and updates the supported app language', async t => {
+  const f = await fixture(t);
+  const token = 'locale-device-token-123456789';
+  await f.cmd(f.host, 'device.register', { platform: 'android', token, languageTag: 'es-ES' });
+  assert.equal((await f.store.get('SELECT language_tag FROM push_devices WHERE token=?', [token])).language_tag, 'es-ES');
+  await f.cmd(f.host, 'device.register', { platform: 'android', token, languageTag: 'ar' });
+  assert.equal((await f.store.get('SELECT language_tag FROM push_devices WHERE token=?', [token])).language_tag, 'ar');
+  await assert.rejects(f.cmd(f.host, 'device.register', { platform: 'android', token, languageTag: 'sv-SE' }), error => error.code === 'INVALID_INPUT');
+});
+
+test('push copy is localized per device while preserving dynamic notification values', () => {
+  const source = { title: 'Anı paylaşımın onaylandı ✓', body: 'Geçen hafta {{0}} doğrulanmış katılım · {{1}}{{2}} MMR', targetId: 'target' };
+  const localized = localizeNotification({ ...source, body: 'Geçen hafta 3 doğrulanmış katılım · +12 MMR' }, 'es-ES');
+  assert.equal(localized.title, 'Tu publicación de Momentos se ha aprobado ✓');
+  assert.equal(localized.body, 'La semana pasada: 3 participaciones verificadas · +12 MMR');
+  assert.equal(localized.targetId, 'target');
+  assert.deepEqual(localizeNotification(source, 'tr-TR'), source);
+});
+
+test('push gateway receives localized notification copy for every registered device locale', async t => {
+  const f = await fixture(t);
+  f.config.pushUrl = 'https://push.invalid/send';
+  await f.cmd(f.host, 'preferences.save', { notifications: { quietHours: false, dailyCap: 100 } });
+  await f.cmd(f.host, 'device.register', { platform: 'ios', token: 'spanish-device-token-123456', languageTag: 'es-ES' });
+  await f.cmd(f.host, 'device.register', { platform: 'android', token: 'russian-device-token-123456', languageTag: 'ru-RU' });
+  await notify({ db: f.store, now: f.clock() }, f.host.id, 'social',
+    'Anı paylaşımın onaylandı ✓', 'Geçen hafta 3 doğrulanmış katılım · +12 MMR', 'MEMORIES', 'target', 'locale-push');
+  let payload;
+  t.mock.method(globalThis, 'fetch', async (_url, options) => {
+    payload = JSON.parse(options.body);
+    return { ok: true };
+  });
+  await runJobs(f.service);
+  assert.deepEqual(payload.devices.map(device => device.languageTag).sort(), ['es-ES', 'ru-RU']);
+  assert.equal(payload.localizations['es-ES'].title, 'Tu publicación de Momentos se ha aprobado ✓');
+  assert.equal(payload.localizations['ru-RU'].body, 'За прошлую неделю: 3 подтверждённых участия · +12 MMR');
 });
 
 test('native push records provider acceptance when a valid device succeeds alongside an invalid token', async t => {

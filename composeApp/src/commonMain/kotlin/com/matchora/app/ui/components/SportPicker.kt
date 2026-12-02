@@ -160,7 +160,7 @@ fun MCompactSportPill(
             if (isFiltered && allowAll) {
                 Icon(
                     imageVector = Icons.Rounded.Close,
-                    contentDescription = "Branşı temizle",
+                    contentDescription = appText("Branşı temizle"),
                     tint = MColors.BrandDeep,
                     modifier = Modifier
                         .size(17.dp)
@@ -198,11 +198,15 @@ fun SportPickerSheet(
 ) {
     var query by remember { mutableStateOf("") }
     var family by remember { mutableStateOf<String?>(null) }
+    val languageTag = LocalAppLanguage.current.tag
     val families = remember(sports) { sports.map { it.family }.distinct() }
-    val results = remember(sports, query, family) {
+    val results = remember(sports, query, family, languageTag) {
         val key = query.trim().searchKey()
         sports.filter { (family == null || it.family == family) &&
-            (it.label.searchKey().contains(key) || it.name.replace('_', ' ').searchKey().contains(key)) }
+            (it.label.searchKey().contains(key) ||
+                appUiText(it.label, languageTag).searchKey().contains(key) ||
+                appUiText(it.family, languageTag).searchKey().contains(key) ||
+                it.name.replace('_', ' ').searchKey().contains(key)) }
     }
     ModalBottomSheet(
         shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),

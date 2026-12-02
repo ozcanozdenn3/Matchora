@@ -52,10 +52,11 @@ expect fun rememberAppActive(): Boolean
 
 @Composable
 fun NotificationPermissionButton() {
-    var message by remember { mutableStateOf<String?>(null) }
+    var dialogState by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
     val request = rememberNotificationPermissionRequester { granted ->
-        message = if (granted) "Bildirim izni açık. Bildirim tercihlerini bu ekrandan yönetebilirsin."
+        val text = if (granted) "Bildirim izni açık. Bildirim tercihlerini bu ekrandan yönetebilirsin."
         else "Bildirim izni kapalı. İstersen cihaz ayarlarından Matchora bildirimlerini açabilirsin."
+        dialogState = granted to text
     }
     MPremiumMenuRow(
         text = "Cihaz bildirim iznini kontrol et",
@@ -63,10 +64,18 @@ fun NotificationPermissionButton() {
         icon = Icons.Rounded.NotificationsActive,
         onClick = request
     )
-    message?.let { text -> AlertDialog(onDismissRequest = { message = null },
+    dialogState?.let { (granted, text) -> AlertDialog(onDismissRequest = { dialogState = null },
         title = { Text("Bildirim izni") }, text = { Text(text) },
-        confirmButton = { TextButton(onClick = { message = null }) { Text("Tamam") } },
-        dismissButton = { TextButton(onClick = { message = null; openApplicationSettings() }) { Text("Cihaz ayarları") } }) }
+        confirmButton = {
+            if (!granted) {
+                TextButton(onClick = { dialogState = null; openApplicationSettings() }) { Text("Ayarları aç") }
+            } else {
+                TextButton(onClick = { dialogState = null }) { Text("Tamam") }
+            }
+        },
+        dismissButton = if (!granted) {
+            { TextButton(onClick = { dialogState = null }) { Text("Vazgeç") } }
+        } else null) }
 }
 
 expect fun hasForegroundLocationPermission(): Boolean
@@ -87,6 +96,11 @@ data class PersistedRegionSelection(
 
 expect fun loadPersistedRegionSelection(): PersistedRegionSelection?
 expect fun savePersistedRegionSelection(selection: PersistedRegionSelection)
+
+expect fun loadPreferredAppLanguage(): String?
+expect fun savePreferredAppLanguage(languageTag: String)
+expect fun deviceAppLanguageTag(): String
+expect fun refreshSystemNotificationLanguage(languageTag: String)
 
 fun DeviceLocation.matchesSelectedRegion(city: String, district: String, isGpsActive: Boolean = false): Boolean {
     if (isGpsActive) return true

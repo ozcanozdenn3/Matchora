@@ -99,7 +99,7 @@ fun MPremiumSheetHandle() {
 }
 
 @Composable
-fun MSheetHeading(title: String, subtitle: String, icon: ImageVector, onDismiss: () -> Unit) {
+fun MSheetHeading(title: String, subtitle: String?, icon: ImageVector, onDismiss: () -> Unit) {
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = MColors.Ink900,
@@ -140,13 +140,15 @@ fun MSheetHeading(title: String, subtitle: String, icon: ImageVector, onDismiss:
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Text(
-                    text = subtitle,
-                    fontSize = 12.sp,
-                    color = Color(0xFFCBD5E1),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        fontSize = 12.sp,
+                        color = Color(0xFFCBD5E1),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
             Surface(
                 onClick = onDismiss,
@@ -157,7 +159,7 @@ fun MSheetHeading(title: String, subtitle: String, icon: ImageVector, onDismiss:
                 modifier = Modifier.size(34.dp)
             ) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.Close, "Kapat", tint = Color.White, modifier = Modifier.size(17.dp))
+                    Icon(Icons.Rounded.Close, appText("Kapat"), tint = Color.White, modifier = Modifier.size(17.dp))
                 }
             }
         }
@@ -339,7 +341,7 @@ fun MFloatingInputBox(
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = Icons.Rounded.Close,
-                                    contentDescription = "Temizle",
+                                    contentDescription = appText("Temizle"),
                                     tint = MColors.Ink700,
                                     modifier = Modifier.size(12.dp)
                                 )
@@ -356,9 +358,10 @@ fun MFloatingInputBox(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     suggestions.forEach { suggestion ->
-                        val selected = value == suggestion
+                        val localizedSuggestion = appText(suggestion)
+                        val selected = value == suggestion || value == localizedSuggestion
                         Surface(
-                            onClick = { onSuggestionClick?.invoke(suggestion) ?: onValueChange(suggestion) },
+                            onClick = { onSuggestionClick?.invoke(localizedSuggestion) ?: onValueChange(localizedSuggestion) },
                             shape = RoundedCornerShape(9.dp),
                             color = if (selected) MColors.BrandTint else Color(0xFFF1F5F9),
                             border = BorderStroke(1.dp, if (selected) MColors.Brand.copy(alpha = 0.45f) else Color(0xFFE2E8F0))
@@ -655,7 +658,7 @@ fun MPremiumTextField(
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default
 ) {
     OutlinedTextField(
-        value = value,
+        value = if (readOnly) appText(value) else value,
         onValueChange = onValueChange,
         label = { Text(label) },
         placeholder = if (placeholder != null) {

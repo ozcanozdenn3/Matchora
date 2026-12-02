@@ -1,0 +1,1 @@
+ALTER TABLE push_devices ADD COLUMN IF NOT EXISTS language_tag TEXT NOT NULL DEFAULT 'tr-TR';

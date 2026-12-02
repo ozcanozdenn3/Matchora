@@ -65,43 +65,63 @@ internal fun eventInvitationId(value: String, preview: Boolean = false): String?
     }
 }
 
-internal fun eventInvitationText(event: SportEvent): String = buildString {
-    append("${event.title}\n${event.day} · ${event.time}\n${event.venue} · ${event.area}, ${event.city}")
-    append("\n\nİlan ID: ${event.id}\nDavet Kodu: ${eventDisplayId(event.id)}\nMatchora → Spor radarı → ID ile bul")
-    append("\nmatchora://event/${event.id}")
+internal fun eventInvitationText(event: SportEvent): String {
+    val lang = com.matchora.app.data.DeviceEventBridge.currentLanguageTag
+    val raw = buildString {
+        append("${event.title}\n${event.day} · ${event.time}\n${event.venue} · ${event.area}, ${event.city}")
+        append("\n\nİlan ID: ${event.id}\nDavet Kodu: ${eventDisplayId(event.id)}\nMatchora → Spor radarı → ID ile bul")
+        append("\nmatchora://event/${event.id}")
+    }
+    return com.matchora.app.state.appUiText(raw, lang)
 }
 
-internal fun tournamentInvitationText(name: String, id: String, dates: String, format: String, organizer: String): String = buildString {
-    append("🏆 Matchora Turnuva / Lig Daveti: $name\n")
-    append("Format: $format · Tarih: $dates\nOrganizatör: $organizer\n")
-    append("Turnuva Kodu: ${tournamentDisplayId(id)}\n")
-    append("Turnuva ID: $id\n\n")
-    append("Matchora uygulamasını aç → 'ID ile bul' alanına kodu yapıştırarak turnuvaya doğrudan katılabilirsin:\n")
-    append("matchora://tournament/$id")
+internal fun tournamentInvitationText(name: String, id: String, dates: String, format: String, organizer: String): String {
+    val lang = com.matchora.app.data.DeviceEventBridge.currentLanguageTag
+    val raw = buildString {
+        append("🏆 Matchora Turnuva / Lig Daveti: $name\n")
+        append("Format: $format · Tarih: $dates\nOrganizatör: $organizer\n")
+        append("Turnuva Kodu: ${tournamentDisplayId(id)}\n")
+        append("Turnuva ID: $id\n\n")
+        append("Matchora uygulamasını aç → 'ID ile bul' alanına kodu yapıştırarak turnuvaya doğrudan katılabilirsin:\n")
+        append("matchora://tournament/$id")
+    }
+    return com.matchora.app.state.appUiText(raw, lang)
 }
 
-internal fun teamInvitationText(name: String, id: String, sport: String, area: String, badge: String): String = buildString {
-    append("🛡️ $badge $name Kulüp Daveti\n")
-    append("Branş: $sport · Bölge: $area\n")
-    append("Kulüp Kodu: ${teamDisplayId(id)}\nKulüp ID: $id\n\n")
-    append("Matchora uygulamasını aç → 'ID ile bul' alanına bu kodu yapıştırarak kulübü görüntüleyebilir ve kadroya katılabilirsin:\n")
-    append("matchora://team/$id")
+internal fun teamInvitationText(name: String, id: String, sport: String, area: String, badge: String): String {
+    val lang = com.matchora.app.data.DeviceEventBridge.currentLanguageTag
+    val raw = buildString {
+        append("🛡️ $badge $name Kulüp Daveti\n")
+        append("Branş: $sport · Bölge: $area\n")
+        append("Kulüp Kodu: ${teamDisplayId(id)}\nKulüp ID: $id\n\n")
+        append("Matchora uygulamasını aç → 'ID ile bul' alanına bu kodu yapıştırarak kulübü görüntüleyebilir ve kadroya katılabilirsin:\n")
+        append("matchora://team/$id")
+    }
+    return com.matchora.app.state.appUiText(raw, lang)
 }
 
-internal fun venueInvitationText(name: String, id: String, area: String, city: String): String = buildString {
-    append("🏟️ $name · Spor Tesisi\n")
-    append("Konum: $area, $city\n")
-    append("Tesis Kodu: ${venueDisplayId(id)}\nTesis ID: $id\n\n")
-    append("Matchora uygulamasını aç → 'ID ile bul' alanına bu kodu yapıştırarak tesisi inceleyebilir ve saha rezervasyonu yapabilirsin:\n")
-    append("matchora://venue/$id")
+internal fun venueInvitationText(name: String, id: String, area: String, city: String): String {
+    val lang = com.matchora.app.data.DeviceEventBridge.currentLanguageTag
+    val raw = buildString {
+        append("🏟️ $name · Spor Tesisi\n")
+        append("Konum: $area, $city\n")
+        append("Tesis Kodu: ${venueDisplayId(id)}\nTesis ID: $id\n\n")
+        append("Matchora uygulamasını aç → 'ID ile bul' alanına bu kodu yapıştırarak tesisi inceleyebilir ve saha rezervasyonu yapabilirsin:\n")
+        append("matchora://venue/$id")
+    }
+    return com.matchora.app.state.appUiText(raw, lang)
 }
 
-internal fun communityInvitationText(name: String, id: String, area: String, type: String): String = buildString {
-    append("👥 $name · Spor Topluluğu Daveti\n")
-    append("Tür: $type · Bölge: $area\n")
-    append("Topluluk Kodu: ${communityDisplayId(id)}\nTopluluk ID: $id\n\n")
-    append("Matchora uygulamasını aç → 'ID ile bul' alanına bu kodu yapıştırarak topluluğu görüntüleyebilir ve katılabilirsin:\n")
-    append("matchora://community/$id")
+internal fun communityInvitationText(name: String, id: String, area: String, type: String): String {
+    val lang = com.matchora.app.data.DeviceEventBridge.currentLanguageTag
+    val raw = buildString {
+        append("👥 $name · Spor Topluluğu Daveti\n")
+        append("Tür: $type · Bölge: $area\n")
+        append("Topluluk Kodu: ${communityDisplayId(id)}\nTopluluk ID: $id\n\n")
+        append("Matchora uygulamasını aç → 'ID ile bul' alanına bu kodu yapıştırarak topluluğu görüntüleyebilir ve katılabilirsin:\n")
+        append("matchora://community/$id")
+    }
+    return com.matchora.app.state.appUiText(raw, lang)
 }
 
 internal fun isOnlineMeeting(event: SportEvent): Boolean =

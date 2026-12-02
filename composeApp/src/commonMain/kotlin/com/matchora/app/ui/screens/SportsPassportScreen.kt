@@ -280,87 +280,50 @@ fun SportsPassportScreen(
                         border = BorderStroke(if (activeProPlan != null) 1.5.dp else 1.dp, if (activeProPlan != null) MColors.Gold else Color(0xFF40505B)), shadowElevation = 3.dp) {
                     Column(Modifier.background(Brush.linearGradient(listOf(Color(0xFF293D46), MColors.Ink900))).padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("SPORCU PASAPORTU", Modifier.weight(1f), fontSize = 10.sp, letterSpacing = 1.3.sp,
-                                fontWeight = FontWeight.Bold, color = Color(0xFFE1C49D))
+                                fontWeight = FontWeight.Bold, color = Color(0xFFE1C49D), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             if (!isLoggedIn) MBadge("ÖRNEK", Color(0xFFE1C49D), Color(0xFF3E423E))
                             else if (activeProPlan != null) MBadge("PRO", Color(0xFFE1C49D), Color(0xFF3E423E))
-                            TextButton(
-                                onClick = { if (!isLoggedIn) onOpenAuth() else onOpenWallet() },
-                                modifier = Modifier.height(26.dp),
-                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
-                            ) {
-                                Icon(Icons.Rounded.AccountBalanceWallet, null, Modifier.size(14.dp), tint = Color(0xFFE1C49D))
-                                Spacer(Modifier.width(4.dp))
-                                Text("Cüzdan", fontSize = 11.sp, color = Color(0xFFE1C49D))
-                            }
                             if (isLoggedIn) {
-                                TextButton(
-                                    onClick = onLogout,
-                                    modifier = Modifier.height(26.dp),
-                                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
-                                ) {
-                                    Icon(Icons.AutoMirrored.Rounded.Logout, null, Modifier.size(13.dp), tint = Color(0xFFB8C7CE))
-                                    Spacer(Modifier.width(3.dp))
-                                    Text("Çıkış", fontSize = 10.sp, color = Color(0xFFB8C7CE))
-                                }
+                                PassportIconAction(Icons.Rounded.Edit, "Profili düzenle") { showProfileEditor = true }
+                                PassportIconAction(Icons.AutoMirrored.Rounded.Logout, "Çıkış", tint = Color(0xFFB8C7CE), onClick = onLogout)
                             } else {
-                                TextButton(
-                                    onClick = onOpenAuth,
-                                    modifier = Modifier.height(26.dp),
-                                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
-                                ) {
-                                    Icon(Icons.AutoMirrored.Rounded.Login, null, Modifier.size(13.dp), tint = Color(0xFFE1C49D))
-                                    Spacer(Modifier.width(3.dp))
-                                    Text("Giriş Yap", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFFE1C49D))
+                                Surface(onClick = onOpenAuth, shape = RoundedCornerShape(10.dp), color = Color.White.copy(alpha = .07f),
+                                    border = BorderStroke(.8.dp, Color(0xFFE1C49D).copy(alpha = .45f))) {
+                                    Row(Modifier.height(36.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                        Icon(Icons.AutoMirrored.Rounded.Login, null, Modifier.size(13.dp), tint = Color(0xFFE1C49D))
+                                        Text("Giriş Yap", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFFE1C49D), maxLines = 1)
+                                    }
                                 }
                             }
                         }
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Box(Modifier.size(40.dp).background(Brush.linearGradient(listOf(Color(0xFFE1BE87), Color(0xFF96704D))), RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+                            Box(Modifier.size(46.dp).clip(RoundedCornerShape(14.dp)).background(Brush.linearGradient(listOf(Color(0xFFE1BE87), Color(0xFF96704D)))), contentAlignment = Alignment.Center) {
                                 if (effectiveUser.avatar != null) androidx.compose.foundation.Image(effectiveUser.avatar, "Profil fotoğrafı", Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
                                 else {
                                     val avatarUploadId = if (isLoggedIn) userAvatarUploadId(DemoData.ME) else null
                                     if (avatarUploadId != null) BackendPhoto(avatarUploadId, "Profil fotoğrafı", Modifier.fillMaxSize())
-                                    else Text(effectiveUser.initials, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = MColors.Ink900)
+                                    else Text(effectiveUser.initials, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = MColors.Ink900)
                                 }
                             }
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                Text(effectiveUser.name, fontSize = 16.5.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold, color = Color.White,
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(effectiveUser.name, fontSize = 17.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, color = Color.White,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text("${effectiveUser.city} · ${effectiveUser.area}", fontSize = 11.sp, color = Color(0xFFB8C7CE), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                            Surface(
-                                onClick = { if (!isLoggedIn) onOpenAuth() else showQrPassSheet = true },
-                                shape = RoundedCornerShape(11.dp),
-                                color = Color(0xFF2B3B45),
-                                shadowElevation = 4.dp,
-                                border = BorderStroke(0.8.dp, Color.White.copy(alpha = .16f)),
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .shadow(6.dp, RoundedCornerShape(11.dp), ambientColor = Color(0x55000000), spotColor = Color(0x70000000))
-                            ) {
-                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Rounded.QrCode2, "Dijital kart", Modifier.size(17.dp), tint = Color(0xFFE1C49D))
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Icon(Icons.Rounded.LocationOn, null, Modifier.size(12.dp), tint = Color(0xFF9EAFBB))
+                                    Text("${effectiveUser.city} · ${effectiveUser.area}", fontSize = 11.5.sp, color = Color(0xFFB8C7CE), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
-                            Surface(
-                                onClick = { if (!isLoggedIn) onOpenAuth() else showProfileEditor = true },
-                                shape = RoundedCornerShape(11.dp),
-                                color = Color(0xFF2B3B45),
-                                shadowElevation = 4.dp,
-                                border = BorderStroke(0.8.dp, Color.White.copy(alpha = .16f)),
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .shadow(6.dp, RoundedCornerShape(11.dp), ambientColor = Color(0x55000000), spotColor = Color(0x70000000))
-                            ) {
-                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Rounded.Edit, "Profili düzenle", Modifier.size(16.dp), tint = Color(0xFFE1C49D))
-                                }
+                            Surface(onClick = { if (!isLoggedIn) onOpenAuth() else showQrPassSheet = true }, shape = RoundedCornerShape(14.dp),
+                                color = Color.White.copy(alpha = .08f), border = BorderStroke(.8.dp, Color(0xFFE1C49D).copy(alpha = .45f)),
+                                modifier = Modifier.size(46.dp)) {
+                                Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.QrCode2, "Dijital kart", Modifier.size(27.dp), tint = Color(0xFFE1C49D)) }
                             }
                         }
                         if (effectiveUser.bio.isNotBlank()) Text(effectiveUser.bio, fontSize = 11.5.sp, lineHeight = 16.sp, color = Color(0xFFD0DADF), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             VerificationChip(
                                 label = if (VerificationLevel.BASIC in effectiveUser.verifications) "İletişim onaylı" else "İletişimi doğrula",
                                 verified = VerificationLevel.BASIC in effectiveUser.verifications,
@@ -379,7 +342,7 @@ fun SportsPassportScreen(
                         }
                         val traits = passportTraitItems(effectiveUser)
                         if (traits.isNotEmpty()) {
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 traits.forEach { (icon, label) -> GuestPassportTrait(icon, label) }
                             }
                         }
@@ -390,11 +353,17 @@ fun SportsPassportScreen(
                                 Text(availabilityLabel, fontSize = 11.sp, lineHeight = 15.sp, color = Color(0xFFB8C7CE), maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
                         }
-                        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            PassportMetric("GÜVEN", "%${effectiveUser.reliability}", Modifier.weight(1f).fillMaxHeight())
-                            PassportMetric("ONAYLI MAÇ", "${effectiveUser.verifiedMatches}", Modifier.weight(1f).fillMaxHeight())
-                            PassportMetric("FAIR PLAY", if (effectiveUser.fairPlay > 0) "${effectiveUser.fairPlay}/5" else "—", Modifier.weight(1f).fillMaxHeight())
-                            PassportMetric("SERİ", "${effectiveUser.streakWeeks} hf", Modifier.weight(1f).fillMaxHeight())
+                        Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = Color.White.copy(alpha = .05f),
+                            border = BorderStroke(.8.dp, Color.White.copy(alpha = .09f))) {
+                            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
+                                PassportMetric("GÜVEN", "%${effectiveUser.reliability}", Modifier.weight(1f))
+                                PassportMetricDivider()
+                                PassportMetric("ONAYLI MAÇ", "${effectiveUser.verifiedMatches}", Modifier.weight(1f))
+                                PassportMetricDivider()
+                                PassportMetric("FAIR PLAY", if (effectiveUser.fairPlay > 0) "${effectiveUser.fairPlay}/5" else "—", Modifier.weight(1f))
+                                PassportMetricDivider()
+                                PassportMetric("SERİ", "${effectiveUser.streakWeeks} hf", Modifier.weight(1f))
+                            }
                         }
                         if (liveMode && isLoggedIn) {
                             Text("Maç ve haftalık seri, katılımı doğrulanmış sonuçlarla güncellenir.", fontSize = 10.sp, lineHeight = 14.sp, color = Color(0xFFB8C7CE))
@@ -1164,58 +1133,40 @@ private fun ProfileEditField(
 
 @Composable
 private fun PassportMetric(label: String, value: String, modifier: Modifier = Modifier) {
-    val accent = when (label) { "GÜVEN" -> Color(0xFF8FE3CC); "FAIR PLAY" -> Color(0xFFFFD28C); "SERİ" -> Color(0xFFFFAC88); else -> Color(0xFFB8ACFF) }
-    Column(
-        modifier
-            .padding(vertical = 1.dp)
-            .heightIn(min = 58.dp)
-            .shadow(
-                elevation = 8.dp,
-                shape = RoundedCornerShape(12.dp),
-                ambientColor = Color(0x66000000),
-                spotColor = Color(0x88000000)
-            )
-            .background(Brush.linearGradient(listOf(Color(0xFF394854), Color(0xFF23303C))), RoundedCornerShape(12.dp))
-            .border(0.8.dp, accent.copy(alpha = 0.28f), RoundedCornerShape(12.dp))
-            .padding(horizontal = 4.dp, vertical = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp)
-    ) {
-        Icon(when (label) { "GÜVEN" -> Icons.Rounded.VerifiedUser; "FAIR PLAY" -> Icons.Rounded.EmojiEvents; "SERİ" -> Icons.Rounded.LocalFireDepartment; else -> Icons.Rounded.Sports }, null, tint = accent, modifier = Modifier.size(15.dp))
-        Text(value, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, maxLines = 1)
-        Text(label, fontSize = 8.5.sp, fontWeight = FontWeight.Bold, color = accent, maxLines = 1, softWrap = false)
+    Column(modifier.padding(horizontal = 4.dp, vertical = 9.dp), horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(value, fontSize = 16.sp, lineHeight = 19.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, maxLines = 1)
+        Text(label, fontSize = 8.5.sp, lineHeight = 11.sp, letterSpacing = .5.sp, fontWeight = FontWeight.SemiBold,
+            color = Color(0xFFB8C7CE), maxLines = 1, softWrap = false)
+    }
+}
+
+@Composable
+private fun PassportMetricDivider() {
+    Box(Modifier.width(1.dp).fillMaxHeight().padding(vertical = 10.dp).background(Color.White.copy(alpha = .09f)))
+}
+
+@Composable
+private fun PassportIconAction(icon: ImageVector, description: String, tint: Color = Color(0xFFE1C49D), onClick: () -> Unit) {
+    Surface(onClick = onClick, shape = RoundedCornerShape(10.dp), color = Color.White.copy(alpha = .07f),
+        border = BorderStroke(.8.dp, Color.White.copy(alpha = .12f)), modifier = Modifier.size(36.dp)) {
+        Box(contentAlignment = Alignment.Center) { Icon(icon, description, Modifier.size(19.dp), tint = tint) }
     }
 }
 
 @Composable
 private fun VerificationChip(label: String, verified: Boolean, onClick: (() -> Unit)?) {
+    val tint = if (verified) Color(0xFF9EDDC8) else Color(0xFFE1C49D)
     Surface(
-        shape = RoundedCornerShape(9.dp),
-        color = if (verified) Color(0xFF29433B) else Color(0xFF364350),
-        border = BorderStroke(1.dp, if (verified) Color(0xFF4B7366) else Color(0xFF5A6873)),
-        shadowElevation = 5.dp,
-        modifier = Modifier
-            .padding(vertical = 1.dp)
-            .shadow(
-                elevation = 6.dp,
-                shape = RoundedCornerShape(9.dp),
-                ambientColor = Color(0x55000000),
-                spotColor = Color(0x77000000)
-            )
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+        shape = RoundedCornerShape(8.dp),
+        color = if (verified) Color(0xFF8FE3CC).copy(alpha = .10f) else Color.White.copy(alpha = .06f),
+        border = BorderStroke(.6.dp, tint.copy(alpha = if (verified) .30f else .40f)),
+        modifier = if (onClick != null) Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick) else Modifier
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                if (verified) Icons.Rounded.Verified else Icons.Rounded.AddCircleOutline,
-                null,
-                tint = if (verified) Color(0xFF9EDDC8) else Color(0xFFD1D9DF),
-                modifier = Modifier.size(13.dp)
-            )
-            Spacer(Modifier.width(4.dp))
-            Text(label, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = if (verified) Color(0xFF9EDDC8) else Color(0xFFD1D9DF))
+        Row(Modifier.padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Icon(if (verified) Icons.Rounded.Verified else Icons.Rounded.AddCircleOutline, null, tint = tint, modifier = Modifier.size(12.dp))
+            Text(label, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = tint, maxLines = 1)
         }
     }
 }
@@ -1297,13 +1248,9 @@ private fun PassportSectionCard(
 
 @Composable
 private fun GuestPassportTrait(icon: ImageVector, label: String) {
-    Surface(shape = RoundedCornerShape(8.dp), color = Color.White.copy(alpha = .06f),
-        border = BorderStroke(.6.dp, Color.White.copy(alpha = .09f))) {
-        Row(Modifier.padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            Icon(icon, null, Modifier.size(12.dp), tint = Color(0xFFE1C49D))
-            Text(label, fontSize = 10.5.sp, color = Color(0xFFD0DADF))
-        }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Icon(icon, null, Modifier.size(12.dp), tint = Color(0xFF9EAFBB))
+        Text(label, fontSize = 11.sp, lineHeight = 15.sp, color = Color(0xFFB8C7CE), maxLines = 1)
     }
 }
 

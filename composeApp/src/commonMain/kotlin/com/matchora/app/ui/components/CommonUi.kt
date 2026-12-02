@@ -26,7 +26,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,6 +52,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.matchora.app.state.Toast
+import com.matchora.app.state.ToastKind
 import com.matchora.app.ui.theme.MColors
 import com.matchora.app.ui.theme.MGradients
 
@@ -613,13 +616,6 @@ fun MTopBar(
                         letterSpacing = 0.5.sp,
                         color = MColors.Ink900
                     )
-                    Row(
-                        Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onCityClick).padding(top = 2.dp, bottom = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(currentDistrict, style = MaterialTheme.typography.bodySmall, color = MColors.Ink500, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Icon(Icons.Rounded.KeyboardArrowDown, null, tint = MColors.Ink500, modifier = Modifier.size(16.dp))
-                    }
                 }
 
                 // Sağ Taraf: Giriş Yapıldıysa Premium Token Kapsülü; Misafir ise Eşleşen Giriş Kapsülü
@@ -749,7 +745,7 @@ fun MTopBar(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.GridView,
-                            contentDescription = "Menü",
+                            contentDescription = appText("Menü"),
                             tint = menuTint,
                             modifier = Modifier
                                 .size(22.dp)
@@ -1067,13 +1063,18 @@ private fun ExploreMenuCard(
 
 val LocalToastNotifier = staticCompositionLocalOf<((String, String) -> Unit)?> { null }
 
+private fun cleanToastMessage(raw: String): String =
+    raw.trim().removePrefix("✓ ").removePrefix("⚠️ ").removePrefix("✕ ").removePrefix("ℹ️ ").removePrefix("✅ ").trim()
+
 // ═══════════════════════════════════════════════════════════════════════════════
-// TOAST BANNER (Dynamic Island / Solid High-Contrast Floating Capsule)
+// TOAST BANNER (Minimal, Sleek Floating Status Pill)
 // ═══════════════════════════════════════════════════════════════════════════════
 @Composable
 fun MToastBanner(
     toast: Toast?,
     busyMessage: String? = null,
+    onRetry: (() -> Unit)? = null,
+    onDismiss: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val activeToast = toast
@@ -1082,7 +1083,7 @@ fun MToastBanner(
         visible = activeToast != null || activeBusy != null,
         enter = slideInVertically(
             animationSpec = androidx.compose.animation.core.spring(
-                dampingRatio = 0.75f,
+                dampingRatio = 0.8f,
                 stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow
             )
         ) { -it * 2 } + fadeIn(),
@@ -1090,99 +1091,127 @@ fun MToastBanner(
         modifier = modifier.semantics { liveRegion = LiveRegionMode.Polite }
     ) {
         if (activeToast != null || activeBusy != null) {
-            val isAlert = activeToast?.emoji in setOf("⚠️", "✕")
-            val messageText = activeToast?.message ?: activeBusy.orEmpty()
-            val accentColor = when {
-                activeBusy != null -> MColors.BrandLight
-                isAlert -> MColors.Amber
-                else -> MColors.Mint
+            val rawMessage = activeToast?.message ?: activeBusy.orEmpty()
+            val messageText = cleanToastMessage(rawMessage)
+            val kind = when {
+                activeBusy != null -> ToastKind.INFO
+                else -> activeToast?.kind ?: ToastKind.SUCCESS
             }
+            val borderTint = when {
+                activeBusy != null -> Color.White.copy(alpha = 0.14f)
+                kind == ToastKind.OFFLINE -> MColors.Amber.copy(alpha = 0.42f)
+                kind == ToastKind.ERROR -> MColors.Rose.copy(alpha = 0.44f)
+                else -> Color.White.copy(alpha = 0.12f)
+            }
+            val badgeBg = when {
+                activeBusy != null -> MColors.Brand.copy(alpha = 0.18f)
+                kind == ToastKind.OFFLINE -> MColors.Amber.copy(alpha = 0.18f)
+                kind == ToastKind.ERROR -> MColors.Rose.copy(alpha = 0.20f)
+                kind == ToastKind.INFO -> Color(0xFFE5C89E).copy(alpha = 0.16f)
+                else -> MColors.Mint.copy(alpha = 0.20f)
+            }
+            val showRetry = activeToast != null &&
+                (kind == ToastKind.OFFLINE || kind == ToastKind.ERROR) &&
+                onRetry != null
+
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .statusBarsPadding()
-                    .padding(top = 8.dp, start = 16.dp, end = 16.dp),
+                    .padding(top = 6.dp, start = 16.dp, end = 16.dp),
                 contentAlignment = Alignment.TopCenter
             ) {
                 Surface(
-                    shape = RoundedCornerShape(24.dp),
-                    color = Color(0xFF0F172A),
-                    border = BorderStroke(
-                        1.dp,
-                        if (isAlert) MColors.Amber.copy(alpha = 0.55f) else Color(0xFF1E3A5F)
-                    ),
-                    shadowElevation = 16.dp,
+                    shape = RoundedCornerShape(999.dp),
+                    color = Color(0xFF141D28),
+                    border = BorderStroke(1.dp, borderTint),
+                    shadowElevation = 10.dp,
                     tonalElevation = 0.dp,
                     modifier = Modifier
                         .wrapContentWidth()
-                        .widthIn(max = 380.dp)
+                        .widthIn(max = 372.dp)
+                        .then(
+                            if (activeToast != null && onDismiss != null && !showRetry) {
+                                Modifier.clickable { onDismiss() }
+                            } else Modifier
+                        )
                 ) {
                     Row(
-                        modifier = Modifier
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        modifier = Modifier.padding(
+                            start = 10.dp,
+                            end = if (showRetry) 8.dp else 14.dp,
+                            top = 8.dp,
+                            bottom = 8.dp
+                        ),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(9.dp)
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(34.dp)
+                                .size(26.dp)
                                 .clip(CircleShape)
-                                .background(Color(0xFF1E293B)),
+                                .background(badgeBg),
                             contentAlignment = Alignment.Center
                         ) {
-                            if (activeBusy != null) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(16.dp),
+                            when {
+                                activeBusy != null -> CircularProgressIndicator(
+                                    modifier = Modifier.size(14.dp),
                                     strokeWidth = 2.dp,
                                     color = MColors.BrandLight
                                 )
-                            } else {
-                                Text(text = activeToast?.emoji ?: "✓", fontSize = 17.sp)
-                            }
-                        }
-
-                        Column(modifier = Modifier.weight(1f, fill = false)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = if (activeBusy != null) "İŞLEM SÜRÜYOR" else "MATCHORA",
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = 1.sp,
-                                    color = accentColor
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Box(
-                                    modifier = Modifier
-                                        .size(5.dp)
-                                        .clip(CircleShape)
-                                        .background(accentColor)
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(1.dp))
-                            Text(
-                                text = messageText,
-                                color = Color.White,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 13.sp,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
-                        if (activeToast != null) {
-                            Box(
-                                modifier = Modifier
-                                    .size(24.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0x20FFFFFF)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = if (isAlert) Icons.Rounded.PriorityHigh else Icons.Rounded.Check,
+                                kind == ToastKind.OFFLINE -> Icon(
+                                    imageVector = Icons.Rounded.WifiOff,
                                     contentDescription = null,
-                                    tint = accentColor,
-                                    modifier = Modifier.size(14.dp)
+                                    tint = MColors.Amber,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                kind == ToastKind.ERROR -> Icon(
+                                    imageVector = Icons.Rounded.ErrorOutline,
+                                    contentDescription = null,
+                                    tint = Color(0xFFFB7185),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                kind == ToastKind.INFO -> Icon(
+                                    imageVector = Icons.Rounded.Info,
+                                    contentDescription = null,
+                                    tint = Color(0xFFF0D7B0),
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                else -> Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = null,
+                                    tint = Color(0xFF34D399),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+
+                        Text(
+                            text = messageText,
+                            color = Color.White,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.sp,
+                            lineHeight = 17.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+
+                        if (showRetry) {
+                            Surface(
+                                onClick = { onRetry?.invoke() },
+                                shape = RoundedCornerShape(999.dp),
+                                color = Color.White.copy(alpha = 0.14f)
+                            ) {
+                                Text(
+                                    text = "Tekrar",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                                 )
                             }
                         }
@@ -1220,5 +1249,75 @@ fun MSegmentedControl(labels: List<String>, selectedIndex: Int, onSelect: (Int) 
                 }
             }
         }
+    }
+}
+
+@Composable
+fun AppLanguagePill(modifier: Modifier = Modifier, darkSurface: Boolean = false) {
+    val currentLanguage = com.matchora.app.state.LocalAppLanguage.current
+    val onLanguageChange = com.matchora.app.state.LocalOnAppLanguageChange.current
+    var expanded by remember { mutableStateOf(false) }
+    val bgColor = if (darkSurface) Color.White.copy(alpha = 0.10f) else Color(0xFFF1F5F9)
+    val borderColor = if (darkSurface) Color(0xFFE1C49D).copy(alpha = 0.38f) else Color(0xFFE2E8F0)
+    val contentTint = if (darkSurface) Color(0xFFE1C49D) else MColors.Ink800
+    Box(modifier = modifier) {
+        Surface(
+            onClick = { expanded = true },
+            shape = RoundedCornerShape(10.dp),
+            color = bgColor,
+            border = BorderStroke(0.9.dp, borderColor)
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(Icons.Rounded.Language, contentDescription = appText("Uygulama Dili"), tint = contentTint, modifier = Modifier.size(14.dp))
+                Text(
+                    text = currentLanguage.tag.substringBefore('-').uppercase(),
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = contentTint,
+                    maxLines = 1
+                )
+            }
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            containerColor = Color.White,
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.widthIn(min = 190.dp).heightIn(max = 380.dp)
+        ) {
+            com.matchora.app.state.supportedAppLanguages.forEach { language ->
+                val isSelected = language.tag == currentLanguage.tag
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = language.label,
+                            fontSize = 13.sp,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (isSelected) MColors.BrandDeep else MColors.Ink900
+                        )
+                    },
+                    onClick = {
+                        expanded = false
+                        onLanguageChange(language.tag)
+                    },
+                    trailingIcon = if (isSelected) {
+                        { Icon(Icons.Rounded.Check, contentDescription = null, tint = MColors.BrandDeep, modifier = Modifier.size(16.dp)) }
+                    } else null
+                )
+            }
+        }
+    }
+}
+
+/** Yarış ve Ağ ekranlarındaki filtreleri tek, bütün bir panelde toplar; sekme çubuğuyla aynı yüzeyi kullanır. */
+@Composable
+fun MFilterPanel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(17.dp), color = Color.White,
+        border = BorderStroke(1.dp, MColors.Line), shadowElevation = 3.dp) {
+        Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
     }
 }

@@ -1,5 +1,33 @@
 import { createPrivateKey,sign } from 'node:crypto';
+import notificationTranslations from './notification-translations.json' with { type: 'json' };
 const b64=value=>Buffer.from(JSON.stringify(value)).toString('base64url');
+const notificationTemplates = Object.fromEntries(Object.entries(notificationTranslations).map(([languageTag, translations]) => [
+ languageTag,
+ Object.entries(translations).map(([source, translated]) => {
+  const captures=[];let cursor=0,pattern='';
+  for(const match of source.matchAll(/\{\{(\d+)\}\}/g)){
+   pattern+=source.slice(cursor,match.index).replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'([\\s\\S]*?)';
+   captures.push(Number(match[1]));cursor=match.index+match[0].length;
+  }
+  pattern+=source.slice(cursor).replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+  return{source,translated,pattern:new RegExp(`^${pattern}$`),captures};
+ })
+]));
+export function localizeNotification(notification,languageTag){
+ const translations=notificationTranslations[languageTag]??(languageTag==='tr-TR'?{}:notificationTranslations['en-US']);
+ const templates=notificationTemplates[languageTag]??(languageTag==='tr-TR'?[]:notificationTemplates['en-US']);
+ const localize=value=>{
+  if(typeof value!=='string')return value;
+  if(translations?.[value])return translations[value];
+  for(const template of templates??[]){
+   const match=template.pattern.exec(value);if(!match)continue;
+   const values=new Map(template.captures.map((index,capture)=>[index,match[capture+1]]));
+   return template.translated.replace(/\{\{(\d+)\}\}/g,(token,index)=>values.get(Number(index))??token);
+  }
+  return value;
+ };
+ return{...notification,title:localize(notification.title),body:localize(notification.body)};
+}
 export function apnsToken(config,now=Date.now()){
  const unsigned=`${b64({alg:'ES256',kid:config.apnsKeyId})}.${b64({iss:config.apnsTeamId,iat:Math.floor(now/1000)})}`;
  return `${unsigned}.${sign('sha256',Buffer.from(unsigned),{key:createPrivateKey(config.apnsPrivateKey.replace(/\\n/g,'\n')),dsaEncoding:'ieee-p1363'}).toString('base64url')}`;

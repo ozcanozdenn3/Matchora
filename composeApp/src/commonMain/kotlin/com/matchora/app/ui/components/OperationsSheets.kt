@@ -135,7 +135,7 @@ fun ModerationSheet(onDismiss: () -> Unit) {
         } else if (section == "flags") {
             listOf("billing", "memories", "tournaments", "venues", "chat").forEach { flag ->
                 val enabled = wire?.a("featureFlags")?.firstOrNull { it.s("name") == flag }?.i("enabled", 1) != 0
-                Row(verticalAlignment = Alignment.CenterVertically) { Text(mapOf("billing" to "Mağaza", "memories" to "Anılar", "tournaments" to "Turnuvalar", "venues" to "Tesisler", "chat" to "Sohbet")[flag] ?: flag, Modifier.weight(1f)); Switch(enabled, { next -> action = OperatorAction("Özelliği ${if (next) "aç" else "kapat"}", "admin.feature.set", apiPayload("name" to flag, "enabled" to next), field = null) }) }
+                Row(verticalAlignment = Alignment.CenterVertically) { Text(mapOf("billing" to "Mağaza", "memories" to "Anılar", "tournaments" to "Turnuvalar", "venues" to "Tesisler", "chat" to "Sohbet")[flag] ?: flag, Modifier.weight(1f)); Switch(enabled, { next -> action = OperatorAction(if (next) "Özelliği aç" else "Özelliği kapat", "admin.feature.set", apiPayload("name" to flag, "enabled" to next), field = null) }) }
             }
         } else {
             if (section == "users") MPremiumTextField(search, { search = it }, label = "Sporcu ara", leadingIcon = Icons.Rounded.Search)
@@ -172,7 +172,7 @@ fun ModerationSheet(onDismiss: () -> Unit) {
                             BackendPhoto(item.s("upload_id"), "İnceleme bekleyen anı", Modifier.fillMaxWidth().height(180.dp))
                             val memory = runCatching { Json.parseToJsonElement(item.s("payload")).jsonObject }.getOrNull()
                             Text(memory?.s("caption").orEmpty(), style = MaterialTheme.typography.bodySmall)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf(true to "Onayla", false to "Reddet").forEach { (approved, title) -> TextButton(onClick = { action = OperatorAction("Anıyı $title", "admin.memory.review", apiPayload("memoryId" to item.s("id"), "approved" to approved), minimum = 3, destructive = !approved) }) { Text(title, color = if (!approved) MColors.Rose else MColors.BrandDeep) } } }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf(true to "Onayla", false to "Reddet").forEach { (approved, title) -> TextButton(onClick = { action = OperatorAction(if (approved) "Anıyı onayla" else "Anıyı reddet", "admin.memory.review", apiPayload("memoryId" to item.s("id"), "approved" to approved), minimum = 3, destructive = !approved) }) { Text(title, color = if (!approved) MColors.Rose else MColors.BrandDeep) } } }
                         }
                         "photos" -> {
                             if (item.b("stale")) {
@@ -180,7 +180,7 @@ fun ModerationSheet(onDismiss: () -> Unit) {
                                 TextButton(onClick = { action = OperatorAction("Eski talebi kapat", "admin.support.resolve", apiPayload("requestId" to item.s("id"), "status" to "rejected"), field = "response", label = "Açıklama", minimum = 3, destructive = true) }) { Text("Talebi kapat", color = MColors.Rose) }
                             } else {
                                 BackendPhoto(item.s("uploadId"), "İncelenen profil fotoğrafı", Modifier.fillMaxWidth().height(180.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf(true to "Onayla", false to "Reddet").forEach { (approved, title) -> TextButton(onClick = { action = OperatorAction("Fotoğrafı $title", "admin.verification.photo", apiPayload("userId" to item.s("user_id"), "uploadId" to item.s("uploadId"), "requestId" to item.s("id"), "approved" to approved), minimum = 3, destructive = !approved) }) { Text(title, color = if (!approved) MColors.Rose else MColors.BrandDeep) } } }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf(true to "Onayla", false to "Reddet").forEach { (approved, title) -> TextButton(onClick = { action = OperatorAction(if (approved) "Fotoğrafı onayla" else "Fotoğrafı reddet", "admin.verification.photo", apiPayload("userId" to item.s("user_id"), "uploadId" to item.s("uploadId"), "requestId" to item.s("id"), "approved" to approved), minimum = 3, destructive = !approved) }) { Text(title, color = if (!approved) MColors.Rose else MColors.BrandDeep) } } }
                             }
                         }
                         "results" -> {
@@ -188,7 +188,7 @@ fun ModerationSheet(onDismiss: () -> Unit) {
                             val event = runCatching { Json.parseToJsonElement(item.s("event_payload")).jsonObject }.getOrNull()
                             Text(event?.s("title") ?: "Maç sonucu", style = MaterialTheme.typography.titleSmall)
                             Text("${result?.i("homeScore")} – ${result?.i("awayScore")} · ${item.s("status")}")
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf(true to "Doğrula", false to "Reddet").forEach { (approved, title) -> TextButton(onClick = { action = OperatorAction("Sonucu $title", "admin.result.resolve", apiPayload("eventId" to item.s("event_id"), "approve" to approved), destructive = !approved) }) { Text(title, color = if (!approved) MColors.Rose else MColors.BrandDeep) } } }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf(true to "Doğrula", false to "Reddet").forEach { (approved, title) -> TextButton(onClick = { action = OperatorAction(if (approved) "Sonucu doğrula" else "Sonucu reddet", "admin.result.resolve", apiPayload("eventId" to item.s("event_id"), "approve" to approved), destructive = !approved) }) { Text(title, color = if (!approved) MColors.Rose else MColors.BrandDeep) } } }
                         }
                         "reviews" -> {
                             Text("${item.i("rating")}/5 · ${item.s("comment")}")

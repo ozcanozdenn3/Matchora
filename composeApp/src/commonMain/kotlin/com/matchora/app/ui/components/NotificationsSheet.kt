@@ -103,7 +103,7 @@ fun NotificationsSheet(
             val filter = when (selectedCategory) { NotifFilterCategory.ALL -> "all"; NotifFilterCategory.MATCHES -> "matches"; NotifFilterCategory.SQUADS -> "squads"; NotifFilterCategory.WALLET -> "wallet" }
             try { backend.selectNotifications(filter) }
             catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
-            catch (error: Exception) { feedError = error.message }
+            catch (error: Exception) { feedError = friendlyErrorMessage(error, "Bildirimler şu an yüklenemedi.") }
             finally { feedBusy = false }
         }
     }
@@ -206,13 +206,15 @@ fun NotificationsSheet(
                                 NotificationDeliveryControls(preferences, onPreferencesChange)
                                 HorizontalDivider(color = MColors.LineSoft)
                                 NotificationPreference(Icons.Rounded.Bolt, "Acil maç çağrıları", "Yakınındaki eksik kadrolardan haberdar ol", emergencyCallsActive, { onPreferencesChange(preferences.copy(emergencyFill = it)) })
+                                HorizontalDivider(color = MColors.LineSoft)
+                                NotificationPermissionButton()
                             }
                         }
                     }
                 }
                 item(key = "section") {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (selectedCategory == NotifFilterCategory.ALL) "SON HAREKETLER" else selectedCategory.label.uppercase(), Modifier.weight(1f), fontSize = 10.sp, letterSpacing = 1.sp, fontWeight = FontWeight.Bold, color = MColors.Ink500)
+                        Text(if (selectedCategory == NotifFilterCategory.ALL) "SON HAREKETLER" else appText(selectedCategory.label).uppercase(), Modifier.weight(1f), fontSize = 10.sp, letterSpacing = 1.sp, fontWeight = FontWeight.Bold, color = MColors.Ink500)
                         Text("${filteredList.size} bildirim", fontSize = 11.sp, color = MColors.Ink400)
                     }
                 }
@@ -242,7 +244,7 @@ fun NotificationsSheet(
                         feedBusy = true; feedError = null
                         try { backend.loadMoreNotifications() }
                         catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
-                        catch (error: Exception) { feedError = error.message }
+                        catch (error: Exception) { feedError = friendlyErrorMessage(error, "Bildirimler şu an yüklenemedi.") }
                         finally { feedBusy = false }
                     } }) { Text("Önceki bildirimleri yükle") }
                 }

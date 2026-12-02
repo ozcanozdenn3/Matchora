@@ -39,12 +39,13 @@ fun EventLocationPicker(initialPoint: EventGeoPoint?, initialAddress: String, ci
         if (backendMode && suppliedPoint == null) { kotlinx.coroutines.delay(12500); resolving = false }
     }
     var locating by remember { mutableStateOf(false) }
-    var locationError by remember { mutableStateOf<String?>(null) }
+    var locationError by remember { mutableStateOf<LocationOutcome.Failed?>(null) }
     val locate = rememberLocationRequester { result ->
         locating = false
         when (result) {
             is LocationOutcome.Located -> {
                 DeviceLocationState.current.value = result.value
+                locationError = null
                 mapCenter = EventGeoPoint(result.value.latitude, result.value.longitude); point = mapCenter; pointChosen = true; resolving = false
                 if (address.isBlank()) {
                     address = listOfNotNull(
@@ -53,7 +54,7 @@ fun EventLocationPicker(initialPoint: EventGeoPoint?, initialAddress: String, ci
                     ).joinToString(", ")
                 }
             }
-            is LocationOutcome.Failed -> locationError = result.message
+            is LocationOutcome.Failed -> locationError = result
         }
     }
     ModalBottomSheet(
@@ -72,15 +73,17 @@ onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPar
                 enabled = !locating,
                 onClick = { locating = true; locationError = null; locate() }
             )
-            locationError?.let {
-                Text(it, color = MColors.Rose, style = MaterialTheme.typography.bodySmall)
-                MPillActionButton(
-                    text = "Konum ayarlarını aç",
-                    icon = Icons.Rounded.Settings,
-                    tone = MPillTone.DANGER,
-                    compact = true,
-                    onClick = ::openApplicationSettings
-                )
+            locationError?.let { failure ->
+                Text(failure.message, color = MColors.Rose, style = MaterialTheme.typography.bodySmall)
+                if (failure.settingsAvailable) {
+                    MPillActionButton(
+                        text = "Konum ayarlarını aç",
+                        icon = Icons.Rounded.Settings,
+                        tone = MPillTone.DANGER,
+                        compact = true,
+                        onClick = ::openApplicationSettings
+                    )
+                }
             }
             Box(Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(min = 200.dp, max = 360.dp).height(320.dp).clip(RoundedCornerShape(22.dp))) {
                 key(mapCenter) { LocationSelectionMap(Modifier.fillMaxSize(), mapCenter) {

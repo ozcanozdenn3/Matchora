@@ -1,5 +1,6 @@
 package com.matchora.app.ui.screens
 
+import com.matchora.app.ui.components.appText
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -15,7 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import androidx.compose.material3.Text as MaterialText
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -439,7 +440,7 @@ private fun SplashContent(
                             // Dedicated transparent artwork: app_icon.png is flattened (opaque
                             // corners) for store use and shows an orange square in release builds.
                             painter = painterResource(Res.drawable.splash_icon),
-                            contentDescription = "Matchora App Icon",
+                            contentDescription = appText("Matchora App Icon"),
                             modifier = Modifier.fillMaxSize()
                         )
                     }
@@ -473,7 +474,7 @@ private fun SplashContent(
                         // Canlı yön arayan pusula simgesi (salınım animasyonlu)
                         Icon(
                             imageVector = Icons.Rounded.Explore,
-                            contentDescription = "Pusula Simgesi",
+                            contentDescription = appText("Pusula Simgesi"),
                             tint = MColors.Brand,
                             modifier = Modifier
                                 .size(20.dp)

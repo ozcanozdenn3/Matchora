@@ -3,7 +3,7 @@ import { queueIdentityDeletion,processIdentityDeletions } from './identity-delet
 import { finalizeCompletedTournaments } from './competition.mjs';
 import { settleResult } from './rating.mjs';
 import { cleanMedia,queueStorageDeletion } from './storage.mjs';
-import { nativePushConfigured,apnsConfigured,fcmConfigured,sendApns,sendFcm } from './push.mjs';
+import { nativePushConfigured,apnsConfigured,fcmConfigured,sendApns,sendFcm,localizeNotification } from './push.mjs';
 import { grantProgressRewards } from './progression.mjs';
 import { scheduleReminders } from './reminders.mjs';
 import { grantSubscriptionMonths } from './billing.mjs';
@@ -116,7 +116,7 @@ async function claimPush(service){
    const hour=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Istanbul',hour:'2-digit',minute:'2-digit',hour12:false}).format(now);
    const from=settings.quietFrom??'23:00',to=settings.quietTo??'08:00',quiet=from>to?(hour>=from||hour<to):(hour>=from&&hour<to);
    if(settings.quietHours!==false&&quiet){await db.run('UPDATE outbox SET next_at=? WHERE id=?',[now+30*60000,job.id]);continue;}
-   const devices=await db.all('SELECT platform,token FROM push_devices WHERE user_id=?',[job.user_id]);
+   const devices=await db.all('SELECT platform,token,language_tag FROM push_devices WHERE user_id=?',[job.user_id]);
    if(!devices.length){await db.run("UPDATE outbox SET status='skipped',claim_token=NULL WHERE id=?",[job.id]);continue;}
    const today=new Date(now+3*3600000);today.setUTCHours(0,0,0,0);const dayStart=today.getTime()-3*3600000;
    // Active claims reserve quota so simultaneous workers cannot both take the last daily slot.
@@ -147,11 +147,21 @@ export async function runJobs(service){
   const job=await claimPush(service);if(!job)break;
   try{
    if(!await renewPush(service,job))continue;
-   if(service.config.pushUrl){const response=await fetch(service.config.pushUrl,{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${service.config.pushToken}`,'Idempotency-Key':job.id},body:JSON.stringify({devices:job.devices,notification:job.payload}),signal:AbortSignal.timeout(8000),redirect:'error'});if(!response.ok)throw new Error('Push delivery rejected');}
+   if(service.config.pushUrl){
+    const localizations=Object.fromEntries([...new Set(job.devices.map(device=>device.language_tag))].map(languageTag=>[
+     languageTag,localizeNotification(job.payload,languageTag)
+    ]));
+    const response=await fetch(service.config.pushUrl,{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${service.config.pushToken}`,'Idempotency-Key':job.id},body:JSON.stringify({
+     devices:job.devices.map(({platform,token,language_tag})=>({platform,token,languageTag:language_tag})),
+     notification:job.payload,localizations
+    }),signal:AbortSignal.timeout(8000),redirect:'error'});
+    if(!response.ok)throw new Error('Push delivery rejected');
+   }
    else {let attempted=0,accepted=0,lost=false;for(const device of job.devices){let result;
     if(!await renewPush(service,job)){lost=true;break;}
-    if(device.platform==='ios'&&apnsConfigured(service.config))result=await sendApns(service.config,device,job.payload,job.id);
-    else if(device.platform==='android'&&fcmConfigured(service.config))result=await sendFcm(service.config,device,job.payload);
+    const notification=localizeNotification(job.payload,device.language_tag);
+    if(device.platform==='ios'&&apnsConfigured(service.config))result=await sendApns(service.config,device,notification,job.id);
+    else if(device.platform==='android'&&fcmConfigured(service.config))result=await sendFcm(service.config,device,notification);
     else continue;
     attempted++;if(result.sent)accepted++;if(result.invalid)await service.store.transaction(db=>db.run('DELETE FROM push_devices WHERE token=? AND user_id=?',[device.token,job.user_id]));
    }if(lost)continue;if(!accepted){await finishPush(service,job,'skipped',{attempt:attempted>0});continue;}}

@@ -1,5 +1,6 @@
 package com.matchora.app.ui.screens
 
+import com.matchora.app.ui.components.appText
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.*
 import androidx.compose.animation.fadeIn
@@ -70,7 +71,8 @@ fun DiscoverMapScreen(
     onLocationClick: () -> Unit = {},
     onSelectEvent: (SportEvent) -> Unit,
     onQuickJoin: (SportEvent) -> Unit,
-    onToggleWaitlist: (SportEvent) -> Unit = {}
+    onToggleWaitlist: (SportEvent) -> Unit = {},
+    onGpsLocationFound: (city: String, district: String) -> Unit = { _, _ -> }
 ) {
     var selectedSport by remember { mutableStateOf<Sport?>(null) }
     var isMapView by remember { mutableStateOf(true) }
@@ -78,6 +80,28 @@ fun DiscoverMapScreen(
     var searchQuery by remember { mutableStateOf("") }
     var activeAiFilterLabel by remember { mutableStateOf<String?>(null) }
     var showSmartMatchSheet by remember { mutableStateOf(false) }
+    var locatingGps by remember { mutableStateOf(false) }
+    var locationFailure by remember { mutableStateOf<com.matchora.app.ui.components.LocationOutcome.Failed?>(null) }
+    val toast = com.matchora.app.ui.components.LocalToastNotifier.current
+    val requestMapLocation = com.matchora.app.ui.components.rememberLocationRequester(requestPermission = true) { result ->
+        locatingGps = false
+        when (result) {
+            is com.matchora.app.ui.components.LocationOutcome.Located -> {
+                DeviceLocationState.current.value = result.value
+                val foundCity = result.value.city?.trim()?.takeIf { it.isNotBlank() }?.let(::canonicalTurkishCityName)
+                    ?: currentCity
+                val foundDistrict = canonicalTurkishDistrictName(result.value.district).ifBlank { "Merkez" }
+                onGpsLocationFound(foundCity, foundDistrict)
+                toast?.invoke("Canlı konum aktif · $foundDistrict", "📍")
+            }
+            is com.matchora.app.ui.components.LocationOutcome.Failed -> {
+                if (!com.matchora.app.ui.components.hasForegroundLocationPermission()) {
+                    DeviceLocationState.current.value = null
+                }
+                locationFailure = result
+            }
+        }
+    }
     val backendMode = LocalBackendRepository.current?.enabled == true
     val requireAccount = LocalRequireAccount.current
 
@@ -226,7 +250,7 @@ fun DiscoverMapScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Radar,
-                                contentDescription = "Spor Radarı",
+                                contentDescription = appText("Spor Radarı"),
                                 tint = Color.White,
                                 modifier = Modifier.size(22.dp)
                             )
@@ -246,7 +270,12 @@ fun DiscoverMapScreen(
                 }
 
                 Surface(
-                    onClick = { onLocationClick() },
+                    onClick = {
+                        if (!locatingGps) {
+                            locatingGps = true
+                            requestMapLocation()
+                        }
+                    },
                     shape = RoundedCornerShape(14.dp),
                     color = Color(0xFF203B35),
                     shadowElevation = 6.dp,
@@ -254,12 +283,20 @@ fun DiscoverMapScreen(
                     modifier = Modifier.size(44.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                        Icon(
-                            imageVector = if (isGpsActive) Icons.Rounded.MyLocation else Icons.Rounded.LocationSearching,
-                            contentDescription = "Konumumu Bul",
-                            tint = if (isGpsActive) Color(0xFF9EDDC8) else Color(0xFFE1CAA0),
-                            modifier = Modifier.size(21.dp)
-                        )
+                        if (locatingGps) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = Color(0xFF9EDDC8)
+                            )
+                        } else {
+                            Icon(
+                                imageVector = if (isGpsActive) Icons.Rounded.MyLocation else Icons.Rounded.LocationSearching,
+                                contentDescription = appText("Konumumu Bul"),
+                                tint = if (isGpsActive) Color(0xFF9EDDC8) else Color(0xFFE1CAA0),
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -659,7 +696,7 @@ fun DiscoverMapScreen(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Search,
-                        contentDescription = "Ara",
+                        contentDescription = appText("Ara"),
                         tint = Color(0xFF203B35),
                         modifier = Modifier.size(20.dp)
                     )
@@ -709,7 +746,7 @@ fun DiscoverMapScreen(
                                     if (searchQuery.isNotEmpty()) {
                                         Icon(
                                             imageVector = Icons.Rounded.Close,
-                                            contentDescription = "Temizle",
+                                            contentDescription = appText("Temizle"),
                                             tint = MColors.Ink400,
                                             modifier = Modifier
                                                 .size(14.dp)
@@ -737,7 +774,7 @@ fun DiscoverMapScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Map,
-                                contentDescription = "Harita",
+                                contentDescription = appText("Harita"),
                                 tint = if (isMapView) Color.White else MColors.Ink500,
                                 modifier = Modifier.size(16.dp)
                             )
@@ -751,7 +788,7 @@ fun DiscoverMapScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Menu,
-                                contentDescription = "Liste",
+                                contentDescription = appText("Liste"),
                                 tint = if (!isMapView) Color.White else MColors.Ink500,
                                 modifier = Modifier.size(16.dp)
                             )
@@ -777,6 +814,30 @@ fun DiscoverMapScreen(
             onJoinBestMatch = {
                 showSmartMatchSheet = false
                 bestMatch?.let(onSelectEvent)
+            }
+        )
+    }
+
+    locationFailure?.let { failure ->
+        AlertDialog(
+            onDismissRequest = { locationFailure = null },
+            title = { Text("Konum erişimi") },
+            text = { Text(failure.message) },
+            confirmButton = {
+                if (failure.settingsAvailable) {
+                    TextButton(onClick = {
+                        locationFailure = null
+                        com.matchora.app.ui.components.openApplicationSettings()
+                    }) { Text("Ayarları aç") }
+                } else {
+                    TextButton(onClick = { locationFailure = null }) { Text("Tamam") }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    locationFailure = null
+                    onLocationClick()
+                }) { Text("Şehir seç") }
             }
         )
     }

@@ -24,7 +24,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.matchora.app.data.*
 import com.matchora.app.domain.Sport
+import com.matchora.app.state.LocalAppLanguage
 import com.matchora.app.state.TeamProfile
+import com.matchora.app.state.appUiText
 import com.matchora.app.state.emoji
 import com.matchora.app.state.label
 import com.matchora.app.ui.theme.MColors
@@ -45,12 +47,13 @@ fun CreateTeamSheet(
 ) {
     val form = rememberCreationForm("team")
     val draft = form.restored
+    val languageTag = LocalAppLanguage.current.tag
     var teamName by remember(form) { mutableStateOf(draft.s("name")) }
     var selectedSport by remember(form) { mutableStateOf(draft.formEnum("sport", Sport.FOOTBALL)) }
     var selectedArea by remember(form) { mutableStateOf(draft.s("area", currentArea)) }
     var selectedCity by remember(form) { mutableStateOf(draft.s("city", currentCity)) }
     var homeVenue by remember(form) { mutableStateOf(draft.s("venue")) }
-    var availability by remember(form) { mutableStateOf(draft.s("availability", "Hafta içi & Hafta sonu")) }
+    var availability by remember(form) { mutableStateOf(draft.s("availability", appUiText("Hafta içi & Hafta sonu", languageTag))) }
     var showRegion by remember { mutableStateOf(false) }
     var badgeText by remember(form) { mutableStateOf(draft.s("badge")) }
     var selectedColorIndex by remember(form) { mutableIntStateOf(draft.i("color").coerceIn(0, 7)) }

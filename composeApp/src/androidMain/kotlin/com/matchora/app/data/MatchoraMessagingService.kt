@@ -13,6 +13,9 @@ import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import com.matchora.app.MainActivity
+import com.matchora.app.state.appUiText
+import com.matchora.app.ui.components.deviceAppLanguageTag
+import com.matchora.app.ui.components.loadPreferredAppLanguage
 
 fun initializePush() {
     if (BackendBuildConfig.MODE == "preview" || BackendBuildConfig.FIREBASE_APP_ID.isBlank()) return
@@ -22,12 +25,16 @@ fun initializePush() {
             .setApplicationId(BackendBuildConfig.FIREBASE_APP_ID).setApiKey(BackendBuildConfig.FIREBASE_API_KEY)
             .setProjectId(BackendBuildConfig.FIREBASE_PROJECT_ID).setGcmSenderId(BackendBuildConfig.FIREBASE_SENDER_ID).build())
         FirebaseMessaging.getInstance().isAutoInitEnabled = true
-        FirebaseMessaging.getInstance().token.addOnSuccessListener { DeviceEventBridge.updatePushToken("android", it) }
+        FirebaseMessaging.getInstance().token.addOnSuccessListener {
+            DeviceEventBridge.updatePushToken("android", it, loadPreferredAppLanguage() ?: deviceAppLanguageTag())
+        }
     }
 }
 
 class MatchoraMessagingService : FirebaseMessagingService() {
-    override fun onNewToken(token: String) { DeviceEventBridge.updatePushToken("android", token) }
+    override fun onNewToken(token: String) {
+        DeviceEventBridge.updatePushToken("android", token, loadPreferredAppLanguage() ?: deviceAppLanguageTag())
+    }
     override fun onMessageReceived(message: RemoteMessage) {
         if (BackendBuildConfig.MODE == "preview") return
         val destination = message.data["destination"].orEmpty()
@@ -37,7 +44,12 @@ class MatchoraMessagingService : FirebaseMessagingService() {
                 "RESERVATIONS", "VENUE_MANAGEMENT"
             )) return
         val manager = getSystemService(NotificationManager::class.java)
-        if (Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(NotificationChannel("matchora_activity", "Maçlar ve mesajlar", NotificationManager.IMPORTANCE_DEFAULT))
+        val languageTag = loadPreferredAppLanguage() ?: deviceAppLanguageTag()
+        if (Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(NotificationChannel(
+            "matchora_activity",
+            appUiText("Maçlar ve mesajlar", languageTag),
+            NotificationManager.IMPORTANCE_DEFAULT
+        ))
         if (!NotificationManagerCompat.from(this).areNotificationsEnabled()) return
         val intent = Intent(this, MainActivity::class.java)
             .putExtra("destination", destination)
@@ -48,8 +60,8 @@ class MatchoraMessagingService : FirebaseMessagingService() {
         val pending = PendingIntent.getActivity(this, id, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val notification = NotificationCompat.Builder(this, "matchora_activity")
             .setSmallIcon(com.matchora.app.R.drawable.ic_notification)
-            .setContentTitle(message.notification?.title ?: message.data["title"] ?: "Matchora")
-            .setContentText(message.notification?.body ?: message.data["body"] ?: "Yeni bir güncelleme var.")
+            .setContentTitle(appUiText(message.notification?.title ?: message.data["title"] ?: "Matchora", languageTag))
+            .setContentText(appUiText(message.notification?.body ?: message.data["body"] ?: "Yeni bir güncelleme var.", languageTag))
             .setAutoCancel(true).setContentIntent(pending).build()
         try { manager.notify(id, notification) } catch (_: SecurityException) { }
     }

@@ -1,0 +1,7 @@
+"NSPhotoLibraryUsageDescription" = "अपने खिलाड़ी पासपोर्ट, चैट और मैच की यादों में जोड़ने के लिए अपनी फोटो लाइब्रेरी से तस्वीरें चुनें।";
+"NSPhotoLibraryAddUsageDescription" = "Matchora को आपके द्वारा ली या संपादित की गई तस्वीरें फोटो लाइब्रेरी में सहेजने की अनुमति दें।";
+"NSCameraUsageDescription" = "अपने खिलाड़ी पासपोर्ट, चैट और मैच की यादों के लिए तस्वीरें लेने हेतु कैमरे का उपयोग करें।";
+"NSLocationWhenInUseUsageDescription" = "ऐप इस्तेमाल करते समय आपका स्थान पास के मैच और खेल सुविधाएँ ढूँढ़ने में मदद करता है।";
+"NSCalendarsUsageDescription" = "आप जिन मैचों में शामिल हों उन्हें डिवाइस कैलेंडर में जोड़ने के लिए कैलेंडर की अनुमति दें।";
+"NSCalendarsWriteOnlyAccessUsageDescription" = "Matchora को आपके शामिल होने वाले मैच डिवाइस कैलेंडर में जोड़ने की अनुमति दें।";
+"NSLocalNetworkUsageDescription" = "डेवलपमेंट सर्वर से जुड़ने के लिए स्थानीय नेटवर्क की अनुमति आवश्यक है।";

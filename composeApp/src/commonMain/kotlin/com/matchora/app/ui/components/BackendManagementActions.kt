@@ -320,7 +320,7 @@ fun BackendCommunityActions(community: CommunityInfo, onArchived: () -> Unit = {
                 }
             }, allowAll = false)
             Text("Seçili: ${selectedSports.joinToString(", ") { it.label }}", style = MaterialTheme.typography.bodySmall)
-        } }, confirmButton = { TextButton(onClick = { command("community.update", apiPayload("communityId" to community.id, "expectedVersion" to (original?.i("version", 1) ?: 1), "name" to name, "description" to description, "access" to access, "sport" to selectedSports.first().name, "sports" to selectedSports.map { it.name })); edit = false }, enabled = name.trim().length >= 3) { Text("Kaydet") } }, dismissButton = { TextButton(onClick = { edit = false }) { Text("Vazgeç") } })
+        } }, confirmButton = { TextButton(onClick = { command("community.update", apiPayload("communityId" to community.id, "expectedVersion" to (original?.i("version", 1) ?: 1), "name" to name, "description" to description, "access" to access, "sport" to (selectedSports.firstOrNull() ?: com.matchora.app.domain.Sport.FOOTBALL).name, "sports" to selectedSports.map { it.name })); edit = false }, enabled = name.trim().length >= 3 && selectedSports.isNotEmpty()) { Text("Kaydet") } }, dismissButton = { TextButton(onClick = { edit = false }) { Text("Vazgeç") } })
     }
     if (remove) {
         val members = snapshot?.a("ownedCommunityMembers")?.filter { it.s("community_id") == community.id && it.s("user_id") != backend.userId }.orEmpty()

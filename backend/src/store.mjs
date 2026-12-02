@@ -107,6 +107,7 @@ export async function migrate(store) {
   await store.exec(await readFile(new URL('../migrations/008_venue_applications.sql', import.meta.url), 'utf8'));
   await store.exec(await readFile(new URL('../migrations/010_private_event_locations.sql', import.meta.url), 'utf8'));
   await store.exec(await readFile(new URL('../migrations/014_identity_cleanup_history.sql', import.meta.url), 'utf8'));
+  const deviceLocaleMigration = await readFile(new URL('../migrations/016_push_device_locale.sql', import.meta.url), 'utf8');
   const deliveryMigration = await readFile(new URL('../migrations/006_push_delivery.sql', import.meta.url), 'utf8');
   if (store instanceof SqliteStore) {
     await store.exec(await readFile(new URL('../migrations/013_upload_receipts.sql', import.meta.url), 'utf8'));
@@ -136,6 +137,9 @@ export async function migrate(store) {
     await store.exec(deliveryMigration.replace(/^ALTER TABLE outbox ADD COLUMN IF NOT EXISTS .*;\r?\n/gm, ''));
     const columns = await store.all('PRAGMA table_info(subscriptions)');
     if (!columns.some(c => c.name === 'anchor_at')) await store.exec('ALTER TABLE subscriptions ADD COLUMN anchor_at BIGINT NOT NULL DEFAULT 0');
+    const pushDeviceColumns = await store.all('PRAGMA table_info(push_devices)');
+    if (!pushDeviceColumns.some(c => c.name === 'language_tag'))
+      await store.exec("ALTER TABLE push_devices ADD COLUMN language_tag TEXT NOT NULL DEFAULT 'tr-TR'");
     await store.run('UPDATE schema_migrations SET applied_at=? WHERE version=1 AND applied_at=0',[Date.now()]);
     await store.exec(`CREATE TRIGGER IF NOT EXISTS wallet_no_update BEFORE UPDATE ON wallet_entries BEGIN SELECT RAISE(ABORT,'immutable ledger'); END;
       CREATE TRIGGER IF NOT EXISTS wallet_no_delete BEFORE DELETE ON wallet_entries BEGIN SELECT RAISE(ABORT,'immutable ledger'); END;
@@ -150,6 +154,7 @@ export async function migrate(store) {
   await store.exec(await readFile(new URL('../migrations/011_indexes_and_sync.sql', import.meta.url), 'utf8'));
   await store.exec(await readFile(new URL('../migrations/012_discovery_history.sql', import.meta.url), 'utf8'));
   await store.exec(await readFile(new URL('../migrations/015_admin_system.sql', import.meta.url), 'utf8'));
+  if (!(store instanceof SqliteStore)) await store.exec(deviceLocaleMigration);
 }
 
 export async function ensureProductionRuntimeSchema(store, config = {}) {

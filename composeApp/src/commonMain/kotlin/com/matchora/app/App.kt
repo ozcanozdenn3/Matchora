@@ -1,5 +1,6 @@
 package com.matchora.app
 
+import com.matchora.app.ui.components.appText
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
@@ -25,6 +26,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
@@ -32,6 +34,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.matchora.app.data.*
@@ -70,20 +73,55 @@ private fun adminTabForAlert(title: String, body: String): Int {
 @Composable
 fun App() {
     var showSplash by remember { mutableStateOf(true) }
+    var translationsReady by remember { mutableStateOf(false) }
+    var appLanguageTag by remember {
+        val initialTag = appLanguageFor(loadPreferredAppLanguage() ?: deviceAppLanguageTag()).tag
+        DeviceEventBridge.updatePreferredLanguage(initialTag)
+        mutableStateOf(initialTag)
+    }
     val backend = remember { BackendRepository() }
     val authBackend = remember(backend) { if (backend.enabled) backend else BackendRepository(mode = "production") }
 
+    LaunchedEffect(Unit) {
+        loadAppUiTranslations()
+        translationsReady = true
+    }
+
+    LaunchedEffect(appLanguageTag, translationsReady) {
+        DeviceEventBridge.updatePreferredLanguage(appLanguageTag)
+        if (translationsReady) refreshSystemNotificationLanguage(appLanguageTag)
+    }
+
     CompositionLocalProvider(LocalBackendRepository provides backend.takeIf { it.enabled }) {
     MatchoraTheme {
-        Box(modifier = Modifier.fillMaxSize()) {
-            SportsFlowBackground(animate = !showSplash) {
-                MainAppShell(backend, authBackend, splashFinished = !showSplash)
-            }
+        val language = appLanguageFor(appLanguageTag)
+        val handleLanguageChange: (String) -> Unit = { tag ->
+            val selected = appLanguageFor(tag)
+            savePreferredAppLanguage(selected.tag)
+            DeviceEventBridge.updatePreferredLanguage(selected.tag)
+            appLanguageTag = selected.tag
+        }
+        CompositionLocalProvider(
+            LocalAppLanguage provides language,
+            LocalOnAppLanguageChange provides handleLanguageChange,
+            LocalLayoutDirection provides if (language.tag == "ar") LayoutDirection.Rtl else LayoutDirection.Ltr
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                SportsFlowBackground(animate = !showSplash && translationsReady) {
+                    MainAppShell(
+                        backend,
+                        authBackend,
+                        splashFinished = !showSplash && translationsReady,
+                        appLanguageTag = appLanguageTag,
+                        onAppLanguageChange = handleLanguageChange
+                    )
+                }
 
-            if (showSplash) {
-                MatchoraSplashScreen(
-                    onSplashFinished = { showSplash = false }
-                )
+                if (showSplash || !translationsReady) {
+                    MatchoraSplashScreen(
+                        onSplashFinished = { showSplash = false }
+                    )
+                }
             }
         }
     }
@@ -91,7 +129,13 @@ fun App() {
 }
 
 @Composable
-private fun MainAppShell(backend: BackendRepository, authBackend: BackendRepository, splashFinished: Boolean) {
+private fun MainAppShell(
+    backend: BackendRepository,
+    authBackend: BackendRepository,
+    splashFinished: Boolean,
+    appLanguageTag: String,
+    onAppLanguageChange: (String) -> Unit
+) {
     val authWire by authBackend.snapshots.collectAsState()
     val backendWire by backend.snapshots.collectAsState()
     val live = remember(backendWire) { backendWire?.let(::BackendSnapshot) }
@@ -99,7 +143,6 @@ private fun MainAppShell(backend: BackendRepository, authBackend: BackendReposit
     var backendBusy by remember { mutableIntStateOf(0) }
     var completingAuthentication by remember { mutableStateOf(false) }
     var sessionLeaving by remember { mutableStateOf(false) }
-    var backendError by remember { mutableStateOf<String?>(null) }
     var backendRetry by remember { mutableStateOf<(() -> Unit)?>(null) }
     var remotePlayers by remember { mutableStateOf(emptyList<Player>()) }
     var remoteCommunities by remember { mutableStateOf(emptyList<CommunityInfo>()) }
@@ -131,9 +174,11 @@ private fun MainAppShell(backend: BackendRepository, authBackend: BackendReposit
     var manualNonGpsRegion by remember { mutableStateOf(persistedRegion?.manualNonGps ?: false) }
     var initialListingScope by remember { mutableStateOf(EventNetworkScope.CITY) }
     var isGpsLocationActive by remember { mutableStateOf(persistedRegion?.isGps ?: false) }
+    var notificationPermissionPromptResult by remember { mutableStateOf<Boolean?>(null) }
     var notificationPromptGate by remember { mutableStateOf<kotlinx.coroutines.CompletableDeferred<Boolean>?>(null) }
     val requestNotifications = rememberNotificationPermissionRequester { granted ->
         notificationPromptGate?.complete(granted)
+        if (notificationPromptGate != null) notificationPermissionPromptResult = granted
     }
     val handleAutoLocationResult: (LocationOutcome) -> Unit = { result ->
         if (result is LocationOutcome.Located) {
@@ -164,8 +209,14 @@ private fun MainAppShell(backend: BackendRepository, authBackend: BackendReposit
             }
         }
     }
-    val requestAutoLocationWithPrompt = rememberLocationRequester(requestPermission = true, onResult = handleAutoLocationResult)
     val requestAutoLocationSilent = rememberLocationRequester(requestPermission = false, onResult = handleAutoLocationResult)
+    var initialLocationPromptResult by remember { mutableStateOf<LocationOutcome.Failed?>(null) }
+    val requestInitialLocation = rememberLocationRequester(requestPermission = true) { result ->
+        when (result) {
+            is LocationOutcome.Located -> handleAutoLocationResult(result)
+            is LocationOutcome.Failed -> initialLocationPromptResult = result
+        }
+    }
     LaunchedEffect(splashFinished) {
         if (!splashFinished) return@LaunchedEffect
         if (!hasPromptedInitialNotificationPermission()) {
@@ -180,11 +231,13 @@ private fun MainAppShell(backend: BackendRepository, authBackend: BackendReposit
             }
             delay(300)
         }
-        if (!hasPromptedInitialLocationPermission()) {
-            markInitialLocationPermissionPrompted()
-            requestAutoLocationWithPrompt()
-        } else if (hasForegroundLocationPermission()) {
+        if (hasForegroundLocationPermission()) {
             requestAutoLocationSilent()
+        } else if (splashFinished &&
+            persistedRegion == null &&
+            !hasPromptedInitialLocationPermission()) {
+            markInitialLocationPermissionPrompted()
+            requestInitialLocation()
         }
     }
     LaunchedEffect(currentDeviceLocation) {
@@ -238,6 +291,8 @@ private fun MainAppShell(backend: BackendRepository, authBackend: BackendReposit
     var adminRefreshSignal by remember { mutableIntStateOf(0) }
     val isAdminAccount = backend.enabled && backend.authenticated && !sessionLeaving && (live?.wire?.s("role") == "admin" || authWire?.s("role") == "admin")
     val isAdminSession = isAdminAccount && authWire?.b("legalAcceptanceRequired") != true
+    var adminPreviewAppMode by remember { mutableStateOf(false) }
+    LaunchedEffect(isAdminAccount) { if (!isAdminAccount) adminPreviewAppMode = false }
     var showMyActivity by remember { mutableStateOf(false) }
     var feedbackEvent by remember { mutableStateOf<SportEvent?>(null) }
     var resultEvent by remember { mutableStateOf<SportEvent?>(null) }
@@ -418,7 +473,7 @@ private fun MainAppShell(backend: BackendRepository, authBackend: BackendReposit
                     val toastBefore = currentToast?.id
                     val result = backend.command(operation, payload, key)
                     after(result)
-                    backendError = null; backendRetry = null
+                    backendRetry = null
                     if (!silent && currentToast?.id == toastBefore) {
                         defaultOperationToast(operation, payload)?.let { (msg, emoji) -> showToast(msg, emoji) }
                     }
@@ -426,9 +481,9 @@ private fun MainAppShell(backend: BackendRepository, authBackend: BackendReposit
                 }
                 catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
                 catch (error: Exception) {
-                    val msg = error.message ?: "İşlem tamamlanamadı."
+                    val msg = friendlyErrorMessage(error, "İşlem tamamlanamadı.")
+                    if (!silent) backendRetry = execute
                     showToast(msg, "⚠️")
-                    if (!silent) { backendError = msg; backendRetry = execute }
                 }
                 finally { if (!silent) backendBusy-- }
             }
@@ -452,13 +507,13 @@ private fun MainAppShell(backend: BackendRepository, authBackend: BackendReposit
                     }
                     val toastBefore = currentToast?.id
                     backend.command("profile.save", requireNotNull(preparedPayload), key)
-                    after(); backendError = null; backendRetry = null
+                    after(); backendRetry = null
                     if (currentToast?.id == toastBefore) showToast("Sporcu profilin güncellendi", "✓")
                 } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
                 catch (error: Exception) {
-                    val msg = error.message ?: "Profil kaydedilemedi."
+                    val msg = friendlyErrorMessage(error, "Profil kaydedilemedi.")
+                    backendRetry = execute
                     showToast(msg, "⚠️")
-                    backendError = msg; backendRetry = execute
                 }
                 finally { backendBusy-- }
             }
@@ -487,14 +542,14 @@ private fun MainAppShell(backend: BackendRepository, authBackend: BackendReposit
                     "forwardId" to memory.id.takeIf { memory.remoteUploadId != null }
                 )
                 backend.enqueueSend(operation, payload, memory.customBitmap.takeIf { memory.remoteUploadId == null })
-                backendError = null; backendRetry = null
+                backendRetry = null
                 showToast(if (operation == "memory.create") "Anı paylaşımı gönderiliyor" else "Fotoğraf sohbete gönderiliyor", "📸")
                 demoScope.launch { backend.processPendingSends() }
             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
             catch (error: Exception) {
-                val msg = error.message ?: "Fotoğraf kaydedilemedi."
+                val msg = friendlyErrorMessage(error, "Fotoğraf kaydedilemedi.")
+                backendRetry = execute
                 showToast(msg, "⚠️")
-                backendError = msg; backendRetry = execute
             }
             finally { backendBusy-- }
         } }
@@ -513,13 +568,13 @@ private fun MainAppShell(backend: BackendRepository, authBackend: BackendReposit
                     "caption" to memory.caption, "venue" to memory.venue, "area" to memory.area, "city" to memory.city, "sport" to memory.sport,
                     "matchScoreTag" to memory.matchScoreTag, "sceneTheme" to memory.sceneTheme, "uploadId" to upload,
                     "approximateLocation" to memory.approximateLocation?.let { mapOf("latitude" to it.latitude, "longitude" to it.longitude) }), key)
-                backendError = null; backendRetry = null
+                backendRetry = null
                 showToast("Anı güncellendi", "✓")
             } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
             catch (error: Exception) {
-                val msg = error.message ?: "Anı güncellenemedi."
+                val msg = friendlyErrorMessage(error, "Anı güncellenemedi.")
+                backendRetry = execute
                 showToast(msg, "⚠️")
-                backendError = msg; backendRetry = execute
             }
             finally { backendBusy-- }
         } }
@@ -544,13 +599,13 @@ private fun MainAppShell(backend: BackendRepository, authBackend: BackendReposit
                     backend.command("profile.save", requireNotNull(savedPayload), "$key-profile")
                 }
                 backend.command("verification.photo", apiPayload("uploadId" to requireNotNull(uploadId)), "$key-review")
-                showPhotoVerification = false; backendError = null; after(true)
+                showPhotoVerification = false; backendRetry = null; after(true)
                 showToast("Fotoğraf doğrulama talebi iletildi", "✓")
             } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
             catch (e: Exception) {
-                val msg = e.message ?: "Fotoğraf doğrulaması gönderilemedi."
+                val msg = friendlyErrorMessage(e, "Fotoğraf doğrulaması gönderilemedi.")
+                after(false); backendRetry = execute
                 showToast(msg, "⚠️")
-                after(false); backendError = msg; backendRetry = execute
             }
             finally { backendBusy-- }
         } }
@@ -578,11 +633,15 @@ private fun MainAppShell(backend: BackendRepository, authBackend: BackendReposit
         )
         isLoggedIn = true; hasCompletedPassport = true; showAuthSheet = false
         showToast("Pasaportun hazır · Hoş geldin!", "🪪")
+        if (backend.enabled && !hasPromptedInitialNotificationPermission()) {
+            markInitialNotificationPermissionPrompted()
+            requestNotifications()
+        }
         val pending = pendingAccountAction; pendingAccountAction = null; pending?.invoke()
     }
     fun completeAuthentication(newProfile: UserProfile) {
         if (completingAuthentication || sessionLeaving) return
-        if (!authBackend.authenticated) { backendError = "Oturum doğrulanmadı. Giriş yaparak tekrar dene."; return }
+        if (!authBackend.authenticated) { showToast("Oturum doğrulanmadı. Giriş yaparak tekrar dene.", "⚠️"); return }
         val key = authBackend.requestKey("first-passport")
         var uploaded: String? = null
         lateinit var execute: () -> Unit
@@ -596,12 +655,12 @@ private fun MainAppShell(backend: BackendRepository, authBackend: BackendReposit
                 }
                 val saved = authBackend.snapshots.value?.let(::BackendSnapshot)?.profile
                     ?: if (isAdminSnap) newProfile else throw BackendFailure("PASSPORT_REQUIRED", "Sporcu pasaportun kaydedilemedi.")
-                finishAuthentication(saved); backendError = null; backendRetry = null
+                finishAuthentication(saved); backendRetry = null
             } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
             catch (error: Exception) {
-                val msg = error.message ?: "Sporcu pasaportun kaydedilemedi."
+                val msg = friendlyErrorMessage(error, "Sporcu pasaportun kaydedilemedi.")
+                backendRetry = execute
                 showToast(msg, "⚠️")
-                backendError = msg; backendRetry = execute
             }
             finally { backendBusy--; completingAuthentication = false }
         } }
@@ -708,9 +767,9 @@ private fun MainAppShell(backend: BackendRepository, authBackend: BackendReposit
                 }
             } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
             catch (error: Exception) {
-                val msg = error.message ?: "İlan yüklenemedi."
+                val msg = friendlyErrorMessage(error, "İlan yüklenemedi.")
+                backendRetry = { openEventById(eventId, grantDirectInvite) }
                 showToast(msg, "⚠️")
-                backendError = msg; backendRetry = { openEventById(eventId, grantDirectInvite) }
             }
             finally { backendBusy-- }
         }
@@ -737,7 +796,11 @@ private fun MainAppShell(backend: BackendRepository, authBackend: BackendReposit
             backendBusy++
             try { backend.includeCatalogItem(kind, id); showTarget() }
             catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
-            catch (error: Exception) { backendError = error.message; backendRetry = { openCatalogTarget(kind,id) } }
+            catch (error: Exception) {
+                val msg = friendlyErrorMessage(error, "İçerik yüklenemedi.")
+                backendRetry = { openCatalogTarget(kind, id) }
+                showToast(msg, "⚠️")
+            }
             finally { backendBusy-- }
         }
     }
@@ -752,9 +815,9 @@ private fun MainAppShell(backend: BackendRepository, authBackend: BackendReposit
                 }
             }
             catch (error: Exception) {
-                val msg = error.message ?: "Sunucuya bağlanılamadı."
+                val msg = friendlyErrorMessage(error, "Sunucuya bağlanılamadı.")
+                backendRetry = { demoScope.launch { runCatching { backend.start() }.onFailure { showToast(friendlyErrorMessage(it, "Sunucuya bağlanılamadı."), "⚠️") } } }
                 showToast(msg, "⚠️")
-                backendError = msg; backendRetry = { demoScope.launch { runCatching { backend.start() }.onFailure { val m = it.message ?: "Sunucuya bağlanılamadı."; showToast(m, "⚠️"); backendError = m } } }
             }
             finally { backendBusy-- }
         }
@@ -764,9 +827,11 @@ private fun MainAppShell(backend: BackendRepository, authBackend: BackendReposit
             try { backend.setBrowseCity(currentCity) }
             catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
             catch (error: Exception) {
-                val msg = error.message ?: "Şehir verileri yüklenemedi."
-                showToast(msg, "⚠️")
-                backendError = msg; backendRetry = { demoScope.launch { runCatching { backend.setBrowseCity(currentCity) }.onFailure { val m = it.message ?: "Şehir verileri yüklenemedi."; showToast(m, "⚠️"); backendError = m } } }
+                val msg = friendlyErrorMessage(error, "Şehir verileri yüklenemedi.")
+                backendRetry = { demoScope.launch { runCatching { backend.setBrowseCity(currentCity) }.onFailure { showToast(friendlyErrorMessage(it, "Şehir verileri yüklenemedi."), "⚠️") } } }
+                if (currentToast?.kind != ToastKind.OFFLINE || msg != currentToast?.message) {
+                    showToast(msg, "⚠️")
+                }
             }
         }
     }
@@ -805,8 +870,10 @@ private fun MainAppShell(backend: BackendRepository, authBackend: BackendReposit
             catch (_: Exception) { /* Session invalidation clears auth state; temporary offline preserves a verified session. */ }
         }
     }
-    LaunchedEffect(isLoggedIn) {
-        if (isLoggedIn && hasForegroundLocationPermission()) requestAutoLocationSilent()
+    LaunchedEffect(isLoggedIn, appActive, splashFinished) {
+        if (splashFinished && appActive && (isLoggedIn || DeviceLocationState.current.value == null) && hasForegroundLocationPermission()) {
+            requestAutoLocationSilent()
+        }
     }
     rememberForegroundLocationRefresh(appActive && backend.enabled && isLoggedIn && hasCompletedPassport)
     LaunchedEffect(backend, live?.userId, isLoggedIn, currentDeviceLocation, appActive) {
@@ -833,7 +900,13 @@ private fun MainAppShell(backend: BackendRepository, authBackend: BackendReposit
     LaunchedEffect(pushDevice, live?.userId) {
         val device = pushDevice
         if (backend.enabled && backend.authenticated && device != null) {
-            runCatching { backend.command("device.register", apiPayload("platform" to device.platform, "token" to device.token), backend.requestKey("device")) }
+            runCatching {
+                backend.command(
+                    "device.register",
+                    apiPayload("platform" to device.platform, "token" to device.token, "languageTag" to device.languageTag),
+                    backend.requestKey("device")
+                )
+            }
         }
     }
     LaunchedEffect(incomingNavigation, isLoggedIn, hasCompletedPassport, authWire, appActive) {
@@ -853,6 +926,7 @@ private fun MainAppShell(backend: BackendRepository, authBackend: BackendReposit
                     ) {
                         val matchedNotif = notifications.firstOrNull { it.id == navigation.notificationId || it.targetId == navigation.targetId }
                         adminTab = adminTabForAlert(matchedNotif?.title.orEmpty(), matchedNotif?.body.orEmpty())
+                        adminPreviewAppMode = false
                         adminRefreshSignal++
                     } else when (navigation.destination) {
                         "EVENT" -> openEventById(navigation.targetId)
@@ -891,6 +965,7 @@ private fun MainAppShell(backend: BackendRepository, authBackend: BackendReposit
                             if (isAdminAccount) {
                                 val matchedNotif = notifications.firstOrNull { it.id == navigation.notificationId || it.targetId == navigation.targetId }
                                 adminTab = adminTabForAlert(matchedNotif?.title.orEmpty(), matchedNotif?.body.orEmpty())
+                                adminPreviewAppMode = false
                                 adminRefreshSignal++
                             } else {
                                 showToast("Bu bildirim yönetici paneline özeldir.", "ℹ️")
@@ -900,7 +975,7 @@ private fun MainAppShell(backend: BackendRepository, authBackend: BackendReposit
                         "VENUE_MANAGEMENT" -> showVenueOperator = true
                     }
                 } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
-                catch (error: Exception) { backendError = (error as? BackendFailure)?.message ?: "Yönlendirme açılamadı." }
+                catch (error: Exception) { showToast(friendlyErrorMessage(error, "Yönlendirme açılamadı."), "⚠️") }
                 DeviceEventBridge.consumeNavigation()
             }
         }
@@ -934,7 +1009,7 @@ private fun MainAppShell(backend: BackendRepository, authBackend: BackendReposit
             while (true) {
                 try { backend.processPendingSends() }
                 catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
-                catch (error: Exception) { backendError = error.message ?: "Bekleyen gönderimler okunamadı." }
+                catch (_: Exception) { /* Pending queue retries automatically and surfaces status in ChatHub. */ }
                 kotlinx.coroutines.delay(5000L)
             }
         }
@@ -945,7 +1020,7 @@ private fun MainAppShell(backend: BackendRepository, authBackend: BackendReposit
             catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
             catch (error: Exception) {
                 if (activeChatThreadId != null) {
-                    showToast((error as? BackendFailure)?.message ?: "Sohbet akışı şu an yenilenemedi.", "⚠️")
+                    showToast(friendlyErrorMessage(error, "Sohbet akışı şu an yenilenemedi."), "⚠️")
                 }
             }
             var offlineNotified = false
@@ -959,7 +1034,7 @@ private fun MainAppShell(backend: BackendRepository, authBackend: BackendReposit
                 catch (error: Exception) {
                     if (error is BackendFailure && error.code == "OFFLINE" && !offlineNotified) {
                         offlineNotified = true
-                        showToast(error.message ?: "İnternet bağlantısı yok · Çevrimdışı", "⚠️")
+                        showToast("İnternet bağlantısı yok", "⚠️")
                     }
                 }
             }
@@ -1322,9 +1397,11 @@ private fun MainAppShell(backend: BackendRepository, authBackend: BackendReposit
     if (showModeration) ModerationSheet { showModeration = false }
     // Otomatik Toast Kapanışı
     LaunchedEffect(currentToast) {
-        if (currentToast != null) {
-            delay(2800)
+        val toast = currentToast
+        if (toast != null) {
+            delay(if (toast.kind == ToastKind.OFFLINE || toast.kind == ToastKind.ERROR) 4500L else 2400L)
             currentToast = null
+            backendRetry = null
         }
     }
 
@@ -1335,7 +1412,7 @@ private fun MainAppShell(backend: BackendRepository, authBackend: BackendReposit
     }
     Box(Modifier.fillMaxSize()) {
     Box(Modifier.fillMaxSize()) {
-    if (isAdminSession) {
+    if (isAdminSession && !adminPreviewAppMode) {
         AdminConsoleScreen(
             selectedTab = adminTab,
             onSelectTab = { adminTab = it },
@@ -1343,6 +1420,7 @@ private fun MainAppShell(backend: BackendRepository, authBackend: BackendReposit
             refreshSignal = adminRefreshSignal,
             onOpenNotifications = { showNotificationsSheet = true },
             onOpenVenueOperator = { showVenueOperator = true },
+            onSwitchToApp = { adminPreviewAppMode = true },
             onLogout = { remoteLogout() }
         )
     } else {
@@ -1482,7 +1560,29 @@ private fun MainAppShell(backend: BackendRepository, authBackend: BackendReposit
                             events = events.map { current -> if (current.id == ev.id) current.copy(waitlistCount = current.waitlistCount + 1) else current }
                             showToast("Bekleme listesine eklendin · yer açılınca haber vereceğiz", "⏳")
                         }
-                     } } }
+                     } } },
+                    onGpsLocationFound = { foundCity, foundDistrict ->
+                        val cleanCity = canonicalTurkishCityName(foundCity).ifBlank { currentCity }
+                        val cleanDistrict = canonicalTurkishDistrictName(foundDistrict).ifBlank { "Merkez" }
+                        browseRegionSelected = true
+                        manualNonGpsRegion = false
+                        isGpsLocationActive = true
+                        currentCity = cleanCity
+                        currentDistrict = cleanDistrict
+                        savePersistedRegionSelection(
+                            PersistedRegionSelection(
+                                city = cleanCity,
+                                district = cleanDistrict,
+                                isGps = true,
+                                manualNonGps = false,
+                                latitude = DeviceLocationState.current.value?.latitude,
+                                longitude = DeviceLocationState.current.value?.longitude
+                            )
+                        )
+                        if (backend.enabled && isLoggedIn) {
+                            remote("discovery.save", apiPayload("city" to cleanCity, "district" to cleanDistrict, "travelMode" to false), silent = true)
+                        }
+                    }
                 )
                 2 -> CompetitionScreen(
                     paddingValues = paddingValues,
@@ -1613,7 +1713,7 @@ private fun MainAppShell(backend: BackendRepository, authBackend: BackendReposit
                         }
                     },
                     onPublishedCommunity = { id -> networkEntryTab = 0; networkTargetId = id; showToast("Topluluğun oluşturuldu.", "🤝") },
-                    onCreateCommunity = { community -> if (!remote("community.create", apiPayload("name" to community.name, "type" to community.type, "access" to community.access, "city" to community.city, "area" to community.area, "description" to community.description, "sport" to community.sports.first(), "sports" to community.sports.map { it.name }))) requireAccount { previewCommunities = listOf(community) + previewCommunities; joinedCommunityIds = joinedCommunityIds + community.id; showToast("${community.name} topluluğu oluşturuldu", "🤝") } },
+                    onCreateCommunity = { community -> if (!remote("community.create", apiPayload("name" to community.name, "type" to community.type, "access" to community.access, "city" to community.city, "area" to community.area, "description" to community.description, "sport" to (community.sports.firstOrNull() ?: Sport.FOOTBALL), "sports" to community.sports.map { it.name }))) requireAccount { previewCommunities = listOf(community) + previewCommunities; joinedCommunityIds = joinedCommunityIds + community.id; showToast("${community.name} topluluğu oluşturuldu", "🤝") } },
                     onOpenCommunityChat = { com ->
                         if (!remote("community.chat", apiPayload("communityId" to com.id)) { res ->
                             activeChatThreadId = res.s("id")
@@ -1871,9 +1971,6 @@ private fun MainAppShell(backend: BackendRepository, authBackend: BackendReposit
     }
     }
 
-    backendError?.let { message -> AlertDialog(onDismissRequest = { backendError = null }, title = { Text("İşlem tamamlanamadı") }, text = { Text(message) },
-        confirmButton = { TextButton(onClick = { backendError = null; backendRetry?.invoke() }) { Text("Tekrar dene") } },
-        dismissButton = { TextButton(onClick = { backendError = null }) { Text("Kapat") } }) }
     checkInEvent?.let { event -> AlertDialog(onDismissRequest = { checkInEvent = null }, title = { Text("Saha check-in") },
         text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Organizatörün sahada paylaştığı güncel kodu gir.")
@@ -2382,6 +2479,7 @@ private fun MainAppShell(backend: BackendRepository, authBackend: BackendReposit
                     )
                 ) {
                     adminTab = adminTabForAlert(notif.title, notif.body)
+                    adminPreviewAppMode = false
                     adminRefreshSignal++
                 } else when (notif.destination) {
                     NotificationDestination.EVENT -> {
@@ -2419,6 +2517,7 @@ private fun MainAppShell(backend: BackendRepository, authBackend: BackendReposit
                     NotificationDestination.MODERATION -> requireAccount {
                         if (isAdminAccount) {
                             adminTab = adminTabForAlert(notif.title, notif.body)
+                            adminPreviewAppMode = false
                             adminRefreshSignal++
                         } else {
                             showToast("Bu bildirim yönetici paneline özeldir.", "ℹ️")
@@ -2576,6 +2675,54 @@ private fun MainAppShell(backend: BackendRepository, authBackend: BackendReposit
     }
 
     // 11. Giriş ve Pasaport Doldurma Çekmecesi
+    initialLocationPromptResult?.let { failure ->
+        AlertDialog(
+            onDismissRequest = { initialLocationPromptResult = null },
+            title = { Text("Konum erişimi") },
+            text = { Text(failure.message) },
+            confirmButton = {
+                if (failure.settingsAvailable) {
+                    TextButton(onClick = {
+                        initialLocationPromptResult = null
+                        openApplicationSettings()
+                    }) { Text("Ayarları aç") }
+                } else {
+                    TextButton(onClick = { initialLocationPromptResult = null }) { Text("Şimdilik kapat") }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    initialLocationPromptResult = null
+                    showCityLocationSheet = true
+                }) { Text("Bölgeyi elle seç") }
+            }
+        )
+    }
+    notificationPermissionPromptResult?.let { granted ->
+        AlertDialog(
+            onDismissRequest = { notificationPermissionPromptResult = null },
+            title = { Text(if (granted) "Bildirimler açık" else "Bildirim izni kapalı") },
+            text = {
+                Text(
+                    if (granted) "Maç, kadro ve mesaj güncellemeleri bundan sonra bildirim olarak gösterilebilir."
+                    else "Önemli maç ve sohbet bildirimlerini kaçırmamak için Matchora bildirimlerini cihaz ayarlarından açabilirsin."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { notificationPermissionPromptResult = null }) {
+                    Text(if (granted) "Tamam" else "Şimdilik kapat")
+                }
+            },
+            dismissButton = if (!granted) {
+                {
+                    TextButton(onClick = {
+                        notificationPermissionPromptResult = null
+                        openApplicationSettings()
+                    }) { Text("Ayarları aç") }
+                }
+            } else null
+        )
+    }
     if (showAuthSheet) CompositionLocalProvider(LocalBackendRepository provides authBackend) {
         val authProfile = authWire?.let(::BackendSnapshot)?.profile
         AuthAndOnboardingSheet(
@@ -2629,6 +2776,8 @@ private fun MainAppShell(backend: BackendRepository, authBackend: BackendReposit
             } else live?.otherUserForThread(threadId)?.let { remote("user.block", apiPayload("userId" to it, "blocked" to false)) }
         },
         supportRequests, moderationReports,
+        appLanguageTag = appLanguageTag,
+        onAppLanguageChange = onAppLanguageChange,
         onSupport = { subject, message, category -> if (!remote("support.create", apiPayload("subject" to subject, "message" to message, "category" to category))) { supportRequests = listOf(SupportRequest(nextUniqueId("support"), subject, message, category)) + supportRequests; showToast("Destek talebin alındı", "💬") } },
         onLogout = { if (!(remoteLogout())) { isLoggedIn = false; showAccountSettings = false; currentTab = 5; activeChatThreadId = null; showToast("Çıkış yapıldı · Misafir modundasın", "ℹ️") } },
         onRequestDeletion = { if (!remote("account.delete", apiPayload())) { if (supportRequests.none { it.subject == "Hesap silme talebi" }) supportRequests = listOf(SupportRequest(nextUniqueId("deletion"), "Hesap silme talebi", "Hesap ve kişisel verilerin silinmesi talebi", "Hesap")) + supportRequests; showToast("Hesap silme talebi kaydedildi", "ℹ️") } },
@@ -2697,8 +2846,45 @@ private fun MainAppShell(backend: BackendRepository, authBackend: BackendReposit
         else -> "Fotoğraf yükleniyor · %$progress"
     } else null
 
+    if (isAdminSession && adminPreviewAppMode) Box(Modifier.fillMaxSize()) {
+        Surface(
+            onClick = { adminPreviewAppMode = false; adminRefreshSignal++ },
+            shape = RoundedCornerShape(999.dp),
+            color = MColors.Ink900,
+            shadowElevation = 8.dp,
+            border = BorderStroke(1.dp, Color(0xFFE1C49D).copy(alpha = 0.55f)),
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .navigationBarsPadding()
+                .padding(end = 16.dp, bottom = 92.dp)
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(Icons.Rounded.AdminPanelSettings, null, tint = Color(0xFFF0D7B0), modifier = Modifier.size(16.dp))
+                Text("Yönetim Paneli", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+
     if (currentToast != null || busyPopupText != null) androidx.compose.ui.window.Popup(alignment = Alignment.TopCenter) {
-        MToastBanner(toast = currentToast, busyMessage = busyPopupText)
+        MToastBanner(
+            toast = currentToast,
+            busyMessage = busyPopupText,
+            onRetry = backendRetry?.let { retry ->
+                {
+                    currentToast = null
+                    backendRetry = null
+                    retry()
+                }
+            },
+            onDismiss = {
+                currentToast = null
+                backendRetry = null
+            }
+        )
     }
 
     } // Persistent command host survives child sheet dismissal.
@@ -2726,11 +2912,11 @@ private fun FloatingAppDock(
             modifier = Modifier.fillMaxWidth().height(72.dp)
         ) {
             Row(Modifier.fillMaxSize().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) { DockNavItem(Icons.Rounded.Home, "Akış", selectedTab == 0, onClick = { onSelectTab(0) }) }
-                Box(Modifier.weight(1f)) { DockNavItem(Icons.Rounded.Map, "Harita", selectedTab == 1, onClick = { onSelectTab(1) }) }
+                Box(Modifier.weight(1f)) { DockNavItem(Icons.Rounded.Home, appText("Akış"), selectedTab == 0, onClick = { onSelectTab(0) }) }
+                Box(Modifier.weight(1f)) { DockNavItem(Icons.Rounded.Map, appText("Harita"), selectedTab == 1, onClick = { onSelectTab(1) }) }
                 Spacer(Modifier.width(84.dp))
-                Box(Modifier.weight(1f)) { DockNavItem(Icons.Rounded.Forum, "Sohbet", selectedTab == 4, badgeCount = unreadChats, onClick = { onSelectTab(4) }) }
-                Box(Modifier.weight(1f)) { DockNavItem(Icons.Rounded.Badge, "Pasaport", selectedTab == 5, onClick = { onSelectTab(5) }) }
+                Box(Modifier.weight(1f)) { DockNavItem(Icons.Rounded.Forum, appText("Sohbet"), selectedTab == 4, badgeCount = unreadChats, onClick = { onSelectTab(4) }) }
+                Box(Modifier.weight(1f)) { DockNavItem(Icons.Rounded.Badge, appText("Pasaport"), selectedTab == 5, onClick = { onSelectTab(5) }) }
             }
         }
         FloatingPlayButton(onClick = onPlayNowClick, modifier = Modifier.align(Alignment.TopCenter).offset(y = (-20).dp))
@@ -2770,7 +2956,7 @@ private fun FloatingPlayButton(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.FlashOn,
-                    contentDescription = "Şimdi Oyna",
+                    contentDescription = appText("Şimdi Oyna"),
                     tint = Color.White,
                     modifier = Modifier.size(27.dp)
                 )

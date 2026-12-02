@@ -49,6 +49,7 @@ fun CreateTournamentSheet(
 ) {
     val form = rememberCreationForm("tournament")
     val draft = form.restored
+    val languageTag = LocalAppLanguage.current.tag
     val backend = LocalBackendRepository.current
     val liveMode = backend?.enabled == true
     val config = backend?.configurations?.collectAsState()?.value
@@ -81,9 +82,9 @@ fun CreateTournamentSheet(
 
     // E-Spor / Gaming Özellikleri
     var platform by remember(form) { mutableStateOf(draft.s("platform", "PS5 & PC Crossplay")) }
-    var format by remember(form) { mutableStateOf(draft.s("format", "16 Takım · Tek Eleme")) }
-    var formatStyle by remember(form) { mutableStateOf(draft.s("formatStyle", "Tek Eleme")) }
-    var serverRegion by remember(form) { mutableStateOf(draft.s("serverRegion", "TR Sunucusu · Discord Lobi")) }
+    var format by remember(form) { mutableStateOf(draft.s("format", appUiText("16 Takım · Tek Eleme", languageTag))) }
+    var formatStyle by remember(form) { mutableStateOf(draft.s("formatStyle", appUiText("Tek Eleme", languageTag))) }
+    var serverRegion by remember(form) { mutableStateOf(draft.s("serverRegion", appUiText("TR Sunucusu · Discord Lobi", languageTag))) }
 
     val isGaming = (selectedSport.isESport || selectedSport == Sport.CHESS) || (selectedSport == Sport.CUSTOM && customIsGaming)
 
@@ -144,16 +145,16 @@ fun CreateTournamentSheet(
                             tournamentCategory = cat
                             if (cat == SportCategory.PHYSICAL && selectedSport.category != SportCategory.PHYSICAL) {
                                 selectedSport = Sport.FOOTBALL
-                                if (!titleCustomized || title.isBlank()) title = "$tournamentArea Halı Saha Kupası"
-                                format = "$liveCapacity Takım · Tek Eleme"
+                                if (!titleCustomized || title.isBlank()) title = appUiText("$tournamentArea Halı Saha Kupası", languageTag)
+                                format = appUiText("$liveCapacity Takım · Tek Eleme", languageTag)
                             } else if (cat == SportCategory.ESPORTS && selectedSport.category != SportCategory.ESPORTS) {
                                 selectedSport = Sport.ESPORTS_FC
-                                if (!titleCustomized || title.isBlank()) title = "FC 25 ${tournamentArea.ifBlank { tournamentCity }} E-Kupa"
+                                if (!titleCustomized || title.isBlank()) title = appUiText("FC 25 ${tournamentArea.ifBlank { tournamentCity }} E-Kupa", languageTag)
                                 platform = "PS5 & PC Crossplay"
-                                format = "$liveCapacity Takım · 1v1 Tek Maç Eleme"
+                                format = appUiText("$liveCapacity Takım · 1v1 Tek Maç Eleme", languageTag)
                             } else if (cat == SportCategory.CUSTOM) {
                                 selectedSport = Sport.CUSTOM
-                                if (!titleCustomized || title.isBlank()) title = "${customSportName.ifBlank { "Özel Branş" }} ${tournamentArea.ifBlank { tournamentCity }} Kupası"
+                                if (!titleCustomized || title.isBlank()) title = appUiText("${customSportName.ifBlank { appUiText("Özel Branş", languageTag) }} ${tournamentArea.ifBlank { tournamentCity }} Kupası", languageTag)
                             }
                         }
                     )
@@ -183,18 +184,18 @@ fun CreateTournamentSheet(
                                     selectedSport = sport
                                     if (sport == Sport.ESPORTS_FC) {
                                         platform = "PS5 & PC Crossplay"
-                                        format = "$liveCapacity Takım · 1v1 Tek Maç Eleme"
+                                        format = appUiText("$liveCapacity Takım · 1v1 Tek Maç Eleme", languageTag)
                                     } else if (sport == Sport.ESPORTS_VALORANT) {
                                         platform = "PC"
-                                        format = "$liveCapacity Takım · 5v5 Bracket"
+                                        format = appUiText("$liveCapacity Takım · 5v5 Bracket", languageTag)
                                     } else if (sport == Sport.ESPORTS_LOL) {
                                         platform = "PC"
-                                        format = "$liveCapacity Takım · 5v5 Grup Aşaması"
+                                        format = appUiText("$liveCapacity Takım · 5v5 Grup Aşaması", languageTag)
                                     } else if (sport == Sport.CHESS) {
-                                        platform = "Yüz Yüze & Chess.com"
-                                        format = "$liveCapacity Sporcu · İsviçre Sistemi"
+                                        platform = appUiText("Yüz Yüze & Chess.com", languageTag)
+                                        format = appUiText("$liveCapacity Sporcu · İsviçre Sistemi", languageTag)
                                     } else {
-                                        format = "$liveCapacity Takım · $formatStyle"
+                                        format = appUiText("$liveCapacity Takım · $formatStyle", languageTag)
                                     }
                                 }
                             },

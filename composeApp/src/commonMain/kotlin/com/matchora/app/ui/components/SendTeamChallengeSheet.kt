@@ -297,7 +297,7 @@ fun MatchChallengeDetailSheet(
             item {
                 MSheetHeading(
                     title = "Maç sözleşmesi",
-                    subtitle = "${challenge.status.label} · PROTOKOL-${challenge.id.takeLast(4).uppercase()}",
+                    subtitle = "${appText(challenge.status.label)} · ${appText("PROTOKOL")}-${challenge.id.takeLast(4).uppercase()}",
                     icon = Icons.Rounded.Gavel,
                     onDismiss = onDismiss
                 )

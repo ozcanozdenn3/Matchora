@@ -25,5 +25,5 @@ fun TournamentInfo.toApiPayload() = apiPayload(
 
 fun CommunityInfo.toApiPayload() = apiPayload(
     "name" to name, "type" to type, "access" to access, "city" to city, "area" to area,
-    "description" to description, "sport" to sports.first(), "sports" to sports.map { it.name }
+    "description" to description, "sport" to (sports.firstOrNull() ?: com.matchora.app.domain.Sport.FOOTBALL), "sports" to sports.map { it.name }
 )

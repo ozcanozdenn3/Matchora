@@ -161,15 +161,29 @@ fun normalizeAuthPhone(value: String): String? {
     return if (digits.length in 7..15) "+$digits" else null
 }
 
+private fun looksTechnicalErrorMessage(message: String): Boolean {
+    val trimmed = message.trim()
+    if (trimmed.isEmpty()) return true
+    if (trimmed.startsWith("{") || trimmed.startsWith("[") || trimmed.startsWith("<")) return true
+    val lower = trimmed.lowercase().replace("\u0307", "")
+    return listOf(
+        "exception", "throwable", "nsurlerror", "firebase console", "blaze",
+        "socket", "timeout", "timed out", "connection refused", "cleartext",
+        "failed to connect", "unable to resolve", "unknownhost", "eofexception",
+        "stacktrace", "http ", "status code", "internal error", "permission denied",
+        "an error occurred", "operation couldn't be completed", "domain="
+    ).any { it in lower }
+}
+
 fun formatFirebasePhoneAuthError(rawMessage: String?): String {
     val msg = rawMessage?.trim().orEmpty()
     if (msg.isBlank()) return "SMS doğrulaması tamamlanamadı. Tekrar dene."
-    val lower = msg.lowercase()
+    val lower = msg.lowercase().replace("\u0307", "")
     return when {
         "region enabled" in lower || "sms_not_allowed_for_region" in lower || "operation-not-allowed" in lower || "operation_not_allowed" in lower ->
-            "Bu ülke/bölge için Firebase SMS gönderimi kapalı. Firebase Console → Authentication → Settings → SMS region policy üzerinden Türkiye (+90) veya ilgili ülkeyi açmalısın."
+            "Bu ülke veya bölge için SMS doğrulaması şu anda kullanılamıyor. Apple veya Google ile devam edebilirsin."
         "billing" in lower || "quota_exceeded" in lower || "sms quota" in lower ->
-            "Firebase SMS kotası doldu veya Blaze faturalandırması gerekli. Test için Firebase Console → Authentication → Phone → Phone numbers for testing kısmını kullanabilirsin."
+            "SMS doğrulama servisi şu an yoğun. Lütfen biraz bekleyip tekrar dene veya diğer giriş yöntemlerini kullan."
         "too_many_requests" in lower || "too many" in lower || "blocked all requests" in lower || "unusual activity" in lower ->
             "Çok fazla SMS denemesi yapıldı. Lütfen biraz bekleyip tekrar dene."
         "invalid_phone_number" in lower || "too_short" in lower || "too_long" in lower || ("invalid" in lower && "phone" in lower) ->
@@ -180,8 +194,36 @@ fun formatFirebasePhoneAuthError(rawMessage: String?): String {
             "Doğrulama kodunun süresi doldu. Yeni kod iste."
         "web_context_cancelled" in lower || "web context was cancelled" in lower || "cancelled" in lower || "canceled" in lower ->
             "Doğrulama penceresi kapatıldı. Devam etmek için tekrar dene."
-        "network" in lower ->
-            "İnternet bağlantısı nedeniyle doğrulama yapılamadı. Bağlantını kontrol et."
+        "network" in lower || "bağlanılamadı" in lower || "ulaşılamadı" in lower || "internet bağlantısı" in lower ->
+            "İnternet bağlantısı yok"
+        looksTechnicalErrorMessage(msg) ->
+            "SMS doğrulaması tamamlanamadı. Lütfen tekrar dene."
         else -> msg
+    }
+}
+
+fun friendlyErrorMessage(error: Throwable?, fallback: String = "İşlem tamamlanamadı."): String {
+    if (error is BackendFailure) {
+        val raw = error.message.orEmpty().trim()
+        val lower = raw.lowercase().replace("\u0307", "")
+        return when {
+            error.code == "OFFLINE" || error.code == "NETWORK_ERROR" ||
+                "bağlanılamadı" in lower || "ulaşılamadı" in lower || "internet bağlantısı" in lower ->
+                "İnternet bağlantısı yok"
+            error.code in setOf("FIREBASE_PHONE_ERROR", "INVALID_CODE") ->
+                formatFirebasePhoneAuthError(raw)
+            raw.isNotBlank() && !looksTechnicalErrorMessage(raw) -> raw
+            else -> fallback
+        }
+    }
+    val raw = error?.message.orEmpty().trim()
+    val lower = raw.lowercase().replace("\u0307", "")
+    return when {
+        "bağlanılamadı" in lower || "ulaşılamadı" in lower || "internet" in lower ||
+            "network" in lower || "unknownhost" in lower || "failed to connect" in lower ||
+            "connection refused" in lower || "nsurlerror" in lower ->
+            "İnternet bağlantısı yok"
+        raw.isNotBlank() && !looksTechnicalErrorMessage(raw) -> raw
+        else -> fallback
     }
 }

@@ -1,0 +1,7 @@
+"NSPhotoLibraryUsageDescription" = "Kies foto's uit je bibliotheek om toe te voegen aan je sportpaspoort, chats en wedstrijdherinneringen.";
+"NSPhotoLibraryAddUsageDescription" = "Sta Matchora toe foto's die je maakt of bewerkt in je fotobibliotheek op te slaan.";
+"NSCameraUsageDescription" = "Gebruik de camera om foto's te maken voor je sportpaspoort, chats en wedstrijdherinneringen.";
+"NSLocationWhenInUseUsageDescription" = "Je locatie helpt tijdens het gebruik van de app wedstrijden en sportaccommodaties in de buurt te vinden.";
+"NSCalendarsUsageDescription" = "Sta toegang tot de agenda toe om wedstrijden waaraan je deelneemt aan je apparaatagenda toe te voegen.";
+"NSCalendarsWriteOnlyAccessUsageDescription" = "Sta Matchora toe wedstrijden waaraan je deelneemt aan je apparaatagenda toe te voegen.";
+"NSLocalNetworkUsageDescription" = "Toegang tot het lokale netwerk is nodig om verbinding te maken met de ontwikkelserver.";

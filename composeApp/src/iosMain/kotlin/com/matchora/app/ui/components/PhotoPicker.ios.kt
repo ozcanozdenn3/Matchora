@@ -38,17 +38,14 @@ private fun preparePhoto(image: UIImage): ImageBitmap {
     return Image.makeFromEncoded(bytes).toComposeImageBitmap().also { com.matchora.app.data.rememberPreparedPhoto(it, bytes) }
 }
 
-private fun topController(): UIViewController? {
-    val root = UIApplication.sharedApplication.keyWindow?.rootViewController
-        ?: UIApplication.sharedApplication.windows.firstOrNull { (it as? UIWindow)?.isKeyWindow() == true }
-            ?.let { (it as UIWindow).rootViewController }
-    return generateSequence(root) { it.presentedViewController }.lastOrNull()
-}
+private fun topController(): UIViewController? = activeIosTopViewController()
 
 private class PhotoPickerLifetime {
     var active = true
     var controller: UIViewController? = null
     var loading: NSProgress? = null
+    val canPresent: Boolean
+        get() = active && (controller == null || controller?.presentingViewController == null)
     fun close() {
         active = false; loading?.cancel(); loading = null
         controller?.dismissViewControllerAnimated(false, completion = null); controller = null
@@ -88,11 +85,15 @@ internal actual fun rememberNativeGalleryPicker(onPhoto: (ImageBitmap) -> Unit, 
     val presentPicker: () -> Unit = {
         val controller = topController()
         if (controller == null) error("Fotoğraf seçici açılamadı. Tekrar deneyebilirsin.")
-        else if (lifetime.active && lifetime.controller == null) {
+        else if (lifetime.canPresent) {
             val configuration = PHPickerConfiguration().apply { selectionLimit = 1; filter = PHPickerFilter.imagesFilter }
             val picker = PHPickerViewController(configuration).apply { this.delegate = delegate }
             lifetime.controller = picker
-            controller.presentViewController(picker, animated = true, completion = null)
+            controller.presentViewController(picker, animated = true) {
+                if (picker.presentingViewController == null && lifetime.controller === picker) {
+                    lifetime.controller = null
+                }
+            }
         }
     }
     // PHPickerViewController runs out-of-process and never requires full PHPhotoLibrary permission.
@@ -124,14 +125,18 @@ internal actual fun rememberNativeCameraPicker(onPhoto: (ImageBitmap) -> Unit, o
     val present = {
         val controller = topController()
         if (controller == null) error("Kamera açılamadı.")
-        else if (lifetime.active && lifetime.controller == null) {
+        else if (lifetime.canPresent) {
             val picker = UIImagePickerController().apply {
                 sourceType = UIImagePickerControllerSourceType.UIImagePickerControllerSourceTypeCamera
                 allowsEditing = false
                 this.delegate = delegate
             }
             lifetime.controller = picker
-            controller.presentViewController(picker, animated = true, completion = null)
+            controller.presentViewController(picker, animated = true) {
+                if (picker.presentingViewController == null && lifetime.controller === picker) {
+                    lifetime.controller = null
+                }
+            }
         }
     }
     return {

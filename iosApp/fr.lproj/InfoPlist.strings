@@ -1,0 +1,7 @@
+"NSPhotoLibraryUsageDescription" = "Choisissez des photos dans votre photothèque pour les ajouter à votre passeport sportif, à vos discussions et à vos souvenirs de match.";
+"NSPhotoLibraryAddUsageDescription" = "Autorisez Matchora à enregistrer dans votre photothèque les photos prises ou retouchées.";
+"NSCameraUsageDescription" = "Utilisez l’appareil photo pour prendre des photos pour votre passeport sportif, vos discussions et vos souvenirs de match.";
+"NSLocationWhenInUseUsageDescription" = "Votre position aide à trouver des matchs et des installations sportives à proximité pendant l’utilisation de l’app.";
+"NSCalendarsUsageDescription" = "Autorisez l’accès au calendrier pour y ajouter les matchs auxquels vous participez.";
+"NSCalendarsWriteOnlyAccessUsageDescription" = "Autorisez Matchora à ajouter au calendrier les matchs auxquels vous participez.";
+"NSLocalNetworkUsageDescription" = "L’accès au réseau local est nécessaire pour se connecter au serveur de développement.";

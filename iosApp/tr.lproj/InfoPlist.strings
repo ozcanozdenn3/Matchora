@@ -1,0 +1,7 @@
+"NSPhotoLibraryUsageDescription" = "Sporcu pasaportuna, mesajlara ve saha anılarına seçtiğin fotoğrafları eklemek için fotoğraf arşivine erişilir.";
+"NSPhotoLibraryAddUsageDescription" = "Çektiğin veya düzenlediğin fotoğrafları galeriye kaydetmek için fotoğraf arşivine ekleme izni gereklidir.";
+"NSCameraUsageDescription" = "Sporcu pasaportu, mesajlaşma veya saha anılarına fotoğraf çekmek için kameran kullanılır.";
+"NSLocationWhenInUseUsageDescription" = "Yakınındaki maçları ve tesisleri bulmak için uygulamayı kullanırken konumuna erişilir.";
+"NSCalendarsUsageDescription" = "Katıldığın maçı cihaz takvimine ekleyebilmek için takvim izni gerekir.";
+"NSCalendarsWriteOnlyAccessUsageDescription" = "Katıldığın maçı cihaz takvimine ekleyebilmek için takvim izni gerekir.";
+"NSLocalNetworkUsageDescription" = "Geliştirme sunucusuna bağlanmak için yerel ağ erişimi gereklidir.";

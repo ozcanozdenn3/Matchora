@@ -10,7 +10,8 @@ final class IosPhoneAuthDelegate: NSObject, NativePhoneAuthDelegate {
             PhoneAuthProvider.provider().verifyPhoneNumber(phoneNumber, uiDelegate: nil) { verificationId, error in
                 DispatchQueue.main.async {
                     if let error = error {
-                        callback.onError(error: error.localizedDescription)
+                        let nsError = error as NSError
+                        callback.onError(error: nsError.domain == NSURLErrorDomain ? "İnternet bağlantısı yok" : error.localizedDescription)
                         return
                     }
                     if let verificationId = verificationId {
@@ -27,7 +28,10 @@ final class IosPhoneAuthDelegate: NSObject, NativePhoneAuthDelegate {
         let credential = PhoneAuthProvider.provider().credential(withVerificationID: verificationId, verificationCode: code)
         Auth.auth().signIn(with: credential) { authResult, error in
             if let error = error {
-                DispatchQueue.main.async { callback.onError(error: error.localizedDescription) }
+                let nsError = error as NSError
+                DispatchQueue.main.async {
+                    callback.onError(error: nsError.domain == NSURLErrorDomain ? "İnternet bağlantısı yok" : error.localizedDescription)
+                }
                 return
             }
             guard let user = authResult?.user else {
@@ -37,7 +41,8 @@ final class IosPhoneAuthDelegate: NSObject, NativePhoneAuthDelegate {
             user.getIDTokenForcingRefresh(false) { idToken, tokenError in
                 DispatchQueue.main.async {
                     if let tokenError = tokenError {
-                        callback.onError(error: tokenError.localizedDescription)
+                        let nsTokenError = tokenError as NSError
+                        callback.onError(error: nsTokenError.domain == NSURLErrorDomain ? "İnternet bağlantısı yok" : tokenError.localizedDescription)
                         return
                     }
                     guard let idToken = idToken else {

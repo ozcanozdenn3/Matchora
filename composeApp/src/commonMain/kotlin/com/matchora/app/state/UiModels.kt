@@ -843,4 +843,21 @@ data class PrivacyPrefs(
     val chemistrySignals: Boolean = true
 )
 
-data class Toast(val message: String, val emoji: String = "✓", val id: Long)
+enum class ToastKind { SUCCESS, ERROR, OFFLINE, INFO }
+
+fun inferToastKind(emoji: String, message: String): ToastKind {
+    val lower = message.lowercase().replace("\u0307", "")
+    return when {
+        "internet bağlantısı" in lower || "sunucuya ulaşılamadı" in lower || "ağa bağlanılamadı" in lower || "çevrimdışı" in lower -> ToastKind.OFFLINE
+        emoji in setOf("⚠️", "✕") -> ToastKind.ERROR
+        emoji in setOf("ℹ️", "⏳", "↩️", "🔒") -> ToastKind.INFO
+        else -> ToastKind.SUCCESS
+    }
+}
+
+data class Toast(
+    val message: String,
+    val emoji: String = "✓",
+    val id: Long,
+    val kind: ToastKind = inferToastKind(emoji, message)
+)

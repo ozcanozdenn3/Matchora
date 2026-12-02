@@ -56,14 +56,16 @@ fun TeamDetailSheet(
 ) {
     val backendMode = LocalBackendRepository.current?.enabled == true
     val feedback = LocalToastNotifier.current
+    val fallbackCaptainName = appText("Takım kaptanı")
+    val fallbackAthleteName = appText("Takım sporcusu")
     var selectedPlayerProfile by remember { mutableStateOf<Player?>(null) }
-    val captainPlayer = remember(team.captainId, currentPlayer, players) {
-        if (team.captainId == DemoData.ME) currentPlayer else players.firstOrNull { it.id == team.captainId } ?: currentPlayer.copy(id = team.captainId, name = "Takım kaptanı", verified = false, rating = 0, verifiedMatches = 0, reliabilityVisible = false, profileAvailable = false)
+    val captainPlayer = remember(team.captainId, currentPlayer, players, fallbackCaptainName) {
+        if (team.captainId == DemoData.ME) currentPlayer else players.firstOrNull { it.id == team.captainId } ?: currentPlayer.copy(id = team.captainId, name = fallbackCaptainName, verified = false, rating = 0, verifiedMatches = 0, reliabilityVisible = false, profileAvailable = false)
     }
 
-    val rosterPlayers = remember(team.memberIds, currentPlayer, players) {
+    val rosterPlayers = remember(team.memberIds, currentPlayer, players, fallbackAthleteName) {
         team.memberIds.map { id -> if (id == DemoData.ME) currentPlayer else players.firstOrNull { it.id == id }
-            ?: currentPlayer.copy(id = id, name = "Takım sporcusu", verified = false, rating = 0, verifiedMatches = 0, reliability = 0, position = null, reliabilityVisible = false, profileAvailable = false) }
+            ?: currentPlayer.copy(id = id, name = fallbackAthleteName, verified = false, rating = 0, verifiedMatches = 0, reliability = 0, position = null, reliabilityVisible = false, profileAvailable = false) }
     }
     val matchCount = team.wins + team.draws + team.losses
     val winRate = if (matchCount > 0) team.wins * 100 / matchCount else 0
@@ -155,7 +157,7 @@ fun TeamDetailSheet(
                                     }
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text(
-                                        text = "${team.sport.emoji} ${team.sport.label} · ${team.area} · ${team.tier.label}",
+                                        text = "${team.sport.emoji} ${appText(team.sport.label)} · ${team.area} · ${appText(team.tier.label)}",
                                         fontSize = 11.sp,
                                         color = Color(0xFFCCD8DB),
                                         maxLines = 2,
@@ -515,7 +517,7 @@ fun TeamDetailSheet(
                                         .padding(horizontal = 6.dp, vertical = 2.dp)
                                 ) {
                                     Text(
-                                        text = "${player.reliabilityLabel} Güvenilirlik",
+                                        text = "${appText(player.reliabilityLabel)} ${appText("Güvenilirlik")}",
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = MColors.Mint

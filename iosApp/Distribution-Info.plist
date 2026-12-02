@@ -9,7 +9,25 @@
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
-	<string>en</string>
+	<string>tr</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>tr</string>
+		<string>en</string>
+		<string>es</string>
+		<string>pt-BR</string>
+		<string>de</string>
+		<string>fr</string>
+		<string>it</string>
+		<string>ar</string>
+		<string>ja</string>
+		<string>zh-Hans</string>
+		<string>hi</string>
+		<string>id</string>
+		<string>ko</string>
+		<string>nl</string>
+		<string>ru</string>
+	</array>
 	<key>CFBundleDisplayName</key>
 	<string>Matchora</string>
 	<key>CFBundleExecutable</key>

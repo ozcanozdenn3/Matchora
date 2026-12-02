@@ -1,0 +1,7 @@
+"NSPhotoLibraryUsageDescription" = "从照片图库中选择照片，添加到运动员护照、聊天和比赛回忆中。";
+"NSPhotoLibraryAddUsageDescription" = "允许 Matchora 将你拍摄或编辑的照片保存到照片图库。";
+"NSCameraUsageDescription" = "使用相机拍摄照片，用于运动员护照、聊天和比赛回忆。";
+"NSLocationWhenInUseUsageDescription" = "使用应用时，位置信息可帮助你查找附近的比赛和体育场馆。";
+"NSCalendarsUsageDescription" = "允许访问日历，以便将你参加的比赛添加到设备日历。";
+"NSCalendarsWriteOnlyAccessUsageDescription" = "允许 Matchora 将你参加的比赛添加到设备日历。";
+"NSLocalNetworkUsageDescription" = "连接开发服务器需要访问本地网络。";

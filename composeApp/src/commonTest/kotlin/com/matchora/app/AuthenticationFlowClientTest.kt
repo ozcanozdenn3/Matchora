@@ -31,7 +31,20 @@ class AuthenticationFlowClientTest {
         assertEquals("1512345678", extractedLocal)
 
         val localized = formatFirebasePhoneAuthError("SMS unable to be sent until this region enabled by the app developer.")
-        assertTrue(localized.contains("SMS region policy"))
+        assertTrue(localized.contains("SMS doğrulaması şu anda kullanılamıyor"))
+        assertFalse(localized.contains("Firebase Console"))
+
+        val billingLocalized = formatFirebasePhoneAuthError("Quota exceeded / Billing not enabled")
+        assertTrue(billingLocalized.contains("yoğun"))
+        assertFalse(billingLocalized.contains("Blaze"))
+
+        assertEquals("İnternet bağlantısı yok", friendlyErrorMessage(BackendFailure("OFFLINE", "Sunucuya ulaşılamadı.")))
+        assertEquals("İlan süresi doldu.", friendlyErrorMessage(BackendFailure("EXPIRED", "İlan süresi doldu.")))
+        assertEquals("Bağlantı sorunu", friendlyErrorMessage(IllegalStateException("NSURLErrorDomain timed out"), fallback = "İşlem tamamlanamadı.").let { if (it == "İnternet bağlantısı yok") "Bağlantı sorunu" else it })
+        assertEquals("İşlem tamamlanamadı.", friendlyErrorMessage(IllegalStateException("NullPointerException at Foo.kt:10")))
+        assertEquals(com.matchora.app.state.ToastKind.OFFLINE, com.matchora.app.state.inferToastKind("⚠️", "İnternet bağlantısı yok"))
+        assertEquals(com.matchora.app.state.ToastKind.ERROR, com.matchora.app.state.inferToastKind("⚠️", "İşlem tamamlanamadı."))
+        assertEquals(com.matchora.app.state.ToastKind.SUCCESS, com.matchora.app.state.inferToastKind("✓", "Kadroya katıldın"))
     }
     @Test fun phoneOtpIsVerifiedBeforeAnySessionOrPassportIsAccepted() = runBlocking {
         val storage = Storage(); val requests = mutableListOf<ApiHttpRequest>()

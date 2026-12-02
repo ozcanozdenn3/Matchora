@@ -51,7 +51,7 @@ CREATE TABLE IF NOT EXISTS memory_likes (memory_id TEXT NOT NULL REFERENCES memo
 CREATE TABLE IF NOT EXISTS notifications (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), dedupe TEXT UNIQUE NOT NULL, category TEXT NOT NULL, payload TEXT NOT NULL, read_at BIGINT, created_at BIGINT NOT NULL);
 CREATE TABLE IF NOT EXISTS outbox (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), kind TEXT NOT NULL, payload TEXT NOT NULL, status TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, next_at BIGINT NOT NULL, created_at BIGINT NOT NULL);
 CREATE INDEX IF NOT EXISTS outbox_pending ON outbox(status,next_at);
-CREATE TABLE IF NOT EXISTS push_devices (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), platform TEXT NOT NULL, token TEXT UNIQUE NOT NULL, updated_at BIGINT NOT NULL);
+CREATE TABLE IF NOT EXISTS push_devices (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), platform TEXT NOT NULL, token TEXT UNIQUE NOT NULL, language_tag TEXT NOT NULL DEFAULT 'tr-TR', updated_at BIGINT NOT NULL);
 CREATE TABLE IF NOT EXISTS support_requests (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), category TEXT NOT NULL, subject TEXT NOT NULL, message TEXT NOT NULL, status TEXT NOT NULL, created_at BIGINT NOT NULL);
 CREATE TABLE IF NOT EXISTS reports (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), target_type TEXT NOT NULL, target_id TEXT NOT NULL, reason TEXT NOT NULL, details TEXT NOT NULL, status TEXT NOT NULL, created_at BIGINT NOT NULL);
 CREATE TABLE IF NOT EXISTS deletion_requests (user_id TEXT PRIMARY KEY REFERENCES users(id), status TEXT NOT NULL, execute_after BIGINT NOT NULL, created_at BIGINT NOT NULL);
@@ -246,6 +246,9 @@ CREATE INDEX IF NOT EXISTS audit_log_recent ON audit_log(created_at DESC);
 CREATE INDEX IF NOT EXISTS memories_upload_lookup ON memories(upload_id);
 CREATE INDEX IF NOT EXISTS messages_upload_lookup ON messages(upload_id);
 INSERT INTO schema_migrations(version, applied_at) VALUES(15, 0) ON CONFLICT(version) DO NOTHING;
+
+-- 016_push_device_locale.sql
+ALTER TABLE push_devices ADD COLUMN IF NOT EXISTS language_tag TEXT NOT NULL DEFAULT 'tr-TR';
 
 -- 002_postgres_security.sql
 -- Private server-owned schema. Mobile clients use the authenticated API, never direct table writes.

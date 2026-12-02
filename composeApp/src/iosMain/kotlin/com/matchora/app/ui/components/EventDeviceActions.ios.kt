@@ -11,15 +11,12 @@ import kotlinx.cinterop.useContents
 import platform.darwin.dispatch_async
 import platform.darwin.dispatch_get_main_queue
 
-private fun eventPresenter(): UIViewController? {
-    val window = UIApplication.sharedApplication.keyWindow
-        ?: UIApplication.sharedApplication.windows.filterIsInstance<UIWindow>().firstOrNull { it.isKeyWindow() }
-    return window?.rootViewController?.let { generateSequence(it) { item -> item.presentedViewController }.last() }
-}
+private fun eventPresenter(): UIViewController? = activeIosTopViewController()
 private var calendarDelegate: EKEventEditViewDelegateProtocol? = null
 
 actual fun shareEventInvitation(event: SportEvent) {
-    shareText("Maç davetini paylaş", eventInvitationText(event))
+    val lang = com.matchora.app.data.DeviceEventBridge.currentLanguageTag
+    shareText(com.matchora.app.state.appUiText("Maç davetini paylaş", lang), eventInvitationText(event))
 }
 
 actual fun shareText(title: String, text: String) {
@@ -72,9 +69,14 @@ actual fun openEventCalendar(event: SportEvent, includeInviteLink: Boolean): Boo
                 if (granted) top.presentViewController(editor, true, null)
                 else {
                     calendarDelegate = null
-                    val alert = UIAlertController.alertControllerWithTitle("Takvim izni kapalı", "Maçı cihaz takvimine kaydetmek için ayarlardan takvim erişimini açabilirsin.", UIAlertControllerStyleAlert)
-                    alert.addAction(UIAlertAction.actionWithTitle("Ayarlar", UIAlertActionStyleDefault) { openApplicationSettings() })
-                    alert.addAction(UIAlertAction.actionWithTitle("Kapat", UIAlertActionStyleCancel, null))
+                    val lang = com.matchora.app.data.DeviceEventBridge.currentLanguageTag
+                    val alert = UIAlertController.alertControllerWithTitle(
+                        com.matchora.app.state.appUiText("Takvim izni kapalı", lang),
+                        com.matchora.app.state.appUiText("Maçı cihaz takvimine kaydetmek için ayarlardan takvim erişimini açabilirsin.", lang),
+                        UIAlertControllerStyleAlert
+                    )
+                    alert.addAction(UIAlertAction.actionWithTitle(com.matchora.app.state.appUiText("Ayarlar", lang), UIAlertActionStyleDefault) { openApplicationSettings() })
+                    alert.addAction(UIAlertAction.actionWithTitle(com.matchora.app.state.appUiText("Kapat", lang), UIAlertActionStyleCancel, null))
                     top.presentViewController(alert, true, null)
                 }
             }

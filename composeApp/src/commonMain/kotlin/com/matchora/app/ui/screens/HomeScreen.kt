@@ -671,7 +671,14 @@ fun HomeScreen(
                                         .padding(horizontal = 5.dp, vertical = 2.dp)
                                 ) {
                                     Box(Modifier.size(5.dp).background(MColors.Mint, CircleShape))
-                                    Text(if (backendMode && myTeamSummary == null) "KEŞFET" else "AKTİF", fontSize = 8.5.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF9EDDC8))
+                                    Text(
+                                        if (backendMode && myTeamSummary == null) "KEŞFET" else "AKTİF",
+                                        fontSize = 7.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = Color(0xFF9EDDC8),
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
                                 }
                             }
 

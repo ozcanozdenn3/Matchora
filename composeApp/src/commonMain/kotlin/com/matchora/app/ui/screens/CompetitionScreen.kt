@@ -130,6 +130,7 @@ fun CompetitionScreen(
     var showManageTeamRequestsSheet by remember { mutableStateOf(false) }
     var managedTeamId by remember { mutableStateOf<String?>(null) }
     var challengeTarget by remember { mutableStateOf<TeamProfile?>(null) }
+    var challengeNoticeSport by remember { mutableStateOf<Sport?>(null) }
     var inviteTarget by remember { mutableStateOf<Pair<Player, Sport>?>(null) }
     var challengeNotice by remember { mutableStateOf<String?>(null) }
     var playerChallengeNotice by remember { mutableStateOf<String?>(null) }
@@ -227,7 +228,10 @@ fun CompetitionScreen(
     fun requestChallenge(target: TeamProfile) {
         val candidates = captainedTeams.filter { it.sport == target.sport && it.id != target.id }
         when (candidates.size) {
-            0 -> challengeNotice = "${target.sport.label} karşılaşması için kaptanı olduğun bir takım gerekiyor."
+            0 -> {
+                challengeNoticeSport = target.sport
+                challengeNotice = target.sport.name
+            }
             1 -> onOpenChallengeSheet(candidates.first(), target)
             else -> challengeTarget = target
         }
@@ -313,13 +317,8 @@ fun CompetitionScreen(
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             item {
-                                Surface(
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = Color.White,
-                                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                MFilterPanel {
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -380,7 +379,7 @@ fun CompetitionScreen(
                                             options = listOf(
                                                 MSegmentPillOption("İlçe", "İlçe", Icons.Rounded.NearMe),
                                                 MSegmentPillOption("Şehir", "İl geneli", Icons.Rounded.LocationCity),
-                                                MSegmentPillOption("Ulusal", "Türkiye", Icons.Rounded.Public)
+                                                MSegmentPillOption("Ulusal", "Ülke geneli", Icons.Rounded.Public)
                                             ),
                                             selectedValue = selectedScope,
                                             onSelect = { selectedScope = it }
@@ -404,7 +403,7 @@ fun CompetitionScreen(
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = MColors.Brand)
-                                            Text("Sıralama yükleniyor…", style = MaterialTheme.typography.bodyMedium, color = MColors.Ink600)
+                                            Text(appText("Sıralama yükleniyor…"), style = MaterialTheme.typography.bodyMedium, color = MColors.Ink600)
                                         }
                                     }
                                     rankingBackend != null && rankingError != null && rankingWire == null -> MSubCard {
@@ -430,7 +429,7 @@ fun CompetitionScreen(
                                     else -> leaderboard.firstOrNull()?.let { athlete -> AthleteAwardCard(athlete) { selectedPlayerForProfile = athlete } }
                                         ?: MSubCard {
                                             Text(
-                                                text = "Bu filtrede henüz sıralamaya giren sporcu yok.",
+                                                text = appText("Bu filtrede henüz sıralamaya giren sporcu yok."),
                                                 modifier = Modifier.fillMaxWidth().padding(14.dp),
                                                 style = MaterialTheme.typography.bodyMedium,
                                                 color = MColors.Ink600
@@ -480,13 +479,8 @@ fun CompetitionScreen(
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             item {
-                                Surface(
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = Color.White,
-                                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                MFilterPanel {
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         MCompactSportPill(
                                             selectedSport = selectedTournamentSport,
                                             onSelect = { selectedTournamentSport = it },
@@ -508,7 +502,7 @@ fun CompetitionScreen(
                                 item {
                                     MSubCard {
                                         Text(
-                                            text = if (activeTournamentCity != null) "$activeTournamentCity ilinde açık turnuva bulunamadı." else "Henüz açık turnuva bulunamadı.",
+                                            text = appText(if (activeTournamentCity != null) "$activeTournamentCity ilinde açık turnuva bulunamadı." else "Henüz açık turnuva bulunamadı."),
                                             modifier = Modifier.fillMaxWidth().padding(14.dp),
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = MColors.Ink600
@@ -556,14 +550,14 @@ fun CompetitionScreen(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(
-                                            text = "AKTİF MEYDAN OKUMALAR",
+                                            text = appText("AKTİF MEYDAN OKUMALAR"),
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold,
                                             letterSpacing = 1.sp,
                                             color = MColors.Ink400
                                         )
                                         Text(
-                                            text = "${challenges.size} Teklif",
+                                            text = appText("${challenges.size} Teklif"),
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = MColors.Brand
@@ -573,7 +567,9 @@ fun CompetitionScreen(
 
                                 items(challenges, key = { it.id }) { challenge ->
                                     val opponentTeam = teams.firstOrNull { it.id == if (challenge.incoming) challenge.fromTeamId else challenge.toTeamId } ?: myTeam
-                                    if (opponentTeam != null) ChallengeSpotlightCard(challenge, opponentTeam,
+                                    if (opponentTeam != null) {
+                                        val fallbackCaptainName = appText("${opponentTeam.name} Kaptanı")
+                                        ChallengeSpotlightCard(challenge, opponentTeam,
                                         onDetails = { requireAccount { selectedChallengeForDetail = challenge } },
                                         onAccept = { requireAccount { onAcceptChallenge(challenge) } },
                                         onDecline = { requireAccount { onDeclineChallenge(challenge) } },
@@ -582,7 +578,7 @@ fun CompetitionScreen(
                                                 val captain = (remotePlayers ?: DemoData.players).firstOrNull { it.id == opponentTeam.captainId }
                                                     ?: currentPlayer.copy(
                                                         id = opponentTeam.captainId,
-                                                        name = "${opponentTeam.name} Kaptanı",
+                                                        name = fallbackCaptainName,
                                                         verified = false,
                                                         rating = opponentTeam.rating,
                                                         verifiedMatches = 0,
@@ -595,18 +591,14 @@ fun CompetitionScreen(
                                             }
                                         },
                                         canRespond = !backendMode || teams.firstOrNull { it.id == challenge.toTeamId }?.captainId == DemoData.ME)
+                                    }
                                 }
                             }
 
                             // Rakip Kulüpler Filtre Kartı
                             item {
-                                Surface(
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = Color.White,
-                                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                MFilterPanel {
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -737,14 +729,14 @@ fun CompetitionScreen(
         val options = captainedTeams.filter { it.sport == inviteSport && player.id !in it.memberIds }
         AlertDialog(
             onDismissRequest = { inviteTarget = null },
-            title = { Text("Davet göndereceğin takımı seç") },
+            title = { Text(appText("Davet göndereceğin takımı seç")) },
             text = {
                 Column(
                     modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     if (options.isEmpty()) {
-                        Text("Bu branşta kaptanı olduğun ve sporcunun henüz katılmadığı bir takım gerekiyor.")
+                        Text(appText("Bu branşta kaptanı olduğun ve sporcunun henüz katılmadığı bir takım gerekiyor."))
                     }
                     options.forEach { team ->
                         MPremiumMenuRow(
@@ -951,7 +943,7 @@ fun CompetitionScreen(
             shape = RoundedCornerShape(22.dp),
             containerColor = Color.White,
             onDismissRequest = { challengeTarget = null },
-            title = { Text("Kaynak takımını seç", fontWeight = FontWeight.Bold) },
+            title = { Text(appText("Kaynak takımını seç"), fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     captainedTeams.filter { it.sport == target.sport && it.id != target.id }.forEach { source ->
@@ -987,9 +979,32 @@ fun CompetitionScreen(
             onDismiss = { showTeamCityPicker = false }
         )
     }
-    challengeNotice?.let { message -> AlertDialog(onDismissRequest = { challengeNotice = null }, title = { Text("Takım kaptanlığı gerekiyor") }, text = { Text(message) },
-        confirmButton = { MPillActionButton(text = "Takım oluştur", icon = Icons.Rounded.Add, tone = MPillTone.BRAND, compact = true, onClick = { challengeNotice = null; showCreateTeamSheet = true }) },
-        dismissButton = { MPillActionButton(text = "Kapat", tone = MPillTone.NEUTRAL, compact = true, onClick = { challengeNotice = null }) }) }
-    playerChallengeNotice?.let { message -> AlertDialog(onDismissRequest = { playerChallengeNotice = null }, title = { Text("Rakip kulüp bulunamadı") }, text = { Text(message) },
+    challengeNotice?.let { message ->
+        val sportLabel = challengeNoticeSport?.let { appText(it.label) }
+        val localizedMessage = sportLabel?.let { appText("$it karşılaşması için kaptanı olduğun bir takım gerekiyor.") } ?: appText(message)
+        AlertDialog(
+            onDismissRequest = { challengeNotice = null; challengeNoticeSport = null },
+            title = { Text(appText("Takım kaptanlığı gerekiyor")) },
+            text = { Text(localizedMessage) },
+            confirmButton = {
+                MPillActionButton(
+                    text = "Takım oluştur",
+                    icon = Icons.Rounded.Add,
+                    tone = MPillTone.BRAND,
+                    compact = true,
+                    onClick = { challengeNotice = null; challengeNoticeSport = null; showCreateTeamSheet = true }
+                )
+            },
+            dismissButton = {
+                MPillActionButton(
+                    text = "Kapat",
+                    tone = MPillTone.NEUTRAL,
+                    compact = true,
+                    onClick = { challengeNotice = null; challengeNoticeSport = null }
+                )
+            }
+        )
+    }
+    playerChallengeNotice?.let { message -> AlertDialog(onDismissRequest = { playerChallengeNotice = null }, title = { Text(appText("Rakip kulüp bulunamadı")) }, text = { Text(appText(message)) },
         confirmButton = { MPillActionButton(text = "Tamam", tone = MPillTone.NEUTRAL, compact = true, onClick = { playerChallengeNotice = null }) }) }
 }
