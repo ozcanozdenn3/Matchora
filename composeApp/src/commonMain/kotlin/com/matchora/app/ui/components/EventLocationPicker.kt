@@ -81,7 +81,7 @@ onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPar
                         icon = Icons.Rounded.Settings,
                         tone = MPillTone.DANGER,
                         compact = true,
-                        onClick = ::openApplicationSettings
+                        onClick = { failure.openRecoverySettings() }
                     )
                 }
             }

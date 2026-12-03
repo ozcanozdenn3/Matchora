@@ -75,6 +75,16 @@ actual fun openApplicationSettings() {
     }
 }
 
+/** iOS has no public deep link to Privacy > Location Services; the app page shows the Location row. */
+actual fun openLocationServicesSettings() = openApplicationSettings()
+
+/** Deployment target is iOS 16, where the notification settings URL is available. */
+actual fun openNotificationSettings() {
+    NSURL.URLWithString(UIApplicationOpenNotificationSettingsURLString)?.let {
+        UIApplication.sharedApplication.openURL(it, options = emptyMap<Any?, Any>(), completionHandler = null)
+    } ?: openApplicationSettings()
+}
+
 private val iosRegionCenterCache = mutableMapOf<String, DeviceLocation>()
 
 @Composable
@@ -132,7 +142,7 @@ private class IosLocationRequest(
     fun start() {
         active = true; manager.delegate = this
         if (!CLLocationManager.locationServicesEnabled()) {
-            finish(LocationOutcome.Failed("Cihazın konum hizmetleri kapalı.", true)); return
+            finish(LocationOutcome.Failed("Cihazın konum hizmetleri kapalı. Ayarlar > Gizlilik ve Güvenlik > Konum Servisleri'nden açabilir veya bölgeni elle seçebilirsin.", true, servicesDisabled = true)); return
         }
         authorize()
     }
@@ -161,9 +171,14 @@ private class IosLocationRequest(
                     manager.startUpdatingLocation()
                 }
             }
-            kCLAuthorizationStatusDenied, kCLAuthorizationStatusRestricted -> {
+            kCLAuthorizationStatusDenied -> {
                 DeviceLocationState.current.value = null
                 finish(LocationOutcome.Failed("Konum izni kapalı. Ayarlardan izin verebilir veya bölgeni elle seçebilirsin.", true))
+            }
+            // Restricted (Screen Time / MDM) cannot be changed from the app's settings page.
+            kCLAuthorizationStatusRestricted -> {
+                DeviceLocationState.current.value = null
+                finish(LocationOutcome.Failed("Konum erişimi bu cihazda kısıtlanmış (Ekran Süresi veya cihaz yönetimi). Bölgeni elle seçebilirsin."))
             }
             else -> if (requestPermission) manager.requestWhenInUseAuthorization()
                 else finish(LocationOutcome.Failed("Konum izni kapalı. Bölgeni elle seçebilir veya cihaz ayarlarından izin verebilirsin.", true))
@@ -249,19 +264,43 @@ private const val INITIAL_NOTIFICATION_PROMPT_KEY = "matchora.initial_notificati
 private const val INITIAL_LOCATION_PROMPT_KEY = "matchora.initial_location_prompted"
 private const val APP_LANGUAGE_KEY = "matchora.app_language"
 
-actual fun loadPreferredAppLanguage(): String? =
-    NSUserDefaults.standardUserDefaults.stringForKey(APP_LANGUAGE_KEY)
+private const val APPLE_LANGUAGES_KEY = "AppleLanguages"
+
+/** Language set for this app only (in-app choice or iOS Settings > Matchora > Language), never the global list. */
+private fun appScopedSystemLanguage(): String? {
+    val bundleId = NSBundle.mainBundle.bundleIdentifier ?: return null
+    val domain = NSUserDefaults.standardUserDefaults.persistentDomainForName(bundleId) ?: return null
+    return (domain[APPLE_LANGUAGES_KEY] as? List<*>)?.firstOrNull() as? String
+}
+
+private fun languageRoot(tag: String): String = tag.replace('_', '-').lowercase().let {
+    if (it.startsWith("zh") || it.startsWith("pt")) it.split('-').take(2).joinToString("-") else it.substringBefore('-')
+}
+
+actual fun loadPreferredAppLanguage(): String? {
+    val saved = NSUserDefaults.standardUserDefaults.stringForKey(APP_LANGUAGE_KEY)
+    val system = appScopedSystemLanguage()
+    // Both are written together; a difference means the user changed the app language in iOS Settings.
+    return if (saved != null && system != null && languageRoot(saved) != languageRoot(system)) system else saved
+}
 
 actual fun savePreferredAppLanguage(languageTag: String) {
-    NSUserDefaults.standardUserDefaults.setObject(languageTag, forKey = APP_LANGUAGE_KEY)
+    val defaults = NSUserDefaults.standardUserDefaults
+    defaults.setObject(languageTag, forKey = APP_LANGUAGE_KEY)
+    // System permission prompts (camera, photos, location, calendar) are read from InfoPlist.strings using
+    // this list, so they follow the in-app language from the next launch on.
+    defaults.setObject(listOf(languageTag), forKey = APPLE_LANGUAGES_KEY)
 }
 
 actual fun deviceAppLanguageTag(): String =
     (NSLocale.preferredLanguages.firstOrNull() as? String)
         ?: NSLocale.currentLocale.localeIdentifier.toString()
 
-@Suppress("UNUSED_PARAMETER")
-actual fun refreshSystemNotificationLanguage(languageTag: String) {}
+/** Runs on launch and on every language change: keeps system permission prompts in the chosen app language. */
+actual fun refreshSystemNotificationLanguage(languageTag: String) {
+    // Only for an explicit in-app choice; otherwise iOS keeps following the device language.
+    if (NSUserDefaults.standardUserDefaults.stringForKey(APP_LANGUAGE_KEY) != null) savePreferredAppLanguage(languageTag)
+}
 
 actual fun hasPromptedInitialNotificationPermission(): Boolean =
     NSUserDefaults.standardUserDefaults.boolForKey(INITIAL_NOTIFICATION_PROMPT_KEY)

@@ -1,5 +1,6 @@
 package com.matchora.app.ui.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -12,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
@@ -22,10 +24,7 @@ import com.matchora.app.state.LeaderboardRow
 @Composable
 fun AthleteAwardCard(athlete: LeaderboardRow, onClick: () -> Unit) {
     Surface(onClick = onClick, shape = RoundedCornerShape(24.dp), color = Color(0xFF17212D), shadowElevation = 4.dp) {
-        Row(Modifier.fillMaxWidth().drawBehind {
-            val center = Offset(size.width * .92f, size.height * .2f)
-            listOf(42.dp, 70.dp, 98.dp).forEach { drawCircle(Color(0xFFFFD48A).copy(alpha = .12f), it.toPx(), center, style = Stroke(1.dp.toPx())) }
-        }.padding(18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF293D46), Color(0xFF17212D)))).padding(18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Box(Modifier.size(58.dp).shadow(8.dp, RoundedCornerShape(19.dp), ambientColor = Color(0x66000000), spotColor = Color(0x88000000)), contentAlignment = Alignment.Center) {
                 UserAvatar(
                     userId = athlete.playerId,

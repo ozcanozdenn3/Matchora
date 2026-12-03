@@ -100,13 +100,19 @@ fun BackendChatMuteAction(thread: ChatThread, modifier: Modifier = Modifier, ico
     )
 }
 
+/** Bu kullanıcıya gelen takım davetlerinin takımları. Davet yoksa boş liste döner. */
 @Composable
-fun BackendIncomingTeamInvites(teams: List<TeamProfile>, onOpen: (TeamProfile) -> Unit) {
-    val backend = LocalBackendRepository.current ?: return
-    if (!backend.enabled) return
+fun rememberIncomingTeamInviteTeams(teams: List<TeamProfile>): List<TeamProfile> {
+    val backend = LocalBackendRepository.current ?: return emptyList()
+    if (!backend.enabled) return emptyList()
     val snapshot by backend.snapshots.collectAsState()
     val ids = snapshot?.a("incomingTeamInvites")?.map { it.s("team_id") }.orEmpty()
-    teams.filter { it.id in ids }.forEach { team ->
+    return teams.filter { it.id in ids }
+}
+
+@Composable
+fun IncomingTeamInviteRows(invites: List<TeamProfile>, onOpen: (TeamProfile) -> Unit) {
+    invites.forEach { team ->
         MPremiumMenuRow(
             text = "${team.name} · Takım davetini incele",
             subtitle = "Takım kadrosuna katılmak için daveti görüntüle",
@@ -114,6 +120,11 @@ fun BackendIncomingTeamInvites(teams: List<TeamProfile>, onOpen: (TeamProfile) -
             onClick = { onOpen(team) }
         )
     }
+}
+
+@Composable
+fun BackendIncomingTeamInvites(teams: List<TeamProfile>, onOpen: (TeamProfile) -> Unit) {
+    IncomingTeamInviteRows(rememberIncomingTeamInviteTeams(teams), onOpen)
 }
 
 @Composable

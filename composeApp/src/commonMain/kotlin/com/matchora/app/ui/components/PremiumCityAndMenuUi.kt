@@ -1,6 +1,7 @@
 package com.matchora.app.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.border
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -57,6 +58,7 @@ fun MCompactHeroStrip(
                         listOf(Color(0xFF18263A), Color(0xFF0F1826))
                     )
                 )
+                .heightIn(min = 66.dp)
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(11.dp)
@@ -83,13 +85,14 @@ fun MCompactHeroStrip(
                 Text(
                     text = subtitle,
                     fontSize = 11.5.sp,
+                    lineHeight = 15.sp,
                     fontWeight = FontWeight.Medium,
                     color = Color(0xFFD0DCEF),
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            trailingAction?.invoke()
+            if (trailingAction != null) Box(Modifier.widthIn(max = 150.dp)) { trailingAction() }
         }
     }
 }
@@ -138,9 +141,9 @@ fun MHeroActionButton(
         Row(
             modifier = Modifier
                 .background(gradient)
-                .padding(start = 9.dp, end = 13.dp),
+                .padding(start = 8.dp, end = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(7.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Box(
                 modifier = Modifier
@@ -158,12 +161,13 @@ fun MHeroActionButton(
             }
             Text(
                 text = text,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.ExtraBold,
-                letterSpacing = 0.1.sp,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.Bold,
                 color = Color.White,
                 maxLines = 1,
-                softWrap = false
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
             )
         }
     }
@@ -185,69 +189,91 @@ fun MCityFilterBar(
     onOpenCityPicker: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val isLocationSelected = !useAllCities && selectedCity == null
-    val isPickedSelected = !useAllCities && selectedCity != null
-    val isAllSelected = useAllCities
-
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = Color(0xFFF4F6F9),
-        modifier = modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(3.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            CityFilterSegmentPill(
-                label = currentCity.ifBlank { "Konum" },
-                icon = Icons.Rounded.NearMe,
-                selected = isLocationSelected,
-                onClick = onSelectCurrentCity,
-                modifier = Modifier.weight(1.05f)
-            )
-            CityFilterSegmentPill(
-                label = selectedCity ?: "İl seç",
-                icon = Icons.Rounded.LocationCity,
-                trailingIcon = Icons.Rounded.KeyboardArrowDown,
-                selected = isPickedSelected,
-                onClick = onOpenCityPicker,
-                modifier = Modifier.weight(1.1f)
-            )
-            CityFilterSegmentPill(
-                label = "Tüm iller",
-                icon = Icons.Rounded.Public,
-                selected = isAllSelected,
-                onClick = onSelectAllCities,
-                modifier = Modifier.weight(0.95f)
-            )
-        }
-    }
+    val selectedIndex = when { useAllCities -> 2; selectedCity != null -> 1; else -> 0 }
+    SegmentTrack(
+        items = listOf(
+            SegmentTrackItem(currentCity.ifBlank { "Konum" }, Icons.Rounded.NearMe, onClick = onSelectCurrentCity),
+            SegmentTrackItem(selectedCity ?: "İl seç", trailingIcon = Icons.Rounded.KeyboardArrowDown, onClick = onOpenCityPicker),
+            SegmentTrackItem("Tüm iller", Icons.Rounded.Public, onClick = onSelectAllCities)
+        ),
+        selectedIndex = selectedIndex,
+        modifier = modifier
+    )
 }
 
+private class SegmentTrackItem(
+    val label: String,
+    val icon: ImageVector? = null,
+    val emoji: String? = null,
+    val trailingIcon: ImageVector? = null,
+    val onClick: () -> Unit
+)
+
+/** Tüm filtre şeritlerinin ortak görünümü: eşit bölmeler ve seçimin altında kayan koyu kapsül. */
 @Composable
-private fun CityFilterSegmentPill(
-    label: String,
-    icon: ImageVector,
-    selected: Boolean,
-    onClick: () -> Unit,
+private fun SegmentTrack(
+    items: List<SegmentTrackItem>,
+    selectedIndex: Int,
     modifier: Modifier = Modifier,
-    trailingIcon: ImageVector? = null
+    heightDp: Int = 40,
+    fontSizeSp: Float = 12f
 ) {
-    UnifiedSegmentPill(
-        label = label,
-        icon = icon,
-        emoji = null,
-        selected = selected,
-        onClick = onClick,
-        modifier = modifier,
-        trailingIcon = trailingIcon,
-        horizontalPadding = 8.dp,
-        iconSize = 14.dp,
-        fontSizeSp = 11.5f
-    )
+    if (items.isEmpty()) return
+    val shape = RoundedCornerShape(13.dp)
+    BoxWithConstraints(
+        modifier.fillMaxWidth().height(heightDp.dp).clip(shape).background(Color(0xFFF3F5F9))
+            .border(1.dp, Color(0xFFE6EAF1), shape).padding(3.dp)
+    ) {
+        val segmentWidth = maxWidth / items.size
+        if (selectedIndex in items.indices) {
+            val offset by androidx.compose.animation.core.animateDpAsState(
+                segmentWidth * selectedIndex,
+                androidx.compose.animation.core.spring(dampingRatio = .85f, stiffness = 400f),
+                label = "segment_track_capsule"
+            )
+            Box(
+                Modifier.offset(x = offset).width(segmentWidth).fillMaxHeight()
+                    .shadow(2.dp, RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Brush.linearGradient(listOf(Color(0xFF1F2D42), MColors.Ink900)))
+                    .border(1.dp, Color(0xFF40516A), RoundedCornerShape(10.dp))
+            )
+        }
+        Row(Modifier.fillMaxSize()) {
+            items.forEachIndexed { index, item ->
+                val selected = index == selectedIndex
+                val contentColor by animateColorAsState(if (selected) Color.White else MColors.Ink600, tween(180), label = "segment_track_label")
+                Row(
+                    Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(10.dp)).clickable(onClick = item.onClick)
+                        .padding(horizontal = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    if (item.emoji != null) {
+                        Text(item.emoji, fontSize = fontSizeSp.sp)
+                        Spacer(Modifier.width(4.dp))
+                    } else if (item.icon != null) {
+                        Icon(item.icon, null, Modifier.size(13.dp), tint = if (selected) Color(0xFFFFB37B) else MColors.Ink400)
+                        Spacer(Modifier.width(4.dp))
+                    }
+                    Text(
+                        text = item.label,
+                        fontSize = fontSizeSp.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                        color = contentColor,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (item.trailingIcon != null) {
+                        Spacer(Modifier.width(2.dp))
+                        Icon(item.trailingIcon, null, Modifier.size(15.dp), tint = contentColor)
+                    }
+                }
+            }
+        }
+    }
 }
 
 /**
@@ -275,36 +301,13 @@ fun <T> MSegmentPillBar(
     containerColor: Color = Color(0xFFF4F6F9),
     borderColor: Color = Color.Transparent
 ) {
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = containerColor,
-        border = BorderStroke(1.dp, borderColor),
-        modifier = modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(3.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            options.forEach { option ->
-                val isSelected = option.value == selectedValue
-                UnifiedSegmentPill(
-                    label = option.label,
-                    icon = option.icon,
-                    emoji = option.emoji,
-                    selected = isSelected,
-                    onClick = { onSelect(option.value) },
-                    modifier = Modifier.weight(option.weight),
-                    pillHeightDp = pillHeightDp,
-                    horizontalPadding = 7.dp,
-                    iconSize = 13.dp,
-                    fontSizeSp = fontSizeSp
-                )
-            }
-        }
-    }
+    SegmentTrack(
+        items = options.map { option -> SegmentTrackItem(option.label, option.icon, option.emoji, onClick = { onSelect(option.value) }) },
+        selectedIndex = options.indexOfFirst { it.value == selectedValue },
+        modifier = modifier,
+        heightDp = pillHeightDp + 6,
+        fontSizeSp = fontSizeSp.coerceAtLeast(12f)
+    )
 }
 
 /**
@@ -318,117 +321,13 @@ fun MRadiusFilterBar(
     radiiKm: List<Int?> = listOf(5, 10, 25, 50, null),
     modifier: Modifier = Modifier
 ) {
-    val safeCity = currentCity.ifBlank { "Şehir" }
-    val allCityLabel = if (safeCity.length <= 8) "Tüm $safeCity" else "Tüm il"
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = Color(0xFFF4F6F9),
-        modifier = modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(3.dp),
-            horizontalArrangement = Arrangement.spacedBy(3.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            radiiKm.forEach { km ->
-                val selected = selectedRadiusKm == km
-                val isAllCity = km == null
-                val pillWeight = when {
-                    isAllCity -> 1.68f
-                    selected -> 1.08f
-                    else -> 0.86f
-                }
-                UnifiedSegmentPill(
-                    label = if (isAllCity) allCityLabel else "$km km",
-                    icon = when {
-                        isAllCity -> Icons.Rounded.Public
-                        selected -> Icons.Rounded.NearMe
-                        else -> null
-                    },
-                    emoji = null,
-                    selected = selected,
-                    onClick = { onSelectRadiusKm(km) },
-                    modifier = Modifier.weight(pillWeight),
-                    horizontalPadding = 4.dp,
-                    iconSize = 12.dp,
-                    fontSizeSp = 11f
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun UnifiedSegmentPill(
-    label: String,
-    icon: ImageVector?,
-    emoji: String?,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    trailingIcon: ImageVector? = null,
-    pillHeightDp: Int = 35,
-    horizontalPadding: androidx.compose.ui.unit.Dp = 8.dp,
-    iconSize: androidx.compose.ui.unit.Dp = 13.dp,
-    fontSizeSp: Float = 11.5f
-) {
-    val bgColor by animateColorAsState(
-        targetValue = if (selected) MColors.Ink900 else Color.Transparent,
-        animationSpec = tween(180),
-        label = "unified_segment_pill_bg"
+    SegmentTrack(
+        items = radiiKm.map { km ->
+            SegmentTrackItem(if (km == null) "Tümü" else "$km km", if (km == null) Icons.Rounded.Public else null, onClick = { onSelectRadiusKm(km) })
+        },
+        selectedIndex = radiiKm.indexOf(selectedRadiusKm),
+        modifier = modifier
     )
-    val contentColor = if (selected) Color.White else MColors.Ink600
-    val iconColor = if (selected) Color(0xFFFFB37B) else MColors.Ink400
-    val iconTextSpacing = if (horizontalPadding <= 5.dp) 3.dp else 4.dp
-
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(10.dp),
-        color = bgColor,
-        modifier = modifier.height(pillHeightDp.dp)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = horizontalPadding),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
-        ) {
-            if (emoji != null) {
-                Text(text = emoji, fontSize = fontSizeSp.sp)
-                Spacer(Modifier.width(iconTextSpacing))
-            } else if (icon != null) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = iconColor,
-                    modifier = Modifier.size(iconSize)
-                )
-                Spacer(Modifier.width(iconTextSpacing))
-            }
-            Text(
-                text = label,
-                fontSize = fontSizeSp.sp,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                color = contentColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                softWrap = false,
-                modifier = Modifier.weight(1f, fill = false)
-            )
-            if (trailingIcon != null) {
-                Spacer(Modifier.width(2.dp))
-                Icon(
-                    imageVector = trailingIcon,
-                    contentDescription = null,
-                    tint = contentColor.copy(alpha = 0.85f),
-                    modifier = Modifier.size(14.dp)
-                )
-            }
-        }
-    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -437,16 +336,26 @@ fun CityFilterPickerSheet(
     selectedCity: String?,
     currentCity: String,
     title: String = "İl seç",
-    subtitle: String = "81 ilden ara ve seç",
+    subtitle: String = "Listeden seç veya adını yaz",
+    availableCities: List<String> = emptyList(),
     onSelectCity: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
     var query by remember { mutableStateOf("") }
-    val filteredCities = remember(query) {
-        val needle = canonicalTurkishKey(query)
-        val sorted = turkeyCities.sortedBy { canonicalTurkishKey(it) }
-        if (needle.isBlank()) sorted else sorted.filter { canonicalTurkishKey(it).contains(needle) }
-    }
+    val needle = canonicalTurkishKey(query)
+    fun List<String>.matching() = if (needle.isBlank()) this else filter { canonicalTurkishKey(it).contains(needle) }
+    val current = listOf(currentCity.trim()).filter { it.isNotBlank() }.matching()
+    val featured = remember(availableCities, currentCity) {
+        availableCities.map { it.trim() }.filter { it.isNotBlank() && !matchesTurkishPlace(it, currentCity) }
+            .distinctBy { canonicalTurkishKey(it) }.sortedBy { canonicalTurkishKey(it) }
+    }.matching()
+    val national = remember(featured.size, currentCity, availableCities) {
+        turkeyCities.filter { city -> !matchesTurkishPlace(city, currentCity) && availableCities.none { matchesTurkishPlace(it, city) } }
+            .sortedBy { canonicalTurkishKey(it) }
+    }.matching()
+    val typed = query.trim()
+    val offerTyped = typed.length >= 2 && (current + featured + national).none { canonicalTurkishKey(it) == needle }
+    val pick: (String) -> Unit = { onSelectCity(it); onDismiss() }
 
     ModalBottomSheet(
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
@@ -454,7 +363,7 @@ fun CityFilterPickerSheet(
         scrimColor = Color(0xFF0B1220).copy(alpha = 0.48f),
         dragHandle = { MPremiumSheetHandle() },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MColors.Surface,
+        containerColor = Color(0xFFF6F7FA),
         onDismissRequest = onDismiss
     ) {
         Column(
@@ -464,12 +373,7 @@ fun CityFilterPickerSheet(
                 .imePadding()
                 .padding(horizontal = 20.dp)
         ) {
-            MSheetHeading(
-                title = title,
-                subtitle = subtitle,
-                icon = Icons.Rounded.LocationCity,
-                onDismiss = onDismiss
-            )
+            MSheetHeading(title = title, subtitle = subtitle, icon = Icons.Rounded.LocationCity, onDismiss = onDismiss)
             Spacer(Modifier.height(12.dp))
             OutlinedTextField(
                 value = query,
@@ -477,92 +381,76 @@ fun CityFilterPickerSheet(
                 singleLine = true,
                 colors = premiumTextFieldColors(),
                 textStyle = MaterialTheme.typography.bodyMedium,
-                label = { Text("İl ara") },
-                placeholder = { Text("Örn. İstanbul, Ankara, İzmir…") },
+                placeholder = { Text("Şehir veya bölge ara") },
                 leadingIcon = { Icon(Icons.Rounded.Search, null) },
                 trailingIcon = if (query.isNotEmpty()) {
-                    { IconButton(onClick = { query = "" }) { Icon(Icons.Rounded.Close, "Temizle") } }
+                    { IconButton(onClick = { query = "" }) { Icon(Icons.Rounded.Close, appText("Temizle")) } }
                 } else null,
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth()
             )
-            Spacer(Modifier.height(10.dp))
-
-            Text(
-                text = "${filteredCities.size} il",
-                style = MaterialTheme.typography.labelMedium,
-                color = MColors.Ink500
-            )
-            Spacer(Modifier.height(6.dp))
-
+            Spacer(Modifier.height(12.dp))
             LazyColumn(
                 modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                contentPadding = PaddingValues(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                items(filteredCities, key = { it }) { city ->
-                    val isSelected = selectedCity != null && matchesTurkishPlace(selectedCity, city)
-                    val isCurrent = matchesTurkishPlace(currentCity, city)
-                    Surface(
-                        onClick = {
-                            onSelectCity(city)
-                            onDismiss()
-                        },
-                        shape = RoundedCornerShape(13.dp),
-                        color = if (isSelected) MColors.BrandTint else Color.White,
-                        border = BorderStroke(1.dp, if (isSelected) MColors.BrandDeep else Color(0xFFE2E8F0)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 11.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(30.dp)
-                                    .clip(RoundedCornerShape(9.dp))
-                                    .background(if (isSelected) Color.White else Color(0xFFF1F5F9)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = if (isCurrent) Icons.Rounded.NearMe else Icons.Rounded.LocationOn,
-                                    contentDescription = null,
-                                    tint = if (isSelected || isCurrent) MColors.BrandDeep else MColors.Ink500,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    text = city,
-                                    fontSize = 14.sp,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                                    color = MColors.Ink900
-                                )
-                                if (isCurrent) {
-                                    Text(
-                                        text = "Mevcut konumun",
-                                        fontSize = 10.5.sp,
-                                        color = MColors.BrandDeep,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                }
-                            }
-                            if (isSelected) {
-                                Icon(
-                                    imageVector = Icons.Rounded.CheckCircle,
-                                    contentDescription = appText("Seçili"),
-                                    tint = MColors.BrandDeep,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
+                if (offerTyped) item(key = "typed") {
+                    CityPickerGroup(null) {
+                        CityPickerRow(typed, "Bu yeri kullan", Icons.Rounded.Search, selected = false, showDivider = false) { pick(typed) }
+                    }
+                }
+                if (current.isNotEmpty()) item(key = "current") {
+                    CityPickerGroup("Konumun") {
+                        CityPickerRow(current.first(), null, Icons.Rounded.NearMe,
+                            selected = selectedCity != null && matchesTurkishPlace(selectedCity, current.first()), showDivider = false) { pick(current.first()) }
+                    }
+                }
+                if (featured.isNotEmpty()) item(key = "featured") {
+                    CityPickerGroup("İçerik olan yerler") {
+                        featured.forEachIndexed { index, city ->
+                            CityPickerRow(city, null, null, selected = selectedCity != null && matchesTurkishPlace(selectedCity, city),
+                                showDivider = index < featured.lastIndex) { pick(city) }
+                        }
+                    }
+                }
+                if (national.isNotEmpty()) item(key = "national") {
+                    CityPickerGroup("Türkiye") {
+                        national.forEachIndexed { index, city ->
+                            CityPickerRow(city, null, null, selected = selectedCity != null && matchesTurkishPlace(selectedCity, city),
+                                showDivider = index < national.lastIndex) { pick(city) }
                         }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CityPickerGroup(label: String?, content: @Composable ColumnScope.() -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (label != null) Text(label, Modifier.padding(start = 4.dp), fontSize = 11.sp, letterSpacing = .6.sp,
+            fontWeight = FontWeight.Bold, color = MColors.Ink500)
+        Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = Color.White,
+            border = BorderStroke(1.dp, MColors.Line)) { Column(content = content) }
+    }
+}
+
+@Composable
+private fun CityPickerRow(name: String, detail: String?, icon: ImageVector?, selected: Boolean, showDivider: Boolean, onClick: () -> Unit) {
+    Column(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (icon != null) Icon(icon, null, Modifier.size(17.dp), tint = MColors.BrandDeep)
+            Column(Modifier.weight(1f)) {
+                Text(name, fontSize = 14.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    color = if (selected) MColors.BrandDeep else MColors.Ink900, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (detail != null) Text(detail, fontSize = 11.sp, color = MColors.Ink500)
+            }
+            if (selected) Icon(Icons.Rounded.Check, appText("Seçili"), Modifier.size(18.dp), tint = MColors.BrandDeep)
+        }
+        if (showDivider) Box(Modifier.fillMaxWidth().padding(start = 14.dp).height(1.dp).background(MColors.LineSoft))
     }
 }
 

@@ -4,4 +4,3 @@
 "NSLocationWhenInUseUsageDescription" = "ऐप इस्तेमाल करते समय आपका स्थान पास के मैच और खेल सुविधाएँ ढूँढ़ने में मदद करता है।";
 "NSCalendarsUsageDescription" = "आप जिन मैचों में शामिल हों उन्हें डिवाइस कैलेंडर में जोड़ने के लिए कैलेंडर की अनुमति दें।";
 "NSCalendarsWriteOnlyAccessUsageDescription" = "Matchora को आपके शामिल होने वाले मैच डिवाइस कैलेंडर में जोड़ने की अनुमति दें।";
-"NSLocalNetworkUsageDescription" = "डेवलपमेंट सर्वर से जुड़ने के लिए स्थानीय नेटवर्क की अनुमति आवश्यक है।";

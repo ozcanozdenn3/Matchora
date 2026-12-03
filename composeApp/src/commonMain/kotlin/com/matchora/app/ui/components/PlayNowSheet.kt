@@ -368,14 +368,14 @@ fun PlayNowModalSheet(
     }
 
     var locationError by remember { mutableStateOf<String?>(null) }
-    var locationSettings by remember { mutableStateOf(false) }
+    var locationSettings by remember { mutableStateOf<LocationOutcome.Failed?>(null) }
     val requestSearchLocation = rememberLocationRequester { result ->
         when (result) {
-            is LocationOutcome.Located -> { DeviceLocationState.current.value = result.value; locationError = null; locationSettings = false }
+            is LocationOutcome.Located -> { DeviceLocationState.current.value = result.value; locationError = null; locationSettings = null }
             is LocationOutcome.Failed -> {
                 if (!hasForegroundLocationPermission()) DeviceLocationState.current.value = null
                 locationError = result.message
-                locationSettings = result.settingsAvailable
+                locationSettings = result.takeIf { it.settingsAvailable }
             }
         }
     }
@@ -497,7 +497,7 @@ fun PlayNowModalSheet(
                                     Text("Uzaklığa göre eşleşmek için cihaz konumunu paylaş. Konumu olmayan ilanlar bu filtrede gösterilmez.", style = MaterialTheme.typography.bodySmall, color = MColors.Ink500)
                                     TextButton(onClick = requestSearchLocation) { Text("Konumumu kullan") }
                                     locationError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MColors.Rose) }
-                                    if (locationSettings) TextButton(onClick = ::openApplicationSettings) { Text("Cihaz ayarlarını aç") }
+                                    locationSettings?.let { failure -> TextButton(onClick = { failure.openRecoverySettings() }) { Text("Cihaz ayarlarını aç") } }
                                 }
 
                                 MFloatingDropdownBox(

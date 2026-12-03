@@ -4,4 +4,3 @@
 "NSLocationWhenInUseUsageDescription" = "Lokasimu membantu menemukan pertandingan dan fasilitas olahraga terdekat saat kamu menggunakan aplikasi.";
 "NSCalendarsUsageDescription" = "Izinkan akses kalender untuk menambahkan pertandingan yang kamu ikuti ke kalender perangkat.";
 "NSCalendarsWriteOnlyAccessUsageDescription" = "Izinkan Matchora menambahkan pertandingan yang kamu ikuti ke kalender perangkat.";
-"NSLocalNetworkUsageDescription" = "Akses jaringan lokal diperlukan untuk terhubung ke server pengembangan.";

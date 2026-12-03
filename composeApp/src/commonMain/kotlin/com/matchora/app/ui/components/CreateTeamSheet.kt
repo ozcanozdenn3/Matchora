@@ -136,7 +136,7 @@ fun CreateTeamSheet(
                         MPremiumTextField(
                             value = badgeText,
                             onValueChange = { if (it.length <= 3) badgeText = it },
-                            label = "Arma (Maks 3)",
+                            label = "Arma",
                             placeholder = "KW",
                             modifier = Modifier.weight(1f)
                         )
@@ -199,6 +199,12 @@ fun CreateTeamSheet(
                         onClick = { showRegion = true }
                     )
 
+                }
+            }
+
+            // Kart 3: Kadro Kriterleri & Kulüp Vizyonu
+            item {
+                MCollapsibleSection(Icons.Rounded.Tune, "Kadro Kriterleri ve Düzen") {
                     VenueChoiceField(
                         label = "Ev sahibi tesis / saha",
                         value = homeVenue,
@@ -206,13 +212,6 @@ fun CreateTeamSheet(
                         previewOptions = emptyList(),
                         city = selectedCity
                     )
-                }
-            }
-
-            // Kart 3: Kadro Kriterleri & Kulüp Vizyonu
-            item {
-                ClubSectionCard {
-                    ClubSectionHeader(Icons.Rounded.Groups, "Kadro Kriterleri ve Düzen")
 
                     ClubFieldLabel("OYUNCU ALIMI")
                     MSegmentPillBar(

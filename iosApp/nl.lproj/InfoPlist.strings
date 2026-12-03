@@ -4,4 +4,3 @@
 "NSLocationWhenInUseUsageDescription" = "Je locatie helpt tijdens het gebruik van de app wedstrijden en sportaccommodaties in de buurt te vinden.";
 "NSCalendarsUsageDescription" = "Sta toegang tot de agenda toe om wedstrijden waaraan je deelneemt aan je apparaatagenda toe te voegen.";
 "NSCalendarsWriteOnlyAccessUsageDescription" = "Sta Matchora toe wedstrijden waaraan je deelneemt aan je apparaatagenda toe te voegen.";
-"NSLocalNetworkUsageDescription" = "Toegang tot het lokale netwerk is nodig om verbinding te maken met de ontwikkelserver.";

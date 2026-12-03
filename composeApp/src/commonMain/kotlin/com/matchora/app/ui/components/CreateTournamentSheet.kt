@@ -124,15 +124,6 @@ fun CreateTournamentSheet(
             // Bölüm 1: Turnuva Kimliği & Branş
             item {
                 TournamentSectionCard {
-                    TournamentPreviewBanner(
-                        title = title.ifBlank { "Yeni Turnuva" },
-                        sportEmoji = selectedSport.emoji,
-                        sportLabel = if (selectedSport == Sport.CUSTOM && customSportName.isNotBlank()) customSportName else selectedSport.label,
-                        capacity = liveCapacity,
-                        formatStyle = formatStyle,
-                        lockAmount = lockAmount
-                    )
-
                     TournamentFieldLabel("TURNUVA KATEGORİSİ")
                     MSegmentPillBar(
                         options = listOf(
@@ -246,8 +237,7 @@ fun CreateTournamentSheet(
 
             // Bölüm 2: Format, Kapasite & Saha / Platform
             item {
-                TournamentSectionCard {
-                    TournamentSectionHeader(Icons.Rounded.AccountTree, "Format ve Organizasyon")
+                MCollapsibleSection(Icons.Rounded.AccountTree, "Format ve Organizasyon", summary = "Varsayılanlar hazır · istersen değiştir") {
 
                     TournamentFieldLabel("TURNUVA USULÜ")
                     MSegmentPillBar(
@@ -343,8 +333,7 @@ fun CreateTournamentSheet(
 
             // Bölüm 3: Katılım Şartları & Ödül Havuzu
             item {
-                TournamentSectionCard {
-                    TournamentSectionHeader(Icons.Rounded.EmojiEvents, "Ödül Havuzu ve Katılım Kriteri")
+                MCollapsibleSection(Icons.Rounded.EmojiEvents, "Ödül Havuzu ve Katılım Kriteri") {
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -514,74 +503,6 @@ private fun TournamentSectionCard(content: @Composable ColumnScope.() -> Unit) {
             verticalArrangement = Arrangement.spacedBy(11.dp),
             content = content
         )
-    }
-}
-
-@Composable
-private fun TournamentPreviewBanner(
-    title: String,
-    sportEmoji: String,
-    sportLabel: String,
-    capacity: Int,
-    formatStyle: String,
-    lockAmount: Int
-) {
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = Color(0xFF162032),
-        border = BorderStroke(1.dp, Color(0xFF2B3B54)),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(Brush.linearGradient(listOf(Color(0xFF1F2D42), Color(0xFF162032))))
-                .padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .background(Color(0xFFFFD48A).copy(alpha = 0.14f), RoundedCornerShape(11.dp))
-                    .border(1.dp, Color(0xFFFFD48A).copy(alpha = 0.30f), RoundedCornerShape(11.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(Icons.Rounded.EmojiEvents, contentDescription = null, modifier = Modifier.size(21.dp), tint = Color(0xFFFFD48A))
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = title,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = "$sportEmoji $sportLabel · $capacity Takım · $formatStyle",
-                    fontSize = 11.5.sp,
-                    color = Color(0xFFCBD5E1),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Surface(
-                shape = RoundedCornerShape(9.dp),
-                color = Color(0xFFFFD48A).copy(alpha = 0.16f),
-                border = BorderStroke(1.dp, Color(0xFFFFD48A).copy(alpha = 0.35f))
-            ) {
-                Text(
-                    text = "$lockAmount TKN Kilit",
-                    fontSize = 10.5.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = Color(0xFFFFD48A),
-                    maxLines = 1,
-                    softWrap = false,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
-                )
-            }
-        }
     }
 }
 

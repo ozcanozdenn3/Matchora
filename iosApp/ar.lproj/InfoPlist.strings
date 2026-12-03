@@ -4,4 +4,3 @@
 "NSLocationWhenInUseUsageDescription" = "يساعد موقعك في العثور على المباريات والمنشآت الرياضية القريبة أثناء استخدام التطبيق.";
 "NSCalendarsUsageDescription" = "اسمح بالوصول إلى التقويم لإضافة المباريات التي تشارك فيها إلى تقويم جهازك.";
 "NSCalendarsWriteOnlyAccessUsageDescription" = "اسمح لماتشورا بإضافة المباريات التي تشارك فيها إلى تقويم جهازك.";
-"NSLocalNetworkUsageDescription" = "يلزم الوصول إلى الشبكة المحلية للاتصال بخادم التطوير.";

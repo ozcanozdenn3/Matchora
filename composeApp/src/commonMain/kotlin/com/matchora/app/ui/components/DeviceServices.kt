@@ -30,7 +30,13 @@ fun approximateDistanceKm(from: DeviceLocation, latitude: Double, longitude: Dou
 }
 sealed class LocationOutcome {
     data class Located(val value: DeviceLocation) : LocationOutcome()
-    data class Failed(val message: String, val settingsAvailable: Boolean = false) : LocationOutcome()
+    /** [servicesDisabled]: the device-wide location switch is off, so the app permission page cannot fix it. */
+    data class Failed(val message: String, val settingsAvailable: Boolean = false, val servicesDisabled: Boolean = false) : LocationOutcome()
+}
+
+/** Opens the exact settings page that can resolve this failure. */
+fun LocationOutcome.Failed.openRecoverySettings() {
+    if (servicesDisabled) openLocationServicesSettings() else openApplicationSettings()
 }
 
 @Composable
@@ -44,6 +50,12 @@ expect fun rememberRegionCenter(city: String, district: String): DeviceLocation?
 expect fun rememberNotificationPermissionRequester(onResult: (Boolean) -> Unit): () -> Unit
 
 expect fun openApplicationSettings()
+
+/** Device-wide location services page where the platform allows it; otherwise the app settings page. */
+expect fun openLocationServicesSettings()
+
+/** The app's notification settings page where the platform allows it; otherwise the app settings page. */
+expect fun openNotificationSettings()
 
 expect fun shareAccountExport(content: String)
 
@@ -68,7 +80,7 @@ fun NotificationPermissionButton() {
         title = { Text("Bildirim izni") }, text = { Text(text) },
         confirmButton = {
             if (!granted) {
-                TextButton(onClick = { dialogState = null; openApplicationSettings() }) { Text("Ayarları aç") }
+                TextButton(onClick = { dialogState = null; openNotificationSettings() }) { Text("Ayarları aç") }
             } else {
                 TextButton(onClick = { dialogState = null }) { Text("Tamam") }
             }

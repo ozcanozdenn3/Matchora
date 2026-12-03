@@ -134,12 +134,7 @@ fun NotificationsSheet(
                 border = BorderStroke(1.dp, Color(0xFF3C4857))
             ) {
                 Column(Modifier.background(Brush.linearGradient(listOf(Color(0xFF2A3B46), MColors.Ink900)))
-                    .drawBehind {
-                        val center = Offset(size.width * .93f, size.height * .05f)
-                        listOf(44.dp, 66.dp, 88.dp).forEach {
-                            drawCircle(Color(0xFFFFC799).copy(alpha = .10f), it.toPx(), center, style = Stroke(.8.dp.toPx()))
-                        }
-                    }.padding(15.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    .padding(15.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Surface(shape = RoundedCornerShape(13.dp), color = Color(0xFF46504F)) {
                             Icon(Icons.Rounded.NotificationsActive, null, Modifier.padding(10.dp).size(21.dp), tint = Color(0xFFFFC799))
@@ -280,17 +275,14 @@ private fun NotificationInboxCard(notification: AppNotification, onClick: () -> 
         NotifPriority.P4 -> Icons.Rounded.AutoAwesome
     }
     Surface(modifier = Modifier.fillMaxWidth().clickable(onClick = onClick), shape = RoundedCornerShape(18.dp),
-        color = Color.White, border = BorderStroke(1.dp, if (unread) accent.copy(alpha = .24f) else MColors.Line), shadowElevation = if (unread) 2.dp else 0.dp) {
-        Row(Modifier.fillMaxWidth().drawBehind {
-            if (unread) drawLine(accent, Offset(1.5.dp.toPx(), 18.dp.toPx()), Offset(1.5.dp.toPx(), size.height - 18.dp.toPx()), 3.dp.toPx())
-        }.padding(13.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        color = Color.White, border = BorderStroke(1.dp, MColors.Line), shadowElevation = if (unread) 2.dp else 0.dp) {
+        Row(Modifier.fillMaxWidth().padding(13.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Surface(shape = RoundedCornerShape(13.dp), color = if (unread) notification.priority.tint else MColors.SurfaceMuted,
                 border = BorderStroke(.5.dp, accent.copy(alpha = .14f))) {
                 Icon(icon, null, Modifier.padding(10.dp).size(19.dp), tint = if (unread) accent else MColors.Ink500)
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    if (notification.emoji.isNotBlank()) Text(notification.emoji, fontSize = 13.sp)
                     Text(notification.title, Modifier.weight(1f), fontSize = 13.sp, lineHeight = 18.sp, fontWeight = if (unread) FontWeight.Bold else FontWeight.SemiBold, color = MColors.Ink900)
                     if (unread) Box(Modifier.size(6.dp).background(accent, CircleShape))
                     IconButton(onClick = onDelete, modifier = Modifier.size(28.dp)) { Icon(Icons.Rounded.DeleteOutline, "Bildirimi sil", modifier = Modifier.size(16.dp), tint = MColors.Ink400) }
@@ -319,11 +311,9 @@ private fun NotificationInboxCard(notification: AppNotification, onClick: () -> 
                         else -> null
                     }
                     if (actionLabel != null) {
-                        Surface(shape = RoundedCornerShape(7.dp), color = notification.priority.tint) {
-                            Row(Modifier.padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                Text(actionLabel, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = accent)
-                                Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, Modifier.size(12.dp), tint = accent)
-                            }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(actionLabel, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MColors.BrandDeep)
+                            Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, Modifier.size(13.dp), tint = MColors.BrandDeep)
                         }
                     }
                 }

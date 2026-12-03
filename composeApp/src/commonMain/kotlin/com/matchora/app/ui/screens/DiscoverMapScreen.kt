@@ -1,5 +1,6 @@
 package com.matchora.app.ui.screens
 
+import com.matchora.app.ui.components.openRecoverySettings
 import com.matchora.app.ui.components.appText
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.*
@@ -827,7 +828,7 @@ fun DiscoverMapScreen(
                 if (failure.settingsAvailable) {
                     TextButton(onClick = {
                         locationFailure = null
-                        com.matchora.app.ui.components.openApplicationSettings()
+                        failure.openRecoverySettings()
                     }) { Text("Ayarları aç") }
                 } else {
                     TextButton(onClick = { locationFailure = null }) { Text("Tamam") }

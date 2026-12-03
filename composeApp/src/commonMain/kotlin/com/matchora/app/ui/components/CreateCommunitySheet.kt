@@ -42,15 +42,6 @@ fun CreateCommunitySheet(city: String, district: String, onDismiss: () -> Unit, 
             icon = Icons.Rounded.Hub,
             badgeText = "Zorunlu"
         )
-        MFloatingDropdownBox("Topluluğun yapısı", type, listOf(CommunityType.CLUB, CommunityType.CAMPUS, CommunityType.COMPANY), {
-            when (it) { CommunityType.CAMPUS -> "Kampüs topluluğu"; CommunityType.COMPANY -> "Şirket spor topluluğu"; else -> "Spor grubu / kulüp çevresi" }
-        }, { type = it }, icon = Icons.Rounded.Category)
-        Text(
-            "Topluluk kalıcı bir spor çevresidir. Tek maçlık Saha veya Seyahat buluşması için İlan ver’i kullan; turnuva kadrosu için Yarış’tan takım kur.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MColors.Ink600
-        )
-        MFloatingDropdownBox("Katılım", access, CommunityAccess.entries, { it.label }, { access = it }, icon = Icons.Rounded.LockOpen)
         SportPickerField(sport, { selected ->
             if (selected != null) {
                 sport = selected
@@ -79,6 +70,16 @@ fun CreateCommunitySheet(city: String, district: String, onDismiss: () -> Unit, 
             }
         }
         MFloatingActionRow("Bölge", "$selectedCity · $selectedDistrict", Icons.Rounded.LocationOn, onClick = { location = true })
+        MCollapsibleSection(Icons.Rounded.Tune, "Diğer ayarlar") {
+        MFloatingDropdownBox("Topluluğun yapısı", type, listOf(CommunityType.CLUB, CommunityType.CAMPUS, CommunityType.COMPANY), {
+            when (it) { CommunityType.CAMPUS -> "Kampüs topluluğu"; CommunityType.COMPANY -> "Şirket spor topluluğu"; else -> "Spor grubu / kulüp çevresi" }
+        }, { type = it }, icon = Icons.Rounded.Category)
+        MFloatingDropdownBox("Katılım", access, CommunityAccess.entries, { it.label }, { access = it }, icon = Icons.Rounded.LockOpen)
+        Text(
+            "Açık topluluklara doğrudan katılınır. Onaylı topluluklarda başvuruları, davetli topluluklarda davetleri sen yönetirsin.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MColors.Ink600
+        )
         MFloatingInputBox(
             label = "Topluluğunu Anlat",
             value = description,
@@ -89,11 +90,7 @@ fun CreateCommunitySheet(city: String, district: String, onDismiss: () -> Unit, 
             minLines = 3,
             maxLines = 4
         )
-        Text(
-            "Açık topluluklara doğrudan katılınır. Onaylı topluluklarda başvuruları, davetli topluluklarda davetleri sen yönetirsin.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MColors.Ink600
-        )
+        }
         CreationFormNotice(form)
         MButton(if (form.busy) "Topluluğun kaydediliyor…" else "Topluluğu oluştur", {
             val district = selectedDistrict.trim().ifBlank { "Merkez" }

@@ -99,8 +99,6 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
-	<key>NSLocalNetworkUsageDescription</key>
-	<string>Geliştirme sunucusuna bağlanmak için yerel ağ erişimi gereklidir.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Sporcu pasaportu, mesajlaşma veya saha anılarına fotoğraf çekmek için kameran kullanılır.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>

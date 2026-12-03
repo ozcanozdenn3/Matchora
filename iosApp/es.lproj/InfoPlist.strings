@@ -4,4 +4,3 @@
 "NSLocationWhenInUseUsageDescription" = "Tu ubicación ayuda a encontrar partidos e instalaciones deportivas cercanas mientras usas la app.";
 "NSCalendarsUsageDescription" = "Permite acceder al calendario para añadir los partidos a los que te unas al calendario del dispositivo.";
 "NSCalendarsWriteOnlyAccessUsageDescription" = "Permite que Matchora añada al calendario del dispositivo los partidos a los que te unas.";
-"NSLocalNetworkUsageDescription" = "Se necesita acceso a la red local para conectarse al servidor de desarrollo.";

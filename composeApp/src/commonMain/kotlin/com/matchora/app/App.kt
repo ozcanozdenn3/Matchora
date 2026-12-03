@@ -150,11 +150,12 @@ private fun MainAppShell(
     var remoteVenues by remember { mutableStateOf(emptyList<VenueInfo>()) }
     val clipboardManager = LocalClipboardManager.current
     val demoScope = rememberCoroutineScope()
-    var currentTab by remember { mutableIntStateOf(0) }
+    val launchHints = com.matchora.app.data.DeviceEventBridge.launchHints
+    var currentTab by remember { mutableIntStateOf(launchHints["mxTab"]?.toIntOrNull() ?: 0) }
     var scrollToTopTrigger by remember { mutableIntStateOf(0) }
-    var competitionEntryTab by remember { mutableIntStateOf(0) }
+    var competitionEntryTab by remember { mutableIntStateOf(launchHints["mxSub"]?.toIntOrNull() ?: 0) }
     var competitionFocusId by remember { mutableStateOf<String?>(null) }
-    var networkEntryTab by remember { mutableIntStateOf(0) }
+    var networkEntryTab by remember { mutableIntStateOf(launchHints["mxSub"]?.toIntOrNull() ?: 0) }
     var networkTargetId by remember { mutableStateOf<String?>(null) }
     val persistedRegion = remember {
         loadPersistedRegionSelection()?.also { saved ->
@@ -384,7 +385,7 @@ private fun MainAppShell(
     var playNowInitialTime by remember { mutableStateOf<String?>(null) }
     var walletStartsOnPlus by remember { mutableStateOf(false) }
     var showWalletSheet by remember { mutableStateOf(false) }
-    var showNotificationsSheet by remember { mutableStateOf(false) }
+    var showNotificationsSheet by remember { mutableStateOf(launchHints["mxSheet"] == "notifications") }
     var challengeTargetTeam by remember { mutableStateOf<TeamProfile?>(null) }
     var challengeSourceTeam by remember { mutableStateOf<TeamProfile?>(null) }
     var reportTargetId by remember { mutableStateOf("") }
@@ -394,7 +395,7 @@ private fun MainAppShell(
     var showCityLocationSheet by remember { mutableStateOf(false) }
     var showSubmitJoinSheetForEvent by remember { mutableStateOf<SportEvent?>(null) }
     var showManageJoinRequestsForEvent by remember { mutableStateOf<SportEvent?>(null) }
-    var showMenuSheet by remember { mutableStateOf(false) }
+    var showMenuSheet by remember { mutableStateOf(launchHints["mxSheet"] == "menu") }
     var showAuthSheet by remember { mutableStateOf(false) }
     var currentToast by remember { mutableStateOf<Toast?>(null) }
 
@@ -632,7 +633,6 @@ private fun MainAppShell(
                 DemoData.me.skills.filter { demo -> signedProfile.skills.none { it.sport == demo.sport } }
         )
         isLoggedIn = true; hasCompletedPassport = true; showAuthSheet = false
-        showToast("Pasaportun hazır · Hoş geldin!", "🪪")
         if (backend.enabled && !hasPromptedInitialNotificationPermission()) {
             markInitialNotificationPermissionPrompted()
             requestNotifications()
@@ -656,6 +656,7 @@ private fun MainAppShell(
                 val saved = authBackend.snapshots.value?.let(::BackendSnapshot)?.profile
                     ?: if (isAdminSnap) newProfile else throw BackendFailure("PASSPORT_REQUIRED", "Sporcu pasaportun kaydedilemedi.")
                 finishAuthentication(saved); backendRetry = null
+                showToast("Pasaportun hazır · Hoş geldin!", "🪪")
             } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
             catch (error: Exception) {
                 val msg = friendlyErrorMessage(error, "Sporcu pasaportun kaydedilemedi.")
@@ -1434,12 +1435,10 @@ private fun MainAppShell(
                     isGpsActive = isGpsLocationActive,
                     tokenBalance = tokenBalance,
                     unreadNotifications = if (isLoggedIn) unreadNotificationsCount else 0,
-                    isMenuActive = currentTab in setOf(2, 3) || showMenuSheet,
                     isLoggedIn = isLoggedIn,
                     onOpenAuth = { showAuthSheet = true },
                     onOpenWallet = { requireAccount { showWalletSheet = true  }},
                     onOpenNotifications = { requireAccount { showNotificationsSheet = true } },
-                    onOpenMenu = { showMenuSheet = true },
                     onOpenProfile = {
                         if (currentTab == 5) scrollToTopTrigger++ else currentTab = 5
                     },
@@ -1452,6 +1451,7 @@ private fun MainAppShell(
                 FloatingAppDock(
                     selectedTab = currentTab,
                     unreadChats = if (isLoggedIn) unreadChatThreadsCount else 0,
+                    onOpenExplore = { showMenuSheet = true },
                     onSelectTab = { clickedTab ->
                         if (clickedTab in setOf(2, 3)) {
                             requireAccount {
@@ -1982,6 +1982,10 @@ private fun MainAppShell(
         dismissButton = { TextButton(onClick = { checkInEvent = null }) { Text("Kapat") } }) }
 
     LaunchedEffect(featuresLocked) {
+        if (!featuresLocked) {
+            launchHints["mxTab"]?.toIntOrNull()?.let { currentTab = it }
+            if (launchHints["mxSheet"] == "notifications") showNotificationsSheet = true
+        }
         if (featuresLocked) {
             if (authBackend.authenticated && (authWire?.b("legalAcceptanceRequired") == true || (authWire != null && authWire?.s("role") != "admin" && authWire?.let(::BackendSnapshot)?.profile == null))) {
                 showAuthSheet = true
@@ -2684,7 +2688,7 @@ private fun MainAppShell(
                 if (failure.settingsAvailable) {
                     TextButton(onClick = {
                         initialLocationPromptResult = null
-                        openApplicationSettings()
+                        failure.openRecoverySettings()
                     }) { Text("Ayarları aç") }
                 } else {
                     TextButton(onClick = { initialLocationPromptResult = null }) { Text("Şimdilik kapat") }
@@ -2717,7 +2721,7 @@ private fun MainAppShell(
                 {
                     TextButton(onClick = {
                         notificationPermissionPromptResult = null
-                        openApplicationSettings()
+                        com.matchora.app.ui.components.openNotificationSettings()
                     }) { Text("Ayarları aç") }
                 }
             } else null
@@ -2900,6 +2904,7 @@ private fun FloatingAppDock(
     selectedTab: Int,
     unreadChats: Int = 0,
     onSelectTab: (Int) -> Unit,
+    onOpenExplore: () -> Unit,
     onPlayNowClick: () -> Unit
 ) {
     Box(
@@ -2915,8 +2920,8 @@ private fun FloatingAppDock(
                 Box(Modifier.weight(1f)) { DockNavItem(Icons.Rounded.Home, appText("Akış"), selectedTab == 0, onClick = { onSelectTab(0) }) }
                 Box(Modifier.weight(1f)) { DockNavItem(Icons.Rounded.Map, appText("Harita"), selectedTab == 1, onClick = { onSelectTab(1) }) }
                 Spacer(Modifier.width(84.dp))
-                Box(Modifier.weight(1f)) { DockNavItem(Icons.Rounded.Forum, appText("Sohbet"), selectedTab == 4, badgeCount = unreadChats, onClick = { onSelectTab(4) }) }
                 Box(Modifier.weight(1f)) { DockNavItem(Icons.Rounded.Badge, appText("Pasaport"), selectedTab == 5, onClick = { onSelectTab(5) }) }
+                Box(Modifier.weight(1f)) { DockNavItem(Icons.Rounded.GridView, appText("Keşfet"), selectedTab in setOf(2, 3, 4), badgeCount = unreadChats, onClick = onOpenExplore) }
             }
         }
         FloatingPlayButton(onClick = onPlayNowClick, modifier = Modifier.align(Alignment.TopCenter).offset(y = (-20).dp))

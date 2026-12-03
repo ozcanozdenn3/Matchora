@@ -43,12 +43,6 @@ private fun SpotlightTitle(
         Modifier
             .fillMaxWidth()
             .background(Brush.linearGradient(listOf(Color(0xFF293D46), MColors.Ink900)))
-            .drawBehind {
-                val center = Offset(size.width * .94f, size.height * .25f)
-                listOf(40.dp, 68.dp, 96.dp).forEach { radius ->
-                    drawCircle(accent.copy(alpha = .10f), radius.toPx(), center, style = Stroke(1.dp.toPx()))
-                }
-            }
             .padding(horizontal = 12.dp, vertical = if (compact) 10.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -124,23 +118,17 @@ private fun SpotlightStats(
     compact: Boolean = true,
     modifier: Modifier = Modifier.fillMaxWidth()
 ) {
-    Row(modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-        values.forEach { (value, label) ->
-            Surface(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight(),
-                shape = RoundedCornerShape(10.dp),
-                color = Color(0xFFF8FAFC),
-                shadowElevation = 0.dp,
-                border = BorderStroke(1.dp, Color(0xFFE2E8F0))
-            ) {
+    Surface(modifier, shape = RoundedCornerShape(12.dp), color = Color(0xFFF6F8FB)) {
+        Row(Modifier.height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
+            values.forEachIndexed { index, (value, label) ->
+                if (index > 0) Box(Modifier.width(1.dp).fillMaxHeight().padding(vertical = 9.dp).background(Color(0xFFE2E8F0)))
                 Column(
-                    Modifier.padding(horizontal = 9.dp, vertical = if (compact) 7.dp else 8.dp),
+                    Modifier.weight(1f).padding(horizontal = 6.dp, vertical = if (compact) 8.dp else 9.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(1.dp)
                 ) {
-                    Text(value, color = MColors.Ink900, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(label, color = MColors.Ink500, fontSize = 9.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(value, color = MColors.Ink900, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(label, color = MColors.Ink500, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

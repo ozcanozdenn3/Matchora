@@ -157,11 +157,11 @@ fun ChatHubScreen(
     val feedScope = rememberCoroutineScope()
     val deviceLocation by DeviceLocationState.current.collectAsState()
     var locationError by remember { mutableStateOf<String?>(null) }
-    var locationSettings by remember { mutableStateOf(false) }
+    var locationSettings by remember { mutableStateOf<LocationOutcome.Failed?>(null) }
     val requestFeedLocation = rememberLocationRequester { result ->
         when (result) {
-            is LocationOutcome.Located -> { DeviceLocationState.current.value = result.value; locationError = null; locationSettings = false }
-            is LocationOutcome.Failed -> { locationError = result.message; locationSettings = result.settingsAvailable }
+            is LocationOutcome.Located -> { DeviceLocationState.current.value = result.value; locationError = null; locationSettings = null }
+            is LocationOutcome.Failed -> { locationError = result.message; locationSettings = result.takeIf { it.settingsAvailable } }
         }
     }
     var editingMemory by remember { mutableStateOf<MatchMemoryPost?>(null) }
@@ -334,150 +334,311 @@ fun ChatHubScreen(
                 }
             }
         }
-        LazyColumn(
-            state = hubListState,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(top = paddingValues.calculateTopPadding()),
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = 10.dp,
-                bottom = paddingValues.calculateBottomPadding() + 24.dp
-            ),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
+        Column(Modifier.fillMaxSize().padding(top = paddingValues.calculateTopPadding(), bottom = paddingValues.calculateBottomPadding())) {
             // 1. MESAJLAR / ANI VİTRİNİ GEÇİŞ ADASI
-            item {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = Color(0xFFF1F5F9),
-                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(3.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        ChatHubSection.entries.forEach { section ->
-                            val selected = activeSection == section
-                            val bg by animateColorAsState(
-                                targetValue = if (selected) MColors.Ink900 else Color.White.copy(alpha = 0.7f),
-                                animationSpec = tween(200),
-                                label = "chat_hub_section"
-                            )
-                            Surface(
-                                onClick = {
-                                    if (activeSection == section) localScrollToTop++ else activeSection = section
-                                },
-                                shape = RoundedCornerShape(11.dp),
-                                color = bg,
-                                shadowElevation = if (selected) 2.dp else 0.dp,
+            Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp)) {
+                MSegmentMergedPanel(
+                    segment = {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = Color(0xFFF1F5F9),
+                            border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .height(38.dp)
+                                    .fillMaxWidth()
+                                    .padding(3.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .padding(horizontal = 10.dp),
-                                    horizontalArrangement = Arrangement.Center,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        imageVector = if (section == ChatHubSection.MESSAGES) Icons.Rounded.Forum else Icons.Rounded.PhotoLibrary,
-                                        contentDescription = null,
-                                        tint = if (selected) Color(0xFFFFB37B) else MColors.BrandDeep,
-                                        modifier = Modifier.size(16.dp)
+                                ChatHubSection.entries.forEach { section ->
+                                    val selected = activeSection == section
+                                    val bg by animateColorAsState(
+                                        targetValue = if (selected) MColors.Ink900 else Color.White.copy(alpha = 0.7f),
+                                        animationSpec = tween(200),
+                                        label = "chat_hub_section"
                                     )
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(
-                                        text = section.label,
-                                        fontSize = 12.5.sp,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                                        color = if (selected) Color.White else MColors.Ink800
-                                    )
+                                    Surface(
+                                        onClick = {
+                                            if (activeSection == section) localScrollToTop++ else activeSection = section
+                                        },
+                                        shape = RoundedCornerShape(11.dp),
+                                        color = bg,
+                                        shadowElevation = if (selected) 2.dp else 0.dp,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(38.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .padding(horizontal = 10.dp),
+                                            horizontalArrangement = Arrangement.Center,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(
+                                                imageVector = if (section == ChatHubSection.MESSAGES) Icons.Rounded.Forum else Icons.Rounded.PhotoLibrary,
+                                                contentDescription = null,
+                                                tint = if (selected) Color(0xFFFFB37B) else MColors.BrandDeep,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(Modifier.width(6.dp))
+                                            Text(
+                                                text = section.label,
+                                                fontSize = 12.5.sp,
+                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                                                color = if (selected) Color.White else MColors.Ink800
+                                            )
+                                        }
+                                    }
                                 }
+                            }
+                        }
+                    }
+                ) {
+                    if (activeSection == ChatHubSection.MESSAGES) {
+                                MSegmentPillBar(
+                                    options = listOf(
+                                        MSegmentPillOption(0, "Tümü", Icons.Rounded.Forum),
+                                        MSegmentPillOption(1, "Kişisel", Icons.Rounded.Person),
+                                        MSegmentPillOption(2, "Gruplar", Icons.Rounded.Groups)
+                                    ),
+                                    selectedValue = filter,
+                                    onSelect = { filter = it }
+                                )
+
+                                Box(Modifier.fillMaxWidth()) {
+                                    OutlinedTextField(
+                                        colors = premiumTextFieldColors(),
+                                        textStyle = MaterialTheme.typography.bodyMedium,
+                                        value = query,
+                                        onValueChange = { requireAccount { query = it } },
+                                        readOnly = featuresLocked,
+                                        placeholder = { Text("Sohbet ara…") },
+                                        leadingIcon = { Icon(Icons.Rounded.Search, null, tint = MColors.Ink500) },
+                                        trailingIcon = if (query.isNotEmpty()) {
+                                            {
+                                                IconButton(onClick = { requireAccount { query = "" } }) {
+                                                    Icon(Icons.Rounded.Close, null, tint = MColors.Ink500, modifier = Modifier.size(16.dp))
+                                                }
+                                            }
+                                        } else null,
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(14.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    if (featuresLocked) {
+                                        Box(
+                                            Modifier
+                                                .matchParentSize()
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .clickable { requireAccount {} }
+                                        )
+                                    }
+                                }
+                                MPillActionButton(
+                                    text = "Tüm sporcularda ara",
+                                    icon = Icons.Rounded.PersonSearch,
+                                    tone = MPillTone.NEUTRAL,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    onClick = { requireAccount { showAthleteSearch = true } }
+                                )
+
+                    } else {
+                        // Anı Vitrini filtresi de aynı yüzen kartın içinde
+                        var expandedFilter by remember { mutableStateOf(false) }
+                        val filterOptions = listOf(
+                            ShowcaseFeedMode.NEARBY_LOCATION to "Konuma Göre",
+                            ShowcaseFeedMode.RANDOM_EXPLORE to "Karışık",
+                            ShowcaseFeedMode.TOP_LIKED to "En Çok Beğenilen",
+                            ShowcaseFeedMode.NEWEST to "En Yeniler",
+                            ShowcaseFeedMode.MINE to "Paylaşımlarım"
+                        )
+                        val currentLabel = filterOptions.firstOrNull { it.first == showcaseMode }?.second ?: "Konuma Göre"
+
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                // Tek Açılır Menü (Konuma Göre / Karışık / En Çok Beğenilen)
+                                Box(modifier = Modifier.weight(1f)) {
+                                    Surface(
+                                        onClick = { expandedFilter = true },
+                                        shape = RoundedCornerShape(11.dp),
+                                        color = Color(0xFFF8FAFC),
+                                        border = BorderStroke(
+                                            width = 1.dp,
+                                            color = if (expandedFilter) MColors.Brand.copy(alpha = 0.6f) else Color(0xFFE2E8F0)
+                                        ),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(40.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .padding(horizontal = 12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text(
+                                                text = currentLabel,
+                                                fontSize = 12.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MColors.Ink900,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Icon(
+                                                imageVector = if (expandedFilter) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                                                contentDescription = null,
+                                                tint = MColors.Ink700,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+
+                                    DropdownMenu(
+                                        expanded = expandedFilter,
+                                        onDismissRequest = { expandedFilter = false },
+                                        containerColor = Color.White,
+                                        shape = RoundedCornerShape(16.dp),
+                                        shadowElevation = 10.dp,
+                                        border = BorderStroke(1.dp, Color(0xFFE4E9F2)),
+                                        modifier = Modifier.widthIn(min = 190.dp)
+                                    ) {
+                                        filterOptions.forEach { (mode, label) ->
+                                            val isSelected = mode == showcaseMode
+                                            DropdownMenuItem(
+                                                text = {
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.SpaceBetween
+                                                    ) {
+                                                        Text(
+                                                            text = label,
+                                                            fontSize = 13.sp,
+                                                            fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                                            color = if (isSelected) MColors.BrandDeep else MColors.Ink900
+                                                        )
+                                                        if (isSelected) {
+                                                            Icon(
+                                                                imageVector = Icons.Rounded.Check,
+                                                                contentDescription = null,
+                                                                tint = MColors.BrandDeep,
+                                                                modifier = Modifier.size(16.dp)
+                                                            )
+                                                        }
+                                                    }
+                                                },
+                                                onClick = {
+                                                    if (mode == ShowcaseFeedMode.MINE) requireAccount { showcaseMode = mode } else showcaseMode = mode
+                                                    expandedFilter = false
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Surface(
+                                    onClick = {
+                                        shuffleSeed++
+                                        if (backend == null) chatFeedback?.invoke("Vitrin akışı yenilendi", "✨")
+                                    },
+                                    shape = RoundedCornerShape(11.dp),
+                                    color = Color(0xFFF8FAFC),
+                                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                                    modifier = Modifier.size(40.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Rounded.Refresh, "Akışı yenile", tint = MColors.Ink700, modifier = Modifier.size(19.dp))
+                                    }
+                                }
+                                // Fotoğraf Ekle Butonu
+                                Surface(
+                                    onClick = {
+                                        requireAccount {
+                                            preselectedChatIdForMemory = null
+                                            showCreateMemorySheet = true
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(11.dp),
+                                    color = MColors.Ink900,
+                                    shadowElevation = 1.dp,
+                                    border = BorderStroke(1.dp, Color(0xFFFFB37B).copy(alpha = 0.45f)),
+                                    modifier = Modifier.height(40.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxHeight()
+                                            .background(Brush.linearGradient(listOf(Color(0xFF283548), MColors.Ink900)))
+                                            .padding(horizontal = 13.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.AddAPhoto,
+                                            contentDescription = appText("Fotoğraf Ekle"),
+                                            tint = Color(0xFFFFB37B),
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                        Text(
+                                            text = "Fotoğraf Ekle",
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color.White
+                                        )
+                                    }
+                                }
+                            }
+                            val hasMoreMemories = backend != null && nextShowcaseCursor.isNotBlank()
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 2.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "${displayedMemories.size}${if (hasMoreMemories) "+" else ""} saha karesi",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MColors.Ink700
+                                )
+                                Text(
+                                    text = if (hasMoreMemories) "Aşağı kaydırdıkça yeni kareler yüklenir" else "Düzenli 2'li kare akışı",
+                                    fontSize = 10.5.sp,
+                                    color = MColors.Ink500
+                                )
+                            }
                             }
                         }
                     }
                 }
             }
+            LazyColumn(
+                state = hubListState,
+                modifier = Modifier.weight(1f).fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 6.dp),
+                contentPadding = PaddingValues(top = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
 
             if (backend != null && queuedSends.isNotEmpty()) item { PendingOutboxButton(backend) }
 
             if (activeSection == ChatHubSection.MESSAGES) {
-                // 3B. SOHBET FİLTRESİ & ARAMA (Derli Toplu Yüzen Kutu)
-                item {
-                    val filterOptions = listOf(
-                        0 to "Tüm Sohbetler",
-                        1 to "Kişisel Mesajlar",
-                        2 to "Takım & Etkinlik Grupları"
-                    )
-                    val selectedFilterPair = filterOptions.firstOrNull { it.first == filter } ?: filterOptions.first()
-
-                    MCard(modifier = Modifier.fillMaxWidth()) {
-                        Column(
-                            modifier = Modifier.padding(13.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            MFloatingDropdownBox(
-                                label = "Sohbet Kategorisi",
-                                selectedValue = selectedFilterPair,
-                                options = filterOptions,
-                                optionLabel = { it.second },
-                                onSelect = { filter = it.first },
-                                icon = Icons.Rounded.FilterList
-                            )
-
-                            Box(Modifier.fillMaxWidth()) {
-                                OutlinedTextField(
-                                    colors = premiumTextFieldColors(),
-                                    textStyle = MaterialTheme.typography.bodyMedium,
-                                    value = query,
-                                    onValueChange = { requireAccount { query = it } },
-                                    readOnly = featuresLocked,
-                                    placeholder = { Text("Sohbet ara…") },
-                                    leadingIcon = { Icon(Icons.Rounded.Search, null, tint = MColors.Ink500) },
-                                    trailingIcon = if (query.isNotEmpty()) {
-                                        {
-                                            IconButton(onClick = { requireAccount { query = "" } }) {
-                                                Icon(Icons.Rounded.Close, null, tint = MColors.Ink500, modifier = Modifier.size(16.dp))
-                                            }
-                                        }
-                                    } else null,
-                                    singleLine = true,
-                                    shape = RoundedCornerShape(14.dp),
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                                if (featuresLocked) {
-                                    Box(
-                                        Modifier
-                                            .matchParentSize()
-                                            .clip(RoundedCornerShape(14.dp))
-                                            .clickable { requireAccount {} }
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                item {
-                    TextButton(onClick = { requireAccount { showAthleteSearch = true } }, modifier = Modifier.fillMaxWidth()) {
-                        Icon(Icons.Rounded.PersonSearch, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Tüm sporcularda ara")
-                    }
-                }
                 if (filteredThreads.isEmpty()) item {
-                    MCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(if (query.isBlank()) "Henüz sohbet yok" else "Sohbet bulunamadı", style = MaterialTheme.typography.titleMedium)
-                        Text(if (query.isBlank()) "Bir maça katıldığında takım sohbetin burada açılır." else "Başka bir isim veya mesajla tekrar ara.", style = MaterialTheme.typography.bodySmall, color = MColors.Ink500)
-                    } }
+                    MEmptyStateFill(Icons.Rounded.Forum, if (query.isBlank()) "Henüz sohbet yok" else "Sohbet bulunamadı",
+                        if (query.isBlank()) "Bir maça katıldığında takım sohbetin burada açılır." else "Başka bir isim veya mesajla tekrar ara.")
                 }
                 // 3C. SOHBET LİSTESİ
                 items(filteredThreads, key = { it.id }) { thread ->
@@ -577,12 +738,7 @@ fun ChatHubScreen(
                 // ═══════════════════════════════════════════════════════════════
                 if (backend != null && queuedSends.any { it.operation == "memory.create" }) item(key = "pending_memories") { PendingSendsPanel(backend) }
                 if (backend != null && showcaseMode == ShowcaseFeedMode.NEARBY_LOCATION) item {
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = Color.White,
-                        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
                         Column(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -613,13 +769,13 @@ fun ChatHubScreen(
                                 )
                             }
                             locationError?.let { Text(it, color = MColors.Rose, style = MaterialTheme.typography.bodySmall) }
-                            if (locationSettings) {
+                            locationSettings?.let { failure ->
                                 MPillActionButton(
                                     text = "Konum ayarlarını aç",
                                     icon = Icons.Rounded.Settings,
                                     tone = MPillTone.NEUTRAL,
                                     compact = true,
-                                    onClick = ::openApplicationSettings
+                                    onClick = { failure.openRecoverySettings() }
                                 )
                             }
                         }
@@ -648,184 +804,6 @@ fun ChatHubScreen(
                                     onClick = { shuffleSeed++ }
                                 )
                             }
-                        }
-                    }
-                }
-                item {
-                    var expandedFilter by remember { mutableStateOf(false) }
-                    val filterOptions = listOf(
-                        ShowcaseFeedMode.NEARBY_LOCATION to "Konuma Göre",
-                        ShowcaseFeedMode.RANDOM_EXPLORE to "Karışık",
-                        ShowcaseFeedMode.TOP_LIKED to "En Çok Beğenilen",
-                        ShowcaseFeedMode.NEWEST to "En Yeniler",
-                        ShowcaseFeedMode.MINE to "Paylaşımlarım"
-                    )
-                    val currentLabel = filterOptions.firstOrNull { it.first == showcaseMode }?.second ?: "Konuma Göre"
-
-                    MCard(modifier = Modifier.fillMaxWidth()) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            // Tek Açılır Menü (Konuma Göre / Karışık / En Çok Beğenilen)
-                            Box(modifier = Modifier.weight(1f)) {
-                                Surface(
-                                    onClick = { expandedFilter = true },
-                                    shape = RoundedCornerShape(11.dp),
-                                    color = Color(0xFFF8FAFC),
-                                    border = BorderStroke(
-                                        width = 1.dp,
-                                        color = if (expandedFilter) MColors.Brand.copy(alpha = 0.6f) else Color(0xFFE2E8F0)
-                                    ),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(40.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .padding(horizontal = 12.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Text(
-                                            text = currentLabel,
-                                            fontSize = 12.5.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MColors.Ink900,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Icon(
-                                            imageVector = if (expandedFilter) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
-                                            contentDescription = null,
-                                            tint = MColors.Ink700,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                }
-
-                                DropdownMenu(
-                                    expanded = expandedFilter,
-                                    onDismissRequest = { expandedFilter = false },
-                                    containerColor = Color.White,
-                                    shape = RoundedCornerShape(16.dp),
-                                    shadowElevation = 10.dp,
-                                    border = BorderStroke(1.dp, Color(0xFFE4E9F2)),
-                                    modifier = Modifier.widthIn(min = 190.dp)
-                                ) {
-                                    filterOptions.forEach { (mode, label) ->
-                                        val isSelected = mode == showcaseMode
-                                        DropdownMenuItem(
-                                            text = {
-                                                Row(
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.SpaceBetween
-                                                ) {
-                                                    Text(
-                                                        text = label,
-                                                        fontSize = 13.sp,
-                                                        fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
-                                                        color = if (isSelected) MColors.BrandDeep else MColors.Ink900
-                                                    )
-                                                    if (isSelected) {
-                                                        Icon(
-                                                            imageVector = Icons.Rounded.Check,
-                                                            contentDescription = null,
-                                                            tint = MColors.BrandDeep,
-                                                            modifier = Modifier.size(16.dp)
-                                                        )
-                                                    }
-                                                }
-                                            },
-                                            onClick = {
-                                                if (mode == ShowcaseFeedMode.MINE) requireAccount { showcaseMode = mode } else showcaseMode = mode
-                                                expandedFilter = false
-                                            }
-                                        )
-                                    }
-                                }
-                            }
-
-                            Surface(
-                                onClick = {
-                                    shuffleSeed++
-                                    if (backend == null) chatFeedback?.invoke("Vitrin akışı yenilendi", "✨")
-                                },
-                                shape = RoundedCornerShape(11.dp),
-                                color = Color(0xFFF8FAFC),
-                                border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                                modifier = Modifier.size(40.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Rounded.Refresh, "Akışı yenile", tint = MColors.Ink700, modifier = Modifier.size(19.dp))
-                                }
-                            }
-                            // Fotoğraf Ekle Butonu
-                            Surface(
-                                onClick = {
-                                    requireAccount {
-                                        preselectedChatIdForMemory = null
-                                        showCreateMemorySheet = true
-                                    }
-                                },
-                                shape = RoundedCornerShape(11.dp),
-                                color = MColors.Ink900,
-                                shadowElevation = 1.dp,
-                                border = BorderStroke(1.dp, Color(0xFFFFB37B).copy(alpha = 0.45f)),
-                                modifier = Modifier.height(40.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxHeight()
-                                        .background(Brush.linearGradient(listOf(Color(0xFF283548), MColors.Ink900)))
-                                        .padding(horizontal = 13.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.AddAPhoto,
-                                        contentDescription = appText("Fotoğraf Ekle"),
-                                        tint = Color(0xFFFFB37B),
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                    Text(
-                                        text = "Fotoğraf Ekle",
-                                        fontSize = 11.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color.White
-                                    )
-                                }
-                            }
-                        }
-                        val hasMoreMemories = backend != null && nextShowcaseCursor.isNotBlank()
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 2.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "${displayedMemories.size}${if (hasMoreMemories) "+" else ""} saha karesi",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MColors.Ink700
-                            )
-                            Text(
-                                text = if (hasMoreMemories) "Aşağı kaydırdıkça yeni kareler yüklenir" else "Düzenli 2'li kare akışı",
-                                fontSize = 10.5.sp,
-                                color = MColors.Ink500
-                            )
-                        }
                         }
                     }
                 }
@@ -926,6 +904,7 @@ fun ChatHubScreen(
                     }
                 }
             }
+        }
         }
     } else {
         // ═══════════════════════════════════════════════════════════════════════

@@ -144,7 +144,6 @@ value = if (expanded) query else city, onValueChange = { query = it },
                     onValueChange = { district = if (it == localizedCenter) "Merkez" else it; gpsSelected = false },
                     label = { Text("İlçe / bölge") }, singleLine = true,
                 modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))
-            MButton("$city için uygula", { onSelectLocation(city, district.trim().ifBlank { "Merkez" }, gpsSelected); onDismiss() }, icon = Icons.Rounded.Check)
             MButton("$city için uygula", {
                 val cleanCity = canonicalRegionCity(city) ?: city.trim()
                 val rawDistrict = if (district.trim() == localizedCenter) "Merkez" else district
@@ -158,7 +157,7 @@ value = if (expanded) query else city, onValueChange = { query = it },
         title = { Text("Konum erişimi") }, text = { Text(failure.message) },
         confirmButton = {
             if (failure.settingsAvailable) {
-                TextButton(onClick = { locationError = null; openApplicationSettings() }) { Text("Ayarları aç") }
+                TextButton(onClick = { locationError = null; failure.openRecoverySettings() }) { Text("Ayarları aç") }
             } else {
                 TextButton(onClick = { locationError = null }) { Text("Tamam") }
             }

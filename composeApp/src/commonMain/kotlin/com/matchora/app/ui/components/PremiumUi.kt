@@ -48,10 +48,6 @@ import com.matchora.app.ui.theme.MColors
 // Static light and court-inspired contours: no continuous repainting of list cards.
 fun Modifier.premiumSurface(accent: Color = MColors.Brand): Modifier = drawBehind {
     drawRect(Brush.linearGradient(listOf(Color.White.copy(alpha = .42f), accent.copy(alpha = .035f), Color.Transparent)))
-    val center = Offset(size.width + 18.dp.toPx(), -22.dp.toPx())
-    for (radius in listOf(70f, 94f, 118f)) {
-        drawCircle(accent.copy(alpha = .065f), radius.dp.toPx(), center, style = Stroke(1.dp.toPx()))
-    }
 }
 
 @Composable
@@ -71,12 +67,7 @@ fun MFeatureHeader(title: String, subtitle: String, icon: ImageVector,
     Surface(modifier.fillMaxWidth().graphicsLayer { alpha = reveal; translationY = (1f - reveal) * 14.dp.toPx() },
         shape = RoundedCornerShape(24.dp), color = MColors.Ink900, shadowElevation = 5.dp) {
         Row(Modifier.background(Brush.linearGradient(listOf(Color(0xFF24344C), MColors.Ink900)))
-            .drawBehind {
-                val center = Offset(size.width * .93f, size.height * .25f)
-                drawCircle(accent.copy(alpha = .09f), 72.dp.toPx(), center)
-                drawCircle(accent.copy(alpha = .13f), 92.dp.toPx(), center, style = Stroke(1.dp.toPx()))
-                drawCircle(accent.copy(alpha = .08f), 108.dp.toPx(), center, style = Stroke(1.dp.toPx()))
-            }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            .padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Box(Modifier.size(24.dp, 3.dp).background(accent, RoundedCornerShape(2.dp)))
                 Text(title, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White)
@@ -111,11 +102,6 @@ fun MSheetHeading(title: String, subtitle: String?, icon: ImageVector, onDismiss
             modifier = Modifier
                 .fillMaxWidth()
                 .background(Brush.linearGradient(listOf(Color(0xFF1F2D42), MColors.Ink900)))
-                .drawBehind {
-                    val center = Offset(size.width * .92f, size.height * .22f)
-                    drawCircle(Color(0xFFFFB68F).copy(alpha = .08f), 68.dp.toPx(), center)
-                    drawCircle(Color(0xFFFFB68F).copy(alpha = .12f), 88.dp.toPx(), center, style = Stroke(1.dp.toPx()))
-                }
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)

@@ -86,13 +86,14 @@ export async function venueReviews(ctx,venueId,filters={}) {
 
 export const operationHandlers = {
   'venue.update':async(ctx,p)=>{
-    keys(p,['venueId','expectedVersion','name','city','area','address','sports','amenities','courts','cancellationHours','approximateLocation','phone','description','photoUploadIds']);
+    keys(p,['venueId','expectedVersion','name','city','area','address','sports','amenities','courts','cancellationHours','hourlyPriceTry','approximateLocation','phone','description','photoUploadIds']);
     const venue=await ownedVenue(ctx,p.venueId),data=json(venue.payload);assertVenueOpen(venue);expectedVersion(data,p.expectedVersion);
     ensure(Array.isArray(p.sports)&&p.sports.length>0&&p.sports.length<=20&&new Set(p.sports).size===p.sports.length);
     const amenities=p.amenities??data.amenities??[];ensure(Array.isArray(amenities)&&amenities.length<=30);
     const photoUploadIds=await venuePhotoUploadIds(ctx,p.photoUploadIds,data.photoUploadIds??[]);
     const next={...data,name:text(p.name,'Tesis adı',3,100),city:canonicalTurkishCity(text(p.city,'İl',2,60)),area:text(p.area,'Bölge',2,80),address:venueAddress(p.address===undefined?data.address:p.address),
       sports:p.sports.map(s=>choice(s,SPORTS,'Branş')),amenities:amenities.map(a=>text(a,'Olanak',1,60)),courts:integer(p.courts,'Saha sayısı',1,50),cancellationHours:integer(p.cancellationHours,'İptal süresi',0,168),
+      hourlyPriceTry:p.hourlyPriceTry===undefined||p.hourlyPriceTry===null?(data.hourlyPriceTry??0):integer(p.hourlyPriceTry,'Saatlik ücret',0,100000),
       approximateLocation:p.approximateLocation===undefined?data.approximateLocation:coarseMemoryLocation(p.approximateLocation),
       phone:p.phone===undefined?(data.phone??''):p.phone===null?'':text(p.phone,'Telefon',0,40),
       description:p.description===undefined?(data.description??''):p.description===null?'':text(p.description,'Açıklama',0,1000),

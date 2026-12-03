@@ -165,7 +165,7 @@ private class ShrinkToFit(private val designSize: TextUnit) : TextAutoSize {
         if (!performLayout(constraints, text, designSize).overflows()) return designSize
         var fits = minOf(designSize.value, maxOf(designSize.value * MinFontScale, MinFontSizeSp))
         var tooBig = designSize.value
-        if (performLayout(constraints, text, fits.sp).overflows()) return fits.sp
+        if (performLayout(constraints, text, fits.sp).overflows()) return designSize
         repeat(4) {
             val candidate = (fits + tooBig) / 2f
             if (performLayout(constraints, text, candidate.sp).overflows()) tooBig = candidate else fits = candidate

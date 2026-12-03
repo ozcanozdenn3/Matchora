@@ -122,10 +122,10 @@ fun CompetitionScreen(
     val rankingValues = if (rankingBackend != null) com.matchora.app.data.BackendSnapshot(com.matchora.app.data.apiPayload("userId" to rankingBackend.userId, "rankings" to rankingWire?.a("items").orEmpty())).rankings else remoteRankings
     var selectedPlayerForProfile by remember { mutableStateOf<LeaderboardRow?>(null) }
     var selectedTournamentForDetail by remember { mutableStateOf<TournamentInfo?>(null) }
-    var showCreateTournamentSheet by remember { mutableStateOf(false) }
+    var showCreateTournamentSheet by remember { mutableStateOf(com.matchora.app.data.DeviceEventBridge.launchHints["mxSheet"] == "tournament") }
 
     // Takım ve Meydan Okuma Modalleri
-    var showCreateTeamSheet by remember { mutableStateOf(false) }
+    var showCreateTeamSheet by remember { mutableStateOf(com.matchora.app.data.DeviceEventBridge.launchHints["mxSheet"] == "team") }
     var selectedTeamForDetail by remember { mutableStateOf<TeamProfile?>(null) }
     var showManageTeamRequestsSheet by remember { mutableStateOf(false) }
     var managedTeamId by remember { mutableStateOf<String?>(null) }
@@ -280,27 +280,16 @@ fun CompetitionScreen(
                         }
                     }
                 )
-                MSegmentedControl(listOf("Sıralama", "Turnuvalar", "Takımlar"), selectedTab, { selectedTab = it })
             }
+
+            val competitionSegment: @Composable () -> Unit = { MSegmentedControl(listOf("Sıralama", "Turnuvalar", "Takımlar"), selectedTab, { selectedTab = it }) }
 
             // ═══════════════════════════════════════════════════════════════════
             // ANİMASYONLU SEKME İÇERİĞİ (AKICI YATAY GEÇİŞ / SLIDE & FADE MOTION)
             // ═══════════════════════════════════════════════════════════════════
-            AnimatedContent(
-                targetState = selectedTab,
-                transitionSpec = {
-                    if (targetState > initialState) {
-                        (slideInHorizontally { width -> width / 4 } + fadeIn(animationSpec = tween(200)))
-                            .togetherWith(slideOutHorizontally { width -> -width / 4 } + fadeOut(animationSpec = tween(160)))
-                    } else {
-                        (slideInHorizontally { width -> -width / 4 } + fadeIn(animationSpec = tween(200)))
-                            .togetherWith(slideOutHorizontally { width -> width / 4 } + fadeOut(animationSpec = tween(160)))
-                    }
-                },
-                modifier = Modifier.weight(1f),
-                label = "CompetitionTabTransition"
-            ) { currentTab ->
-                val tabListState = rememberLazyListState()
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                val currentTab = selectedTab
+                val tabListState = key(currentTab) { rememberLazyListState() }
                 val scrollToTopTrigger = LocalScrollToTopTrigger.current
                 LaunchedEffect(scrollToTopTrigger) {
                     if (scrollToTopTrigger > 0) {
@@ -310,14 +299,9 @@ fun CompetitionScreen(
                 when (currentTab) {
                     0 -> {
                         // ═══════════════ TAB 0: HİPER-LOKAL RANKING ═══════════════
-                        LazyColumn(
-                            state = tabListState,
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = paddingValues.calculateBottomPadding() + 28.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            item {
-                                MFilterPanel {
+                        Column(Modifier.fillMaxSize()) {
+                            Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp)) {
+                                MSegmentMergedPanel(segment = competitionSegment) {
                                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
@@ -387,6 +371,12 @@ fun CompetitionScreen(
                                     }
                                 }
                             }
+                            LazyColumn(
+                                state = tabListState,
+                                modifier = Modifier.weight(1f).fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = paddingValues.calculateBottomPadding() + 6.dp),
+                                contentPadding = PaddingValues(top = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
 
                             if (rankingBackend != null) {
                                 rankingError?.let { err ->
@@ -427,14 +417,7 @@ fun CompetitionScreen(
                                         }
                                     }
                                     else -> leaderboard.firstOrNull()?.let { athlete -> AthleteAwardCard(athlete) { selectedPlayerForProfile = athlete } }
-                                        ?: MSubCard {
-                                            Text(
-                                                text = appText("Bu filtrede henüz sıralamaya giren sporcu yok."),
-                                                modifier = Modifier.fillMaxWidth().padding(14.dp),
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = MColors.Ink600
-                                            )
-                                        }
+                                        ?: MEmptyStateFill(Icons.Rounded.Leaderboard, appText("Bu filtrede henüz sıralamaya giren sporcu yok."))
                                 }
                             }
                             items(leaderboard, key = { it.playerId }) { row ->
@@ -468,18 +451,14 @@ fun CompetitionScreen(
                                 RankingSpotlightCard(own) { selectedPlayerForProfile = own }
                             }
                         }
+                        }
                     }
 
                     1 -> {
                         // ═══════════════ TAB 1: TURNUVALAR & LİGLER ═══════════════
-                        LazyColumn(
-                            state = tabListState,
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = paddingValues.calculateBottomPadding() + 28.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            item {
-                                MFilterPanel {
+                        Column(Modifier.fillMaxSize()) {
+                            Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp)) {
+                                MSegmentMergedPanel(segment = competitionSegment) {
                                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         MCompactSportPill(
                                             selectedSport = selectedTournamentSport,
@@ -497,17 +476,16 @@ fun CompetitionScreen(
                                     }
                                 }
                             }
+                            LazyColumn(
+                                state = tabListState,
+                                modifier = Modifier.weight(1f).fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = paddingValues.calculateBottomPadding() + 6.dp),
+                                contentPadding = PaddingValues(top = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
 
                             if (displayTournamentList.isEmpty()) {
                                 item {
-                                    MSubCard {
-                                        Text(
-                                            text = appText(if (activeTournamentCity != null) "$activeTournamentCity ilinde açık turnuva bulunamadı." else "Henüz açık turnuva bulunamadı."),
-                                            modifier = Modifier.fillMaxWidth().padding(14.dp),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MColors.Ink600
-                                        )
-                                    }
+                                    MEmptyStateFill(Icons.Rounded.EmojiEvents, appText(if (activeTournamentCity != null) "$activeTournamentCity ilinde açık turnuva bulunamadı." else "Henüz açık turnuva bulunamadı."))
                                 }
                             }
 
@@ -520,17 +498,60 @@ fun CompetitionScreen(
                             }
                             item { BackendMoreCatalogButton("tournaments") }
                         }
+                        }
                     }
 
                     2 -> {
                         // ═══════════════ TAB 2: TAKIM AĞI & MEYDAN OKU ═══════════════
-                        LazyColumn(
-                            state = tabListState,
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = paddingValues.calculateBottomPadding() + 28.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            item { BackendIncomingTeamInvites(teams) { requireAccount { selectedTeamForDetail = it } } }
+                        val incomingInvites = rememberIncomingTeamInviteTeams(teams)
+                        Column(Modifier.fillMaxSize()) {
+                            Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp)) {
+                                MSegmentMergedPanel(segment = competitionSegment) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            MCompactSportPill(
+                                                selectedSport = selectedTeamSport,
+                                                onSelect = { selectedTeamSport = it },
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            if (myTeam != null) {
+                                                MPillActionButton(
+                                                    text = "Scouter",
+                                                    icon = Icons.Rounded.AutoAwesome,
+                                                    tone = MPillTone.BRAND,
+                                                    compact = true,
+                                                    onClick = { requireAccount { showAiMatchScouterSheet = true } }
+                                                )
+                                            }
+                                        }
+                                        MCityFilterBar(
+                                            currentCity = currentCity,
+                                            selectedCity = teamPickedCity,
+                                            useAllCities = teamAllCities,
+                                            onSelectCurrentCity = {
+                                                teamAllCities = false
+                                                teamPickedCity = null
+                                            },
+                                            onSelectAllCities = {
+                                                teamAllCities = true
+                                                teamPickedCity = null
+                                            },
+                                            onOpenCityPicker = { showTeamCityPicker = true }
+                                        )
+                                    }
+                                }
+                            }
+                            LazyColumn(
+                                state = tabListState,
+                                modifier = Modifier.weight(1f).fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = paddingValues.calculateBottomPadding() + 6.dp),
+                                contentPadding = PaddingValues(top = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                            if (incomingInvites.isNotEmpty()) item { IncomingTeamInviteRows(incomingInvites) { requireAccount { selectedTeamForDetail = it } } }
 
                             // Kendi Takımım Kartları
                             items(myTeams, key = { "mine-${it.id}" }) { ownTeam ->
@@ -595,59 +616,11 @@ fun CompetitionScreen(
                                 }
                             }
 
-                            // Rakip Kulüpler Filtre Kartı
-                            item {
-                                MFilterPanel {
-                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            MCompactSportPill(
-                                                selectedSport = selectedTeamSport,
-                                                onSelect = { selectedTeamSport = it },
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                            if (myTeam != null) {
-                                                MPillActionButton(
-                                                    text = "Scouter",
-                                                    icon = Icons.Rounded.AutoAwesome,
-                                                    tone = MPillTone.BRAND,
-                                                    compact = true,
-                                                    onClick = { requireAccount { showAiMatchScouterSheet = true } }
-                                                )
-                                            }
-                                        }
-                                        MCityFilterBar(
-                                            currentCity = currentCity,
-                                            selectedCity = teamPickedCity,
-                                            useAllCities = teamAllCities,
-                                            onSelectCurrentCity = {
-                                                teamAllCities = false
-                                                teamPickedCity = null
-                                            },
-                                            onSelectAllCities = {
-                                                teamAllCities = true
-                                                teamPickedCity = null
-                                            },
-                                            onOpenCityPicker = { showTeamCityPicker = true }
-                                        )
-                                    }
-                                }
-                            }
 
                             if (opponents.isEmpty()) {
                                 item {
                                     val emptyCityLabel = activeTeamCity ?: "Seçili kapsam"
-                                    MSubCard {
-                                        Text(
-                                            text = if (teamAllCities) "Eşleşen rakip takım yok." else "$emptyCityLabel için eşleşen rakip takım yok.",
-                                            modifier = Modifier.fillMaxWidth().padding(14.dp),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MColors.Ink600
-                                        )
-                                    }
+                                    MEmptyStateFill(Icons.Rounded.Shield, if (teamAllCities) "Eşleşen rakip takım yok." else "$emptyCityLabel için eşleşen rakip takım yok.")
                                 }
                             }
 
@@ -658,6 +631,7 @@ fun CompetitionScreen(
                                     onDetails = { selectedTeamForDetail = opponent }, compact = true)
                             }
                             item { BackendMoreCatalogButton("teams") }
+                        }
                         }
                     }
                 }
@@ -966,6 +940,7 @@ fun CompetitionScreen(
             selectedCity = tournamentPickedCity,
             currentCity = currentCity,
             title = "Turnuva ili seç",
+            availableCities = tournaments.map { it.city },
             onSelectCity = { city -> tournamentAllCities = false; tournamentPickedCity = city },
             onDismiss = { showTournamentCityPicker = false }
         )
@@ -975,6 +950,7 @@ fun CompetitionScreen(
             selectedCity = teamPickedCity,
             currentCity = currentCity,
             title = "Takım ili seç",
+            availableCities = teams.map { it.city },
             onSelectCity = { city -> teamAllCities = false; teamPickedCity = city },
             onDismiss = { showTeamCityPicker = false }
         )

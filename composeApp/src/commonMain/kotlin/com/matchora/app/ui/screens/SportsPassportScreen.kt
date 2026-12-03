@@ -286,6 +286,7 @@ fun SportsPassportScreen(
                             if (!isLoggedIn) MBadge("ÖRNEK", Color(0xFFE1C49D), Color(0xFF3E423E))
                             else if (activeProPlan != null) MBadge("PRO", Color(0xFFE1C49D), Color(0xFF3E423E))
                             if (isLoggedIn) {
+                                PassportIconAction(Icons.Rounded.QrCode2, "Dijital kart") { showQrPassSheet = true }
                                 PassportIconAction(Icons.Rounded.Edit, "Profili düzenle") { showProfileEditor = true }
                                 PassportIconAction(Icons.AutoMirrored.Rounded.Logout, "Çıkış", tint = Color(0xFFB8C7CE), onClick = onLogout)
                             } else {
@@ -315,11 +316,6 @@ fun SportsPassportScreen(
                                     Icon(Icons.Rounded.LocationOn, null, Modifier.size(12.dp), tint = Color(0xFF9EAFBB))
                                     Text("${effectiveUser.city} · ${effectiveUser.area}", fontSize = 11.5.sp, color = Color(0xFFB8C7CE), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
-                            }
-                            Surface(onClick = { if (!isLoggedIn) onOpenAuth() else showQrPassSheet = true }, shape = RoundedCornerShape(14.dp),
-                                color = Color.White.copy(alpha = .08f), border = BorderStroke(.8.dp, Color(0xFFE1C49D).copy(alpha = .45f)),
-                                modifier = Modifier.size(46.dp)) {
-                                Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.QrCode2, "Dijital kart", Modifier.size(27.dp), tint = Color(0xFFE1C49D)) }
                             }
                         }
                         if (effectiveUser.bio.isNotBlank()) Text(effectiveUser.bio, fontSize = 11.5.sp, lineHeight = 16.sp, color = Color(0xFFD0DADF), maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -382,8 +378,8 @@ fun SportsPassportScreen(
             } else {
                 item {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedButton(onClick = onOpenActivity, modifier = Modifier.weight(1f).height(48.dp), shape = RoundedCornerShape(14.dp)) { Icon(Icons.Rounded.CalendarMonth, null, Modifier.size(17.dp)); Spacer(Modifier.width(6.dp)); Text("Oyun takvimim", fontSize = 12.sp) }
-                        OutlinedButton(onClick = onOpenSettings, modifier = Modifier.weight(1f).height(48.dp), shape = RoundedCornerShape(14.dp)) { Icon(Icons.Rounded.Tune, null, Modifier.size(17.dp)); Spacer(Modifier.width(6.dp)); Text("Hesap ayarları", fontSize = 12.sp, maxLines = 1) }
+                        OutlinedButton(onClick = onOpenActivity, modifier = Modifier.weight(1f).height(48.dp), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.White, contentColor = MColors.Ink900), border = BorderStroke(1.dp, MColors.Line), contentPadding = PaddingValues(horizontal = 10.dp)) { Icon(Icons.Rounded.CalendarMonth, null, Modifier.size(17.dp)); Spacer(Modifier.width(6.dp)); Text("Oyun takvimim", fontSize = 12.sp) }
+                        OutlinedButton(onClick = onOpenSettings, modifier = Modifier.weight(1f).height(48.dp), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.White, contentColor = MColors.Ink900), border = BorderStroke(1.dp, MColors.Line), contentPadding = PaddingValues(horizontal = 10.dp)) { Icon(Icons.Rounded.Tune, null, Modifier.size(17.dp)); Spacer(Modifier.width(6.dp)); Text("Hesap ayarları", fontSize = 12.sp, maxLines = 1) }
                     }
                 }
 

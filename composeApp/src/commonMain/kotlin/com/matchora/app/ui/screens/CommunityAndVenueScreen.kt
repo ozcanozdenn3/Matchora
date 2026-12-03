@@ -65,8 +65,8 @@ fun CommunityAndVenueScreen(
     var detailVenue by remember { mutableStateOf<VenueInfo?>(null) }
     var reviewVenue by remember { mutableStateOf<VenueInfo?>(null) }
     var manageVenue by remember { mutableStateOf(false) }
-    var createCommunity by remember { mutableStateOf(false) }
-    var venueApplication by remember { mutableStateOf(false) }
+    var createCommunity by remember { mutableStateOf(com.matchora.app.data.DeviceEventBridge.launchHints["mxSheet"] == "community") }
+    var venueApplication by remember { mutableStateOf(com.matchora.app.data.DeviceEventBridge.launchHints["mxSheet"] == "venue") }
     var selectedTab by remember { mutableIntStateOf(0) } // 0: Topluluk & Kampüs, 1: Tesisler & Saha Bul
     var selectedSportFilter by remember { mutableStateOf<com.matchora.app.domain.Sport?>(null) }
     var maxVenueRadiusKm by remember { mutableStateOf<Int?>(25) }
@@ -142,18 +142,12 @@ fun CommunityAndVenueScreen(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(top = paddingValues.calculateTopPadding()),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = paddingValues.calculateBottomPadding() + 28.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
+        Column(Modifier.fillMaxSize().padding(top = paddingValues.calculateTopPadding(), bottom = paddingValues.calculateBottomPadding())) {
+            val networkSegment: @Composable () -> Unit = { MSegmentedControl(listOf("Topluluklar", "Tesisler"), selectedTab, { selectedTab = it }) }
             // ═══════════════════════════════════════════════════════════════════
             // 0. KOMPAKT BAŞLIK + AKSİYON & SEKME KONTROLÜ
             // ═══════════════════════════════════════════════════════════════════
-            item {
+            Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
                 val isOperator = wire?.s("role") in listOf("admin", "venue_owner")
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     MCompactHeroStrip(
@@ -177,15 +171,11 @@ fun CommunityAndVenueScreen(
                             }
                         }
                     )
-                    MSegmentedControl(listOf("Topluluklar", "Tesisler"), selectedTab, { selectedTab = it })
                 }
             }
-
-        when (selectedTab) {
-            0 -> {
-                // ═══════════════ TAB 0: TEK DERLİ TOPLU FİLTRE KARTI ═══════════════
-                item {
-                    MFilterPanel {
+            Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                when (selectedTab) {
+                    0 -> MSegmentMergedPanel(segment = networkSegment) {
                         Column(
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
@@ -266,7 +256,34 @@ fun CommunityAndVenueScreen(
                             )
                         }
                     }
+                    else -> MSegmentMergedPanel(segment = networkSegment) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            MCompactSportPill(
+                                selectedSport = selectedSportFilter,
+                                onSelect = { selectedSportFilter = it },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            MRadiusFilterBar(
+                                currentCity = currentCity,
+                                selectedRadiusKm = maxVenueRadiusKm,
+                                onSelectRadiusKm = { maxVenueRadiusKm = it },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
                 }
+            }
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.weight(1f).fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 6.dp),
+                contentPadding = PaddingValues(top = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+        when (selectedTab) {
+            0 -> {
+                // ═══════════════ TAB 0: TEK DERLİ TOPLU FİLTRE KARTI ═══════════════
                 val activeCommunityCity = when {
                     allCommunityCities -> null
                     pickedCommunityCity != null -> pickedCommunityCity
@@ -282,14 +299,7 @@ fun CommunityAndVenueScreen(
                 }.sortedBy { it.id != focusedId }
                 if (filteredCommunities.isEmpty()) {
                     item {
-                        MSubCard {
-                            Text(
-                                text = appText(if (activeCommunityCity != null) "$activeCommunityCity içinde uygun topluluk bulunamadı." else "Bu filtrede uygun topluluk bulunamadı."),
-                                modifier = Modifier.fillMaxWidth().padding(14.dp),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MColors.Ink600
-                            )
-                        }
+                        MEmptyStateFill(Icons.Rounded.Groups, appText(if (activeCommunityCity != null) "$activeCommunityCity içinde uygun topluluk bulunamadı." else "Bu filtrede uygun topluluk bulunamadı."))
                     }
                 }
 
@@ -315,25 +325,6 @@ fun CommunityAndVenueScreen(
 
             1 -> {
                 // ═══════════════ TAB 1: TEK DERLİ TOPLU TESİS FİLTRE KARTI ═══════════════
-                item {
-                    MFilterPanel {
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            MCompactSportPill(
-                                selectedSport = selectedSportFilter,
-                                onSelect = { selectedSportFilter = it },
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            MRadiusFilterBar(
-                                currentCity = currentCity,
-                                selectedRadiusKm = maxVenueRadiusKm,
-                                onSelectRadiusKm = { maxVenueRadiusKm = it },
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                    }
-                }
                 wire?.a("venueApplications").orEmpty().forEach { application -> item(key = "application-${application.s("id")}") {
                     val appStatus = application.s("status")
                     val (statusLabel, statusTint, statusColor) = when (appStatus) {
@@ -407,17 +398,9 @@ fun CommunityAndVenueScreen(
                 }.sortedWith(compareBy<VenueInfo> { it.id != focusedId }.thenBy { it.distanceKm ?: Float.MAX_VALUE })
                 if (scopedVenues.isEmpty()) {
                     item {
-                        MSubCard {
-                            val emptyVenueText = maxVenueRadiusKm?.let {
-                                appText("$currentCity için $it km içinde uygun tesis bulunamadı.")
-                            } ?: appText("$currentCity için uygun tesis bulunamadı.")
-                            Text(
-                                text = emptyVenueText,
-                                modifier = Modifier.fillMaxWidth().padding(14.dp),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MColors.Ink600
-                            )
-                        }
+                        MEmptyStateFill(Icons.Rounded.Stadium, maxVenueRadiusKm?.let {
+                            appText("$currentCity için $it km içinde uygun tesis bulunamadı.")
+                        } ?: appText("$currentCity için uygun tesis bulunamadı."))
                     }
                 }
                 items(scopedVenues, key = { it.id }) { venue ->
@@ -438,6 +421,7 @@ fun CommunityAndVenueScreen(
 
         item {
             Spacer(modifier = Modifier.height(70.dp))
+        }
         }
     }
 
@@ -634,6 +618,7 @@ fun CommunityAndVenueScreen(
             selectedCity = pickedCommunityCity,
             currentCity = currentCity,
             title = "Topluluk ili seç",
+            availableCities = communities.map { it.city },
             onSelectCity = { chosen ->
                 allCommunityCities = false
                 pickedCommunityCity = chosen

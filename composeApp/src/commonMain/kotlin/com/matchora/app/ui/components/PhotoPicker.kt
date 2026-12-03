@@ -21,14 +21,16 @@ fun rememberGalleryPhotoPicker(onPhotoPicked: (ImageBitmap) -> Unit): () -> Unit
     var choose by remember { mutableStateOf(false) }
     var pendingSource by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
-    val gallery = rememberNativeGalleryPicker(onPhotoPicked) { error = it }
-    val camera = rememberNativeCameraPicker(onPhotoPicked) { error = it }
+    var errorFromCamera by remember { mutableStateOf(false) }
+    val gallery = rememberNativeGalleryPicker(onPhotoPicked) { error = it; errorFromCamera = false }
+    val camera = rememberNativeCameraPicker(onPhotoPicked) { error = it; errorFromCamera = true }
     LaunchedEffect(choose, pendingSource) {
         val source = pendingSource
         if (!choose && source != null) {
-            pendingSource = null
+            // Reset only after launching: clearing the key first cancels this effect before the picker opens.
             kotlinx.coroutines.delay(90)
             if (source == "camera") camera() else gallery()
+            pendingSource = null
         }
     }
     if (choose) AlertDialog(
@@ -58,7 +60,7 @@ fun rememberGalleryPhotoPicker(onPhotoPicked: (ImageBitmap) -> Unit): () -> Unit
         val permissionIssue = "izin" in normalizedMessage || "ayarlar" in normalizedMessage
         AlertDialog(
             onDismissRequest = { error = null },
-            title = { Text("Fotoğraf erişimi") },
+            title = { Text(if (errorFromCamera) "Kamera erişimi" else "Fotoğraf erişimi") },
             text = { Text(message) },
             confirmButton = {
                 if (permissionIssue) {

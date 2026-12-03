@@ -20,6 +20,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -568,12 +569,10 @@ fun MTopBar(
     isGpsActive: Boolean = false,
     tokenBalance: Int,
     unreadNotifications: Int,
-    isMenuActive: Boolean = false,
     isLoggedIn: Boolean = true,
     onOpenAuth: () -> Unit = {},
     onOpenWallet: () -> Unit,
     onOpenNotifications: () -> Unit,
-    onOpenMenu: () -> Unit,
     onOpenProfile: () -> Unit,
     onCityClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -709,70 +708,6 @@ fun MTopBar(
                     }
                 }
 
-                val menuInteraction = remember { MutableInteractionSource() }
-                val isMenuPressed by menuInteraction.collectIsPressedAsState()
-                val menuHighlighted = isMenuActive || isMenuPressed
-                val menuTint by animateColorAsState(
-                    targetValue = if (menuHighlighted) MColors.Brand else MColors.Ink700,
-                    animationSpec = tween(180),
-                    label = "menuIconTint"
-                )
-                val menuScale by animateFloatAsState(
-                    targetValue = if (menuHighlighted) 1.12f else 1f,
-                    animationSpec = spring(dampingRatio = 0.65f, stiffness = 520f),
-                    label = "menuIconScale"
-                )
-                val menuIndicatorWidth by animateDpAsState(
-                    targetValue = if (menuHighlighted) 12.dp else 0.dp,
-                    animationSpec = tween(180),
-                    label = "menuIndicatorWidth"
-                )
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .pressMotion(menuInteraction)
-                        .clip(CircleShape)
-                        .clickable(
-                            interactionSource = menuInteraction,
-                            indication = null,
-                            onClick = onOpenMenu
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.GridView,
-                            contentDescription = appText("Menü"),
-                            tint = menuTint,
-                            modifier = Modifier
-                                .size(22.dp)
-                                .graphicsLayer {
-                                    scaleX = menuScale
-                                    scaleY = menuScale
-                                    alpha = 0.99f
-                                }
-                                .drawWithCache {
-                                    onDrawWithContent {
-                                        drawContent()
-                                        if (menuHighlighted) {
-                                            drawRect(MGradients.Brand, blendMode = BlendMode.SrcAtop)
-                                        }
-                                    }
-                                }
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Box(
-                            modifier = Modifier
-                                .width(menuIndicatorWidth)
-                                .height(2.5.dp)
-                                .clip(CircleShape)
-                                .background(MGradients.Brand)
-                        )
-                    }
-                }
                 IconButton(onClick = onOpenNotifications, modifier = Modifier.size(40.dp)) {
                     BadgedBox(badge = { if (unreadNotifications > 0) Badge(containerColor = MColors.BrandDeep) }) {
                         Icon(Icons.Rounded.NotificationsNone, "Bildirimler", tint = MColors.Ink700, modifier = Modifier.size(23.dp))
@@ -846,6 +781,19 @@ fun ExploreMenuSheet(
                         onSelectTab(3)
                     }
                 )
+                ExploreMenuCard(
+                    tab = 4,
+                    selected = selectedTab == 4,
+                    badge = "MESAJ & ANI",
+                    title = "Sohbet",
+                    description = "Takım sohbetleri, kişisel mesajlar ve saha anıları",
+                    icon = Icons.Rounded.Forum,
+                    tags = listOf("Takım sohbetleri", "Kişisel mesajlar", "Saha anıları"),
+                    onClick = {
+                        onDismiss()
+                        onSelectTab(4)
+                    }
+                )
             }
         }
     }
@@ -888,19 +836,6 @@ private fun ExploreMenuCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(Brush.linearGradient(listOf(Color.White, Color(0xFFFDFAF5))))
-                .drawWithCache {
-                    val center = Offset(size.width * 0.96f, 18.dp.toPx())
-                    onDrawBehind {
-                        listOf(42.dp, 64.dp, 86.dp).forEach { radius ->
-                            drawCircle(
-                                color = goldRim.copy(alpha = if (tab == 2) 0.09f else 0.075f),
-                                radius = radius.toPx(),
-                                center = center,
-                                style = Stroke(1.dp.toPx())
-                            )
-                        }
-                    }
-                }
         ) {
             Column(
                 modifier = Modifier
@@ -1037,12 +972,6 @@ private fun ExploreMenuCard(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(4.5.dp)
-                                        .clip(CircleShape)
-                                        .background(bronze)
-                                )
                                 Text(
                                     text = tag,
                                     fontSize = 10.sp,
@@ -1319,5 +1248,86 @@ fun MFilterPanel(modifier: Modifier = Modifier, content: @Composable ColumnScope
     Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(17.dp), color = Color.White,
         border = BorderStroke(1.dp, MColors.Line), shadowElevation = 3.dp) {
         Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+    }
+}
+
+/** Sekme menüsü ve filtrelerin tek, yüzen beyaz kartı. Altındaki kartlar bunun ayrı bir parçasıdır. */
+@Composable
+fun MSegmentMergedPanel(
+    segment: @Composable () -> Unit,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(17.dp), color = Color.White,
+        border = BorderStroke(1.dp, MColors.Line), shadowElevation = 3.dp) {
+        Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            segment()
+            content()
+        }
+    }
+}
+
+/** Liste öğesi olarak kullanılır: kalan liste yüksekliğini tamamen doldurur. */
+@Composable
+fun LazyItemScope.MEmptyStateFill(icon: ImageVector, title: String, hint: String? = null) =
+    MEmptyState(icon, title, hint, modifier = Modifier.fillParentMaxHeight(), centered = true)
+
+/** Liste boşken gösterilen tek tip, sakin durum kartı. */
+@Composable
+fun MEmptyState(icon: ImageVector, title: String, hint: String? = null, modifier: Modifier = Modifier, centered: Boolean = false) {
+    Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = Color.White, border = BorderStroke(1.dp, MColors.Line)) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 26.dp).then(if (centered) Modifier.fillMaxHeight() else Modifier),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = if (centered) Arrangement.spacedBy(10.dp, Alignment.CenterVertically) else Arrangement.spacedBy(10.dp)
+        ) {
+            Box(Modifier.size(46.dp).clip(RoundedCornerShape(15.dp)).background(MColors.BrandTint), contentAlignment = Alignment.Center) {
+                Icon(icon, null, Modifier.size(22.dp), tint = MColors.BrandDeep)
+            }
+            Text(title, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, color = MColors.Ink800,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            if (hint != null) Text(hint, fontSize = 12.sp, lineHeight = 17.sp, color = MColors.Ink500,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        }
+    }
+}
+
+/** Uzun formları okunur bölümlere ayıran sade başlık. */
+@Composable
+fun MFormSectionLabel(text: String, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(Modifier.size(width = 3.dp, height = 13.dp).clip(RoundedCornerShape(2.dp)).background(MColors.Brand))
+        Text(text, fontSize = 12.sp, letterSpacing = .4.sp, fontWeight = FontWeight.Bold, color = MColors.Ink800)
+        Box(Modifier.weight(1f).height(1.dp).background(MColors.Line))
+    }
+}
+
+/** İsteğe bağlı alanları varsayılan olarak kapalı tutan bölüm; form ilk açıldığında yalnızca gerekli alanlar görünür. */
+@Composable
+fun MCollapsibleSection(
+    icon: ImageVector,
+    title: String,
+    summary: String = "İsteğe bağlı · varsayılanlar hazır",
+    initiallyExpanded: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    var expanded by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(initiallyExpanded) }
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = Color.White, border = BorderStroke(1.dp, MColors.Line)) {
+        Column {
+            Row(Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).background(MColors.BrandTint), contentAlignment = Alignment.Center) {
+                    Icon(icon, null, Modifier.size(16.dp), tint = MColors.BrandDeep)
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text(title, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MColors.Ink900, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(summary, fontSize = 11.5.sp, color = MColors.Ink500, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Icon(if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, Modifier.size(22.dp), tint = MColors.Ink500)
+            }
+            androidx.compose.animation.AnimatedVisibility(visible = expanded) {
+                Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(11.dp), content = content)
+            }
+        }
     }
 }

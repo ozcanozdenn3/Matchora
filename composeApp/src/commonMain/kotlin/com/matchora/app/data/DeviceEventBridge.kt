@@ -23,6 +23,8 @@ interface NativePhoneAuthDelegate {
 }
 
 object DeviceEventBridge {
+    /** Simulator-only launch arguments (-mxTab, -mxSub, -mxSheet) used to open a screen directly for visual checks. */
+    var launchHints: Map<String, String> = emptyMap()
     val nativeServicesEnabled: Boolean get() = BackendBuildConfig.MODE != "preview"
     private val deviceState = MutableStateFlow<PushDevice?>(null)
     val devices = deviceState.asStateFlow()

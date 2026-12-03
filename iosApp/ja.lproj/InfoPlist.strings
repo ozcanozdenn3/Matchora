@@ -4,4 +4,3 @@
 "NSLocationWhenInUseUsageDescription" = "アプリの使用中に、近くの試合やスポーツ施設を見つけるため位置情報を使用します。";
 "NSCalendarsUsageDescription" = "参加する試合を端末のカレンダーに追加するため、カレンダーへのアクセスを許可してください。";
 "NSCalendarsWriteOnlyAccessUsageDescription" = "参加する試合を端末のカレンダーに追加できるよう、Matchoraに許可します。";
-"NSLocalNetworkUsageDescription" = "開発サーバーに接続するため、ローカルネットワークへのアクセスが必要です。";

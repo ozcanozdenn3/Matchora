@@ -149,6 +149,8 @@ internal actual fun rememberNativeCameraPicker(onPhoto: (ImageBitmap) -> Unit, o
                     if (lifetime.active) { if (granted) present() else error("Kamera izni verilmedi. İzni cihaz ayarlarından açabilirsin.") }
                 }
             }
+            // Restricted (Screen Time / MDM) cannot be changed from the app's settings page.
+            AVAuthorizationStatusRestricted -> error("Kamera bu cihazda kısıtlanmış (Ekran Süresi veya cihaz yönetimi). Galeriden fotoğraf seçebilirsin.")
             else -> error("Kamera izni kapalı. Fotoğraf çekmek için cihaz ayarlarından izin verebilirsin.")
         }
     }

@@ -77,3 +77,4 @@ değerlendirme
 bağlanılamadı
 ulaşılamadı
 internet bağlantısı
+AppleLanguages

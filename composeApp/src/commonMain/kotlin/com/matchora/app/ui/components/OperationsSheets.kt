@@ -6,6 +6,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.foundation.border
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
@@ -375,7 +378,9 @@ fun CreateVenueSheet(venue: JsonObject? = null, application: Boolean = false, on
     var pickingPoint by remember { mutableStateOf(false) }
     var pickingRegion by remember { mutableStateOf(false) }
     var sport by remember { mutableStateOf(Sport.FOOTBALL) }
-    var sports by remember(venue?.s("id"), application) { mutableStateOf(venue?.ss("sports")?.mapNotNull { name -> Sport.entries.firstOrNull { it.name == name } }?.takeIf { it.isNotEmpty() } ?: listOf(Sport.FOOTBALL)) }
+    var sports by remember(venue?.s("id"), application) { mutableStateOf(venue?.ss("sports")?.mapNotNull { name -> Sport.entries.firstOrNull { it.name == name } }.orEmpty()) }
+    var hourlyPrice by remember(venue?.s("id"), application) { mutableStateOf(venue?.i("hourlyPriceTry", 0)?.takeIf { it > 0 }?.toString().orEmpty()) }
+    val hourlyPriceValue = hourlyPrice.toIntOrNull()
     var amenities by remember(venue?.s("id"), application) { mutableStateOf(venue?.ss("amenities")?.joinToString(", ").orEmpty()) }
     var courts by remember(venue?.s("id"), application) { mutableIntStateOf(venue?.i("courts", 1) ?: 1) }
     var cancellation by remember(venue?.s("id"), application) { mutableIntStateOf(venue?.i("cancellationHours", 24) ?: 24) }
@@ -391,132 +396,67 @@ fun CreateVenueSheet(venue: JsonObject? = null, application: Boolean = false, on
         }
     }
     ActivitySheet(if (application) "Tesisini ekle" else if (venue == null) "Tesis ekle" else "Tesisi düzenle", if (application) "İşletmeci başvurusu · yönetici onayı gerekir" else "Tesisinin bilgilerini kaydet", onDismiss, Icons.Rounded.Stadium) {
-        MFloatingInputBox(
-            label = "Tesis Adı",
-            value = name,
-            onValueChange = { name = it.take(100); pendingKey = null },
-            placeholder = "Örn: Moda Sahil Arena & Tenis Kulübü",
-            icon = Icons.Rounded.Stadium,
-            badgeText = "Zorunlu"
-        )
-        MFloatingActionRow("İl ve ilçe", "$city · $area", Icons.Rounded.LocationCity, onClick = { pickingRegion = true })
-        MFloatingInputBox(
-            label = "Açık Tesis Adresi",
-            value = address,
-            onValueChange = { address = it.take(300); pendingKey = null },
-            placeholder = "Mahalle, cadde, sokak ve kapı numarası...",
-            icon = Icons.Rounded.Place,
-            badgeText = if (application) "Zorunlu" else "İsteğe bağlı"
-        )
-        MFloatingActionRow(
-            "Harita konumu",
-            if (point == null) "Haritada işaretle" else "İşaretlendi · Değiştir",
-            Icons.Rounded.PinDrop,
-            onClick = { pickingPoint = true }
-        )
-        MFloatingInputBox(
-            label = "İletişim Telefonu",
-            value = phone,
-            onValueChange = { phone = it.take(30); pendingKey = null },
-            placeholder = "05XX XXX XX XX veya sabit hat",
-            icon = Icons.Rounded.Phone,
-            badgeText = "İsteğe bağlı"
-        )
-        MFloatingInputBox(
-            label = "Tesis Açıklaması",
-            value = description,
-            onValueChange = { description = it.take(600); pendingKey = null },
-            placeholder = "Zemin yapısı, aydınlatma, ulaşım ve saha özellikleri...",
-            icon = Icons.Rounded.EditNote,
-            badgeText = "İsteğe bağlı",
-            singleLine = false,
-            minLines = 2,
-            maxLines = 4
-        )
-        SportPickerField(sport, { selected -> if (selected != null) { sport = selected; if (selected !in sports && sports.size < 20) { sports = sports + selected; pendingKey = null } } }, allowAll = false)
-        Text("Branş seçerek ekle; çıkarmak için adına dokun. En az bir branş gerekir.", style = MaterialTheme.typography.bodySmall, color = MColors.Ink500)
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            sports.forEach { selected ->
-                MPillActionButton(
-                    text = "${selected.emoji} ${selected.label}${if (sports.size > 1) " ✕" else ""}",
-                    tone = MPillTone.NEUTRAL,
-                    compact = true,
-                    enabled = sports.size > 1 && !saving,
-                    onClick = { sports = sports - selected; pendingKey = null }
-                )
-            }
+        VenueFormGroup("Tesis") {
+            VenueTextRow("Tesis adı", name, { name = it.take(100); pendingKey = null }, "Örn: Moda Sahil Arena", required = true)
+            VenueRowDivider()
+            VenueTextRow("Açıklama", description, { description = it.take(600); pendingKey = null }, "Zemin, aydınlatma, ulaşım…", singleLine = false)
+            VenueRowDivider()
+            VenueTextRow("Telefon", phone, { phone = it.take(30); pendingKey = null }, "05XX XXX XX XX", keyboard = VenueKeyboard.PHONE)
         }
-        MFloatingInputBox(
-            label = "Olanaklar (Virgülle Ayır)",
-            value = amenities,
-            onValueChange = { amenities = it.take(1800); pendingKey = null },
-            placeholder = "Örn: Duş, Otopark, Kafe, Ekipman Kiralama",
-            icon = Icons.Rounded.Verified
-        )
-        MFloatingDropdownBox("Saha sayısı", courts, (1..50).toList(), { "$it" }, { courts = it; pendingKey = null }, icon = Icons.Rounded.GridView)
-        MFloatingDropdownBox("Ücretsiz iptal sınırı", cancellation, (listOf(0, 6, 12, 24, 48, 72, 168) + cancellation).distinct().sorted(), { "$it saat önce" }, { cancellation = it; pendingKey = null }, icon = Icons.Rounded.EventBusy)
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("Tesis fotoğrafları (${photos.size}/4)", style = MaterialTheme.typography.titleSmall)
-                Text("Kartta değil detayda görünür", style = MaterialTheme.typography.bodySmall, color = MColors.Ink500)
-            }
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        VenueFormGroup("Konum") {
+            VenueValueRow(Icons.Rounded.LocationCity, "İl ve ilçe", "$city · $area") { pickingRegion = true }
+            VenueRowDivider()
+            VenueTextRow("Açık adres", address, { address = it.take(300); pendingKey = null }, "Mahalle, cadde, sokak, kapı no", required = application, singleLine = false)
+            VenueRowDivider()
+            VenueValueRow(Icons.Rounded.PinDrop, "Harita konumu", if (point == null) "İşaretle" else "İşaretlendi", done = point != null) { pickingPoint = true }
+        }
+        VenueFormGroup("Saha ve fiyat") {
+            VenueSportChips(sports, enabled = !saving,
+                onRemove = { removed -> sports = sports - removed; pendingKey = null },
+                onAdd = { added -> sport = added; if (added !in sports && sports.size < 20) { sports = sports + added; pendingKey = null } })
+            VenueRowDivider()
+            VenueTextRow("Saatlik ücret (₺)", hourlyPrice, { input -> hourlyPrice = input.filter(Char::isDigit).take(6); pendingKey = null }, "Örn: 1200", required = true, keyboard = VenueKeyboard.NUMBER)
+            VenueRowDivider()
+            VenueStepperRow("Saha sayısı", courts, 1..50, enabled = !saving) { courts = it; pendingKey = null }
+            VenueRowDivider()
+            VenueChoiceRow("Ücretsiz iptal", cancellation, (listOf(0, 6, 12, 24, 48, 72, 168) + cancellation).distinct().sorted(), { "$it saat önce" }) { cancellation = it; pendingKey = null }
+            VenueRowDivider()
+            VenueTextRow("Olanaklar", amenities, { amenities = it.take(1800); pendingKey = null }, "Duş, otopark, kafe…")
+        }
+        VenueFormGroup("Fotoğraflar", trailing = "${photos.size}/4") {
+            LazyRow(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 itemsIndexed(photos) { index, item ->
-                    Box(modifier = Modifier.size(92.dp).clip(RoundedCornerShape(14.dp))) {
+                    Box(modifier = Modifier.size(74.dp).clip(RoundedCornerShape(12.dp))) {
                         when {
                             item.bitmap != null -> Image(item.bitmap, "Seçilen tesis fotoğrafı ${index + 1}", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                             item.uploadId != null -> BackendPhoto(item.uploadId, "Tesis fotoğrafı ${index + 1}", Modifier.fillMaxSize())
                         }
                         if (!saving) {
-                            Surface(
-                                shape = CircleShape,
-                                color = Color(0xCC0B1220),
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(5.dp)
-                                    .size(22.dp)
-                                    .clickable {
-                                        photos = photos.filterIndexed { i, _ -> i != index }
-                                        pendingKey = null
-                                    }
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Rounded.Close, "Fotoğrafı kaldır", tint = Color.White, modifier = Modifier.size(14.dp))
-                                }
-                            }
+                            Box(
+                                Modifier.align(Alignment.TopEnd).padding(4.dp).size(20.dp).clip(CircleShape).background(Color(0xCC0B1220))
+                                    .clickable { photos = photos.filterIndexed { i, _ -> i != index }; pendingKey = null },
+                                contentAlignment = Alignment.Center
+                            ) { Icon(Icons.Rounded.Close, "Fotoğrafı kaldır", tint = Color.White, modifier = Modifier.size(12.dp)) }
                         }
                     }
                 }
-                if (photos.size < 4) {
-                    item {
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = MColors.SurfaceMuted,
-                            border = BorderStroke(1.dp, MColors.LineSoft),
-                            modifier = Modifier
-                                .size(92.dp)
-                                .clickable(enabled = !saving && backend?.authenticated == true) { pickVenuePhoto() }
-                        ) {
-                            Column(
-                                modifier = Modifier.fillMaxSize().padding(6.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center
-                            ) {
-                                Icon(Icons.Rounded.AddPhotoAlternate, "Tesis fotoğrafı ekle", tint = MColors.Brand, modifier = Modifier.size(24.dp))
-                                Spacer(Modifier.height(4.dp))
-                                Text("Resim ekle", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MColors.Ink800)
-                            }
-                        }
+                if (photos.size < 4) item {
+                    Column(
+                        Modifier.size(74.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFFF6F8FB))
+                            .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(12.dp))
+                            .clickable(enabled = !saving && backend?.authenticated == true) { pickVenuePhoto() },
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
+                    ) {
+                        Icon(Icons.Rounded.AddPhotoAlternate, "Tesis fotoğrafı ekle", tint = MColors.BrandDeep, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.height(3.dp))
+                        Text("Ekle", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MColors.Ink600)
                     }
                 }
             }
         }
-        Text("İptal politikası mevcut rezervasyonların son tarihini değiştirmez. Aktif rezervasyon varken bölge, adres, branş ve saha sayısı değiştirilemez.", style = MaterialTheme.typography.bodySmall, color = MColors.Ink500)
+        VenueNote("İptal politikası mevcut rezervasyonların son tarihini değiştirmez. Aktif rezervasyon varken bölge, adres, branş ve saha sayısı değiştirilemez.")
         val cleanAmenities = amenities.split(',').map(String::trim).filter(String::isNotBlank).distinct()
-        if (application) Text("Başvurun yöneticilere gider. Onaylandığında tesisin yayınlanır; tesis yönetiminden gün, saat, süre ve ücret belirleyerek rezervasyona açabilirsin.", style = MaterialTheme.typography.bodySmall, color = MColors.Ink500)
+        if (application) VenueNote("Başvurun yöneticilere gider. Onaylandığında tesisin yayınlanır; tesis yönetiminden gün, saat, süre ve ücret belirleyerek rezervasyona açabilirsin.")
         if (backend == null) Text("Önizleme formu · başvuru göndermek için canlı hesabın gerekir.", style = MaterialTheme.typography.bodySmall, color = MColors.Ink500)
         errorMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MColors.Rose) }
         MButton(
@@ -555,6 +495,7 @@ fun CreateVenueSheet(venue: JsonObject? = null, application: Boolean = false, on
                             "amenities" to cleanAmenities,
                             "courts" to courts,
                             "cancellationHours" to cancellation,
+                            "hourlyPriceTry" to hourlyPriceValue,
                             "photoUploadIds" to uploadIds
                         )
                         val op = if (application) "venue.application.create" else if (venue == null) "venue.create" else "venue.update"
@@ -575,7 +516,7 @@ fun CreateVenueSheet(venue: JsonObject? = null, application: Boolean = false, on
                 }
             },
             enabled = !saving && backend?.authenticated == true && name.trim().length >= 3 && city.trim().length >= 2 && area.trim().length >= 2 &&
-                (address.trim().length >= 10 || !application && address.isBlank()) && sports.isNotEmpty() && cleanAmenities.size <= 30 && cleanAmenities.all { it.length <= 60 }
+                (address.trim().length >= 10 || !application && address.isBlank()) && sports.isNotEmpty() && (hourlyPriceValue ?: 0) in 1..100000 && cleanAmenities.size <= 30 && cleanAmenities.all { it.length <= 60 }
         )
     }
     if (pickingRegion) {
@@ -677,4 +618,166 @@ internal fun buildLegalPublishPayload(kind: String, version: String, url: String
         return null
     }
     return apiPayload("kind" to cleanKind, "version" to cleanVersion, "url" to cleanUrl)
+}
+
+// ── Tesis formu: tek tip gruplu satırlar ─────────────────────────────────────
+
+private enum class VenueKeyboard { TEXT, PHONE, NUMBER }
+
+@Composable
+private fun VenueFormGroup(title: String, trailing: String? = null, content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, Modifier.weight(1f), fontSize = 12.sp, letterSpacing = .3.sp, fontWeight = FontWeight.SemiBold, color = MColors.Ink500)
+            if (trailing != null) Text(trailing, fontSize = 11.5.sp, color = MColors.Ink400)
+        }
+        Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = Color.White, border = BorderStroke(1.dp, MColors.Line)) {
+            Column(content = content)
+        }
+    }
+}
+
+@Composable
+private fun VenueRowDivider() {
+    Box(Modifier.fillMaxWidth().padding(start = 14.dp).height(1.dp).background(MColors.LineSoft))
+}
+
+@Composable
+private fun VenueTextRow(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    required: Boolean = false,
+    singleLine: Boolean = true,
+    keyboard: VenueKeyboard = VenueKeyboard.TEXT
+) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(label, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = MColors.Ink500)
+            if (required) Text("*", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MColors.BrandDeep)
+        }
+        androidx.compose.foundation.text.BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            singleLine = singleLine,
+            maxLines = if (singleLine) 1 else 4,
+            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 15.sp, lineHeight = 20.sp, color = MColors.Ink900),
+            cursorBrush = androidx.compose.ui.graphics.SolidColor(MColors.BrandDeep),
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = when (keyboard) {
+                VenueKeyboard.PHONE -> androidx.compose.ui.text.input.KeyboardType.Phone
+                VenueKeyboard.NUMBER -> androidx.compose.ui.text.input.KeyboardType.Number
+                VenueKeyboard.TEXT -> androidx.compose.ui.text.input.KeyboardType.Text
+            }),
+            modifier = Modifier.fillMaxWidth(),
+            decorationBox = { inner ->
+                Box(Modifier.fillMaxWidth().heightIn(min = 22.dp), contentAlignment = Alignment.CenterStart) {
+                    if (value.isEmpty()) Text(placeholder, fontSize = 15.sp, lineHeight = 20.sp, color = MColors.Ink400, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    inner()
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun VenueValueRow(icon: ImageVector, label: String, value: String, done: Boolean = false, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 52.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Icon(icon, null, Modifier.size(18.dp), tint = MColors.Ink500)
+        Text(label, Modifier.weight(1f), fontSize = 14.sp, color = MColors.Ink900, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (done) Icon(Icons.Rounded.CheckCircle, null, Modifier.size(15.dp), tint = MColors.Mint)
+        Text(value, Modifier.widthIn(max = 180.dp), fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+            color = if (done) MColors.Ink800 else MColors.BrandDeep, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Icon(Icons.Rounded.ChevronRight, null, Modifier.size(18.dp), tint = MColors.Ink400)
+    }
+}
+
+@Composable
+private fun VenueStepperRow(label: String, value: Int, range: IntRange, enabled: Boolean, onChange: (Int) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, Modifier.weight(1f), fontSize = 14.sp, color = MColors.Ink900)
+        Row(
+            Modifier.clip(RoundedCornerShape(10.dp)).background(Color(0xFFF3F5F9)),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            val canDec = enabled && value > range.first
+            val canInc = enabled && value < range.last
+            Box(Modifier.size(34.dp).clickable(enabled = canDec) { onChange(value - 1) }, contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.Remove, appText("Azalt"), Modifier.size(16.dp), tint = if (canDec) MColors.Ink800 else MColors.Ink400.copy(alpha = .5f))
+            }
+            Text("$value", Modifier.widthIn(min = 28.dp), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = MColors.Ink900,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            Box(Modifier.size(34.dp).clickable(enabled = canInc) { onChange(value + 1) }, contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.Add, appText("Artır"), Modifier.size(16.dp), tint = if (canInc) MColors.Ink800 else MColors.Ink400.copy(alpha = .5f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun <T> VenueChoiceRow(label: String, value: T, options: List<T>, optionLabel: (T) -> String, onSelect: (T) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Row(
+            Modifier.fillMaxWidth().clickable { open = true }.heightIn(min = 52.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(label, Modifier.weight(1f), fontSize = 14.sp, color = MColors.Ink900)
+            Text(optionLabel(value), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = MColors.Ink800)
+            Icon(Icons.Rounded.UnfoldMore, null, Modifier.size(17.dp), tint = MColors.Ink400)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = Color.White, shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.align(Alignment.CenterEnd)) {
+            options.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(optionLabel(option), fontSize = 14.sp, fontWeight = if (option == value) FontWeight.Bold else FontWeight.Normal,
+                        color = if (option == value) MColors.BrandDeep else MColors.Ink900) },
+                    trailingIcon = if (option == value) { { Icon(Icons.Rounded.Check, null, Modifier.size(16.dp), tint = MColors.BrandDeep) } } else null,
+                    onClick = { open = false; onSelect(option) }
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun VenueSportChips(sports: List<Sport>, enabled: Boolean, onRemove: (Sport) -> Unit, onAdd: (Sport) -> Unit) {
+    var picking by remember { mutableStateOf(false) }
+    FlowRow(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        sports.forEach { sport ->
+            Row(
+                Modifier.height(32.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFFF3F5F9))
+                    .clickable(enabled = enabled) { onRemove(sport) }.padding(start = 9.dp, end = 7.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Text(sport.emoji, fontSize = 13.sp)
+                Text(sport.label, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = MColors.Ink800, maxLines = 1)
+                Icon(Icons.Rounded.Close, appText("Kaldır"), Modifier.size(13.dp), tint = MColors.Ink500)
+            }
+        }
+        Row(
+            Modifier.height(32.dp).clip(RoundedCornerShape(10.dp)).border(1.dp, MColors.Brand.copy(alpha = .35f), RoundedCornerShape(10.dp))
+                .clickable(enabled = enabled) { picking = true }.padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(Icons.Rounded.Add, null, Modifier.size(14.dp), tint = MColors.BrandDeep)
+            Text("Branş ekle", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MColors.BrandDeep)
+        }
+    }
+    if (picking) SportPickerSheet(null, Sport.entries, false, onDismiss = { picking = false }, onSelect = { selected -> picking = false; if (selected != null) onAdd(selected) })
+}
+
+@Composable
+private fun VenueNote(text: String) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        Icon(Icons.Rounded.Info, null, Modifier.padding(top = 1.dp).size(14.dp), tint = MColors.Ink400)
+        Text(text, fontSize = 11.5.sp, lineHeight = 16.sp, color = MColors.Ink500)
+    }
 }

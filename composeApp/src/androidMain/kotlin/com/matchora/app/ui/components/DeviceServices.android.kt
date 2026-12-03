@@ -66,6 +66,23 @@ actual fun openApplicationSettings() {
         Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 }
 
+actual fun openLocationServicesSettings() {
+    val context = runCatching { AndroidBackendRuntime.context }.getOrNull() ?: return
+    runCatching { context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        .onFailure { openApplicationSettings() }
+}
+
+actual fun openNotificationSettings() {
+    val context = runCatching { AndroidBackendRuntime.context }.getOrNull() ?: return
+    if (Build.VERSION.SDK_INT < 26) { openApplicationSettings(); return }
+    runCatching { context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        .onFailure { openApplicationSettings() }
+}
+
+private fun locationServicesEnabled(manager: LocationManager): Boolean =
+    runCatching { androidx.core.location.LocationManagerCompat.isLocationEnabled(manager) }.getOrDefault(true)
+
 /** A provider may ignore interruption; its late reply must never keep the UI suspended. */
 private suspend fun boundedGeocode(scope: CoroutineScope, timeoutMillis: Long = 6000, request: () -> android.location.Address?): android.location.Address? =
     withTimeoutOrNull(timeoutMillis) {
@@ -137,7 +154,10 @@ actual fun rememberLocationRequester(requestPermission: Boolean, onResult: (Loca
         val providers = listOf(LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER).filter {
             (it != LocationManager.GPS_PROVIDER || fine) && runCatching { manager.isProviderEnabled(it) }.getOrDefault(false)
         }
-        if (providers.isEmpty()) callback(LocationOutcome.Failed("Konum alınamadı. Cihazın konum hizmetlerini kontrol et veya bölgeni elle seç.", true))
+        if (providers.isEmpty()) callback(
+            if (!locationServicesEnabled(manager)) LocationOutcome.Failed("Cihazın konum hizmetleri kapalı. Konumu açıp tekrar deneyebilir veya bölgeni elle seçebilirsin.", true, servicesDisabled = true)
+            else LocationOutcome.Failed("Konum alınamadı. Cihazın konum hizmetlerini kontrol et veya bölgeni elle seç.", true)
+        )
         else {
             var delivered = false
             fun valid(location: Location): Boolean = validMapCoordinate(location.latitude, location.longitude) &&
@@ -165,7 +185,7 @@ actual fun rememberLocationRequester(requestPermission: Boolean, onResult: (Loca
                     override fun onLocationChanged(location: Location) = deliver(location)
                     override fun onProviderDisabled(provider: String) {
                         if (!delivered && generation == requestGeneration && providers.none { runCatching { manager.isProviderEnabled(it) }.getOrDefault(false) }) {
-                            delivered = true; stop(); callback(LocationOutcome.Failed("Konum hizmeti kapatıldı. Tekrar deneyebilirsin.", true))
+                            delivered = true; stop(); callback(LocationOutcome.Failed("Konum hizmeti kapatıldı. Tekrar deneyebilirsin.", true, servicesDisabled = true))
                         }
                     }
                     override fun onProviderEnabled(provider: String) {}
