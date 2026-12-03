@@ -95,8 +95,8 @@ android {
         getByName("release") {
             isMinifyEnabled = false
             isShrinkResources = false
+            // Never fall back to the public debug key: an unsigned release fails at install/upload instead of shipping debug-signed.
             signingConfig = signingConfigs.findByName("release")?.takeIf { it.storeFile?.exists() == true }
-                ?: signingConfigs.getByName("debug")
         }
     }
 

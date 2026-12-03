@@ -2156,6 +2156,10 @@ private fun MainAppShell(
                     val targetThread = threads.firstOrNull { it.relatedEventId == ev.id }
                     if (targetThread != null) {
                         activeChatThreadId = targetThread.id; chatEntrySection = ChatHubSection.MESSAGES; focusedMemoryId = null; selectedDetailEvent = null; currentTab = 4
+                    } else if (isJoined || isHost) {
+                        // Joined/hosting: the thread is usually created server-side; refresh instead of blaming the user.
+                        showToast("Sohbet hazırlanıyor, birazdan tekrar dene", "💬")
+                        demoScope.launch { runCatching { backend.reload() } }
                     } else {
                         showToast("Etkinlik sohbetini açmak için önce kadroya katılmalısın", "💬")
                     }

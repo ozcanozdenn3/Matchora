@@ -90,10 +90,6 @@
 			<string>AppIcon</string>
 		</dict>
 	</dict>
-	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Sporcu pasaportuna, mesajlara ve saha anılarına seçtiğin fotoğrafları eklemek için fotoğraf arşivine erişilir.</string>
-	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>Çektiğin veya düzenlediğin fotoğrafları galeriye kaydetmek için fotoğraf arşivine ekleme izni gereklidir.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>

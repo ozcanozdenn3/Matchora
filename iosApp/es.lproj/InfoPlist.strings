@@ -1,5 +1,3 @@
-"NSPhotoLibraryUsageDescription" = "Elige fotos de tu biblioteca para añadirlas a tu pasaporte deportivo, chats y recuerdos de partidos.";
-"NSPhotoLibraryAddUsageDescription" = "Permite que Matchora guarde en tu fototeca las fotos que hagas o edites.";
 "NSCameraUsageDescription" = "Usa la cámara para hacer fotos para tu pasaporte deportivo, chats y recuerdos de partidos.";
 "NSLocationWhenInUseUsageDescription" = "Tu ubicación ayuda a encontrar partidos e instalaciones deportivas cercanas mientras usas la app.";
 "NSCalendarsUsageDescription" = "Permite acceder al calendario para añadir los partidos a los que te unas al calendario del dispositivo.";

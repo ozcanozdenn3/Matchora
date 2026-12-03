@@ -1,5 +1,3 @@
-"NSPhotoLibraryUsageDescription" = "Pilih foto dari galeri untuk ditambahkan ke paspor atlet, chat, dan kenangan pertandingan.";
-"NSPhotoLibraryAddUsageDescription" = "Izinkan Matchora menyimpan foto yang kamu ambil atau edit ke galeri.";
 "NSCameraUsageDescription" = "Gunakan kamera untuk mengambil foto bagi paspor atlet, chat, dan kenangan pertandingan.";
 "NSLocationWhenInUseUsageDescription" = "Lokasimu membantu menemukan pertandingan dan fasilitas olahraga terdekat saat kamu menggunakan aplikasi.";
 "NSCalendarsUsageDescription" = "Izinkan akses kalender untuk menambahkan pertandingan yang kamu ikuti ke kalender perangkat.";

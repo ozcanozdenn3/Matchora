@@ -78,3 +78,4 @@ bağlanılamadı
 ulaşılamadı
 internet bağlantısı
 AppleLanguages
+0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-.

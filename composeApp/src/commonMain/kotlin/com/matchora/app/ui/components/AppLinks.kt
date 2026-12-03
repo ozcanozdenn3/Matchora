@@ -19,22 +19,26 @@ import com.matchora.app.data.*
 import com.matchora.app.ui.theme.MColors
 import kotlinx.coroutines.launch
 
-/** Supply URLs here for preview builds, or publish them through the backend configuration. */
+/**
+ * Fallback links used only when the backend configuration does not publish them.
+ * Nothing personal or third-party-generic is used as a fallback: a missing value shows an
+ * "unavailable" message. Compliance owns these URLs; publish them through the backend configuration.
+ */
 object AppLinkDefaults {
     val privacyPolicy: String? = "https://doc-hosting.flycricket.io/matchora/f7a31e53-cb1e-425b-8306-c4532fb98dcf/privacy"
-    val termsOfUseIos: String = "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/"
-    val termsOfUseAndroid: String = "https://doc-hosting.flycricket.io/matchora-terms-of-use/d26b97eb-4228-41b8-80f2-b853c7ec2148/privacy"
-    val termsOfUse: String get() = if (storePlatform == "android") termsOfUseAndroid else termsOfUseIos
+    val termsOfUseIos: String? = null
+    val termsOfUseAndroid: String? = "https://doc-hosting.flycricket.io/matchora-terms-of-use/d26b97eb-4228-41b8-80f2-b853c7ec2148/privacy"
+    val termsOfUse: String? get() = if (storePlatform == "android") termsOfUseAndroid else termsOfUseIos
     val communityGuidelines: String? = "https://rqtppytkoetwnjyfxulw.supabase.co/functions/v1/matchora-api/v1/legal/guidelines"
     val accountDeletion: String? = "https://rqtppytkoetwnjyfxulw.supabase.co/functions/v1/matchora-api/v1/legal/deletion"
-    val supportEmail: String? = "ozden9865@gmail.com"
+    val supportEmail: String? = null
 }
 enum class AppLink(val key: String, val title: String, val missing: String) {
-    PRIVACY("privacy", "Gizlilik Politikası", "Gizlilik politikası bağlantısı henüz eklenmedi. Paylaşıldığında bu alandan açılacak."),
-    TERMS("terms", "Kullanım Koşulları", "Kullanım koşulları bağlantısı henüz eklenmedi. Paylaşıldığında bu alandan açılacak."),
-    GUIDELINES("guidelines", "Topluluk kuralları", "Topluluk kuralları bağlantısı henüz eklenmedi."),
-    DELETION("deletion", "Hesap ve veri silme bilgisi", "Hesap silme bilgi bağlantısı henüz eklenmedi. Hesap silme talebini hesap ayarlarından oluşturabilirsin."),
-    SUPPORT("support", "Destek ile iletişime geç", "Destek e-posta adresi henüz eklenmedi. Uygulama içindeki destek formunu kullanabilirsin.")
+    PRIVACY("privacy", "Gizlilik Politikası", "Gizlilik politikası şu an açılamıyor. Lütfen daha sonra tekrar dene."),
+    TERMS("terms", "Kullanım Koşulları", "Kullanım koşulları şu an açılamıyor. Lütfen daha sonra tekrar dene."),
+    GUIDELINES("guidelines", "Topluluk kuralları", "Topluluk kuralları şu an açılamıyor. Lütfen daha sonra tekrar dene."),
+    DELETION("deletion", "Hesap ve veri silme bilgisi", "Hesap silme bilgisi şu an açılamıyor. Hesap silme talebini hesap ayarlarından oluşturabilirsin."),
+    SUPPORT("support", "Destek ile iletişime geç", "Destek e-postası şu an kullanılamıyor. Uygulama içindeki destek formunu kullanabilirsin.")
 }
 
 @Composable
@@ -55,7 +59,7 @@ fun AppLinkButton(link: AppLink, modifier: Modifier = Modifier, compact: Boolean
         if (target == null) message = link.missing
         else if (link == AppLink.SUPPORT && Regex("[^\\s@]+@[^\\s@]+\\.[^\\s@]+").matches(target)) runCatching { uri.openUri("mailto:$target") }.onFailure { message = "E-posta uygulaması açılamadı. Adres: $target" }
         else if (target.startsWith("https://") || target.startsWith("http://")) runCatching { uri.openUri(target) }.onFailure { message = "Bağlantı açılamadı. Daha sonra tekrar dene." }
-        else message = "Bu bağlantı henüz kullanıma hazır değil."
+        else message = link.missing
     }
     if (prominent) OutlinedButton(onClick = openLink, modifier = modifier.height(42.dp),
         shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, MColors.Line),

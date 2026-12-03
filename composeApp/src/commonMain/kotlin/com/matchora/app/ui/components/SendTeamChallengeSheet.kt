@@ -79,7 +79,8 @@ fun SendTeamChallengeSheet(
     }
     val oppProb = 100 - myProb
     val ratingGap = myTeam.rating - targetTeam.rating
-    val teamFit = (96 - abs(ratingGap) / 8).coerceIn(60, 96)
+    // Live mode: MMR-based balance (100 = even); demo mode keeps the illustrative formula.
+    val teamFit = if (liveMode) (100 - 2 * abs(myProb - 50)).coerceIn(0, 100) else (96 - abs(ratingGap) / 8).coerceIn(60, 96)
     val matchupInsight = when {
         ratingGap > 50 -> "MMR üstünlüğünü koru; savunma dengesini bozma."
         ratingGap < -50 -> "Rakibin MMR üstünlüğüne karşı kompakt oyun ve hızlı geçişleri dene."
@@ -452,16 +453,20 @@ fun AiMatchScouterSheet(
     var selectedOpponent by remember(opponents, myTeam.id) { mutableStateOf(opponents.firstOrNull() ?: myTeam) }
     val champion = (listOf(myTeam) + opponents).maxByOrNull { it.rating } ?: myTeam
     val ratingGap = myTeam.rating - selectedOpponent.rating
-    val teamFit = (96 - abs(ratingGap) / 8).coerceIn(60, 96)
+    val eloWinPct = (100.0 / (1.0 + 10.0.pow((selectedOpponent.rating - myTeam.rating) / 400.0))).roundToInt()
+    // Live mode: only MMR-derived numbers. Demo mode keeps the illustrative formulas.
+    val teamFit = if (liveMode) (100 - 2 * abs(eloWinPct - 50)).coerceIn(0, 100) else (96 - abs(ratingGap) / 8).coerceIn(60, 96)
     val matchupInsight = when {
         ratingGap > 50 -> "MMR üstünlüğünü koru; savunma dengesini bozma."
         ratingGap < -50 -> "Rakibin MMR üstünlüğüne karşı kompakt oyun ve hızlı geçişleri dene."
         else -> "Takımlar yakın güçte; oyun disiplini ve ilk skor belirleyici olabilir."
     }
 
-    val myProb = remember(myTeam.rating, selectedOpponent.rating) {
-        val diff = myTeam.rating - selectedOpponent.rating
-        (52 + (diff / 20)).coerceIn(28, 76)
+    val myProb = remember(myTeam.rating, selectedOpponent.rating, liveMode) {
+        if (liveMode) eloWinPct else {
+            val diff = myTeam.rating - selectedOpponent.rating
+            (52 + (diff / 20)).coerceIn(28, 76)
+        }
     }
 
     ModalBottomSheet(
@@ -483,7 +488,7 @@ fun AiMatchScouterSheet(
             item {
                 MSheetHeading("Match Scouter", "Takım karşılaştırması · taktik simülasyon", Icons.Rounded.AutoAwesome, onDismiss)
                 Spacer(Modifier.height(12.dp))
-                MFeatureHeader("%$teamFit eşleşme", "${myTeam.name} × ${selectedOpponent.name}", Icons.Rounded.Insights, accent = Color(0xFFB9AEFF))
+                MFeatureHeader(if (liveMode) "MMR farkı ${abs(ratingGap)}" else "%$teamFit eşleşme", "${myTeam.name} × ${selectedOpponent.name}", Icons.Rounded.Insights, accent = Color(0xFFB9AEFF))
             }
 
             // Şehir Şampiyonluk Kemeri Hero Kartı (City Championship Belt)

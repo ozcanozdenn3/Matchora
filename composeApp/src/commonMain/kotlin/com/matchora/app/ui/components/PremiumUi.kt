@@ -165,6 +165,7 @@ fun MFloatingInputBox(
     subtitle: String? = null,
     icon: ImageVector = Icons.Rounded.EditNote,
     badgeText: String? = null,
+    badgeTint: Color? = null,
     singleLine: Boolean = true,
     minLines: Int = 1,
     maxLines: Int = if (singleLine) 1 else 3,
@@ -231,16 +232,26 @@ fun MFloatingInputBox(
                     modifier = Modifier.weight(1f)
                 )
                 if (!badgeText.isNullOrBlank()) {
+                    val pillTint = badgeTint?.takeUnless { isError }
                     Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = if (isError) MColors.RoseTint else MColors.BrandTint
+                        shape = RoundedCornerShape(10.dp),
+                        color = when {
+                            isError -> MColors.RoseTint
+                            pillTint != null -> pillTint.copy(alpha = 0.12f)
+                            else -> MColors.BrandTint
+                        },
+                        border = if (pillTint != null) BorderStroke(1.dp, pillTint.copy(alpha = 0.35f)) else null
                     ) {
                         Text(
                             text = badgeText,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isError) MColors.Rose else MColors.BrandDeep,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                            fontSize = if (pillTint != null) 11.sp else 10.sp,
+                            fontWeight = if (pillTint != null) FontWeight.ExtraBold else FontWeight.Bold,
+                            color = when {
+                                isError -> MColors.Rose
+                                pillTint != null -> pillTint
+                                else -> MColors.BrandDeep
+                            },
+                            modifier = Modifier.padding(horizontal = if (pillTint != null) 9.dp else 7.dp, vertical = if (pillTint != null) 4.dp else 3.dp)
                         )
                     }
                 }

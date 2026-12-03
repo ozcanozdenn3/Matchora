@@ -90,10 +90,6 @@
 	</array>
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<false/>
-	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Sporcu pasaportuna, mesajlara ve saha anılarına seçtiğin fotoğrafları eklemek için fotoğraf arşivine erişilir.</string>
-	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>Çektiğin veya düzenlediğin fotoğrafları galeriye kaydetmek için fotoğraf arşivine ekleme izni gereklidir.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Sporcu pasaportu, mesajlaşma veya saha anılarına fotoğraf çekmek için kameran kullanılır.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>

@@ -667,6 +667,16 @@ fun DiscoverMapScreen(
                         }
                     }
                 }
+                // Events without a published location cannot be pinned; say so instead of silently hiding them.
+                val unmappedCount = if (backendMode) filteredEvents.count { it.approximateLocation == null && !it.area.contains("online", ignoreCase = true) } else 0
+                if (unmappedCount > 0) item {
+                    Text(
+                        "Konumu olmayan $unmappedCount etkinlik haritada gösterilmez",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MColors.Ink500,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)
+                    )
+                }
                 if (backendMode) item { BackendMoreEventsButton() }
             }
         }

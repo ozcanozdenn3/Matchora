@@ -4,6 +4,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -126,7 +128,7 @@ fun NotificationsSheet(
         scrimColor = MColors.Ink900.copy(alpha = .48f),
         dragHandle = { MPremiumSheetHandle() }
     ) {
-        Column(Modifier.fillMaxWidth().heightIn(max = 720.dp)) {
+        Column(Modifier.fillMaxWidth().fillMaxHeight(0.92f)) {
             Surface(
                 modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
                 shape = RoundedCornerShape(21.dp),
@@ -177,19 +179,44 @@ fun NotificationsSheet(
                 }
             }
 
-            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                items(NotifFilterCategory.entries.toList(), key = { it.name }) { category ->
-                    val selected = category == selectedCategory
-                    Surface(onClick = { selectedCategory = category }, shape = RoundedCornerShape(12.dp),
-                        color = if (selected) MColors.Ink900 else Color.White,
-                        border = BorderStroke(1.dp, if (selected) Color(0xFF344553) else MColors.Line)) {
-                        Row(Modifier.padding(horizontal = 11.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Icon(category.icon, null, Modifier.size(15.dp), tint = if (selected) Color(0xFFFFC799) else MColors.Ink500)
-                            Text(category.label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (selected) Color.White else MColors.Ink600)
+            Surface(
+                modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                color = Color.White,
+                border = BorderStroke(1.dp, MColors.Line),
+                shadowElevation = 1.dp
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    NotifFilterCategory.entries.forEach { category ->
+                        val selected = category == selectedCategory
+                        Surface(
+                            onClick = { selectedCategory = category },
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (selected) MColors.Ink900 else Color.Transparent,
+                            modifier = Modifier.height(36.dp)
+                        ) {
+                            Row(
+                                Modifier.padding(horizontal = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(category.icon, null, Modifier.size(15.dp), tint = if (selected) Color(0xFFFFC799) else MColors.Ink500)
+                                Text(
+                                    category.label,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (selected) Color.White else MColors.Ink600,
+                                    maxLines = 1
+                                )
+                            }
                         }
                     }
                 }
             }
+            Spacer(Modifier.height(10.dp))
 
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 item(key = "preferences") {
@@ -220,15 +247,7 @@ fun NotificationsSheet(
                 }
                 if (filteredList.isEmpty()) {
                     item(key = "empty") {
-                        Surface(shape = RoundedCornerShape(20.dp), color = Color.White, border = BorderStroke(1.dp, MColors.Line)) {
-                            Column(Modifier.fillMaxWidth().padding(vertical = 30.dp, horizontal = 18.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Surface(shape = RoundedCornerShape(18.dp), color = MColors.BrandTint) {
-                                    Icon(Icons.Rounded.NotificationsNone, null, Modifier.padding(14.dp).size(25.dp), tint = MColors.BrandDeep)
-                                }
-                                Text("Şimdilik her şey sakin", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = MColors.Ink900)
-                                Text("Bu kategorideki yeni bildirimler burada görünecek.", fontSize = 12.sp, color = MColors.Ink500, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                            }
-                        }
+                        MEmptyStateFill(Icons.Rounded.NotificationsNone, "Şimdilik her şey sakin", "Bu kategorideki yeni bildirimler burada görünecek.")
                     }
                 }
                 items(filteredList, key = { it.id }) { notification ->

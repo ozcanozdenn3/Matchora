@@ -104,6 +104,8 @@ fun CompetitionScreen(
     var showRankingLocation by remember { mutableStateOf(false) }
     val requireAccount = LocalRequireAccount.current
     val rankingBackend = LocalBackendRepository.current
+    // Backend connected: never fall back to sample athletes (they would look like real people).
+    val playerFallback = if (rankingBackend != null) emptyList() else DemoData.players
     val rankingActions = rememberCoroutineScope()
     var rankingWire by remember(selectedSport, selectedScope, rankingCity, rankingDistrict) { mutableStateOf<JsonObject?>(null) }
     var rankingBusy by remember { mutableStateOf(false) }
@@ -596,7 +598,7 @@ fun CompetitionScreen(
                                         onDecline = { requireAccount { onDeclineChallenge(challenge) } },
                                         onChat = {
                                             requireAccount {
-                                                val captain = (remotePlayers ?: DemoData.players).firstOrNull { it.id == opponentTeam.captainId }
+                                                val captain = (remotePlayers ?: playerFallback).firstOrNull { it.id == opponentTeam.captainId }
                                                     ?: currentPlayer.copy(
                                                         id = opponentTeam.captainId,
                                                         name = fallbackCaptainName,
@@ -648,7 +650,7 @@ fun CompetitionScreen(
     // Oyuncu Profil Modalı
     val playerProf = selectedPlayerForProfile
     if (playerProf != null) {
-        val targetPlayer = if (playerProf.playerId == DemoData.ME) currentPlayer else (remotePlayers ?: DemoData.players).firstOrNull { it.id == playerProf.playerId } ?: Player(
+        val targetPlayer = if (playerProf.playerId == DemoData.ME) currentPlayer else (remotePlayers ?: playerFallback).firstOrNull { it.id == playerProf.playerId } ?: Player(
             id = playerProf.playerId,
             name = playerProf.name,
             area = if (remotePlayers == null) currentDistrict else "",
@@ -794,7 +796,7 @@ fun CompetitionScreen(
     if (selectedTeamForDetail != null) {
         val detailTeam = selectedTeamForDetail!!
         TeamDetailSheet(
-            players = remotePlayers ?: DemoData.players,
+            players = remotePlayers ?: playerFallback,
             team = detailTeam,
             currentPlayer = currentPlayer,
             myTeam = captainedTeams.firstOrNull { it.sport == detailTeam.sport && it.id != detailTeam.id },
@@ -879,7 +881,7 @@ fun CompetitionScreen(
         val fromT = teams.firstOrNull { it.id == ch.fromTeamId } ?: myTeam
         val toT = teams.firstOrNull { it.id == ch.toTeamId } ?: teams.firstOrNull()
         if (fromT != null && toT != null) MatchChallengeDetailSheet(
-            players = remotePlayers ?: DemoData.players,            challenge = ch,
+            players = remotePlayers ?: playerFallback,            challenge = ch,
             fromTeam = fromT,
             toTeam = toT,
             canRespond = !backendMode || toT.captainId == DemoData.ME,

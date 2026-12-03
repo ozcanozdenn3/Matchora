@@ -191,7 +191,9 @@ internal fun resolvePassportDisplayState(
     missionsOverride: List<Mission>?
 ): PassportDisplayState {
     if (!isLoggedIn) {
-        // Display-only sample: never reuse the identity, contact details or photo of a previous session.
+        // Backend connected: guests never see a fabricated athlete. Show the real (empty) guest profile.
+        if (liveMode) return PassportDisplayState(user.copy(phone = "", email = "", avatar = null), emptyList(), emptyList(), emptyList(), emptyList())
+        // Demo mode only: display-only sample, never reusing identity, contact details or photo of a previous session.
         val sample = DemoData.me.copy(
             name = "Deniz Yılmaz",
             city = user.city.ifBlank { "İstanbul" },
@@ -283,7 +285,7 @@ fun SportsPassportScreen(
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("SPORCU PASAPORTU", Modifier.weight(1f), fontSize = 10.sp, letterSpacing = 1.3.sp,
                                 fontWeight = FontWeight.Bold, color = Color(0xFFE1C49D), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            if (!isLoggedIn) MBadge("ÖRNEK", Color(0xFFE1C49D), Color(0xFF3E423E))
+                            if (!isLoggedIn) { if (!liveMode) MBadge("ÖRNEK", Color(0xFFE1C49D), Color(0xFF3E423E)) }
                             else if (activeProPlan != null) MBadge("PRO", Color(0xFFE1C49D), Color(0xFF3E423E))
                             if (isLoggedIn) {
                                 PassportIconAction(Icons.Rounded.QrCode2, "Dijital kart") { showQrPassSheet = true }
@@ -1152,11 +1154,12 @@ private fun PassportIconAction(icon: ImageVector, description: String, tint: Col
 
 @Composable
 private fun VerificationChip(label: String, verified: Boolean, onClick: (() -> Unit)?) {
-    val tint = if (verified) Color(0xFF9EDDC8) else Color(0xFFE1C49D)
+    // Pending/unverified = red call-to-action; verified = green confirmation.
+    val tint = if (verified) Color(0xFF4ADE9A) else Color(0xFFFF7A86)
     Surface(
         shape = RoundedCornerShape(8.dp),
-        color = if (verified) Color(0xFF8FE3CC).copy(alpha = .10f) else Color.White.copy(alpha = .06f),
-        border = BorderStroke(.6.dp, tint.copy(alpha = if (verified) .30f else .40f)),
+        color = tint.copy(alpha = .14f),
+        border = BorderStroke(.8.dp, tint.copy(alpha = .55f)),
         modifier = if (onClick != null) Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick) else Modifier
     ) {
         Row(Modifier.padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically,

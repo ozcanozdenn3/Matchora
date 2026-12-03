@@ -343,7 +343,7 @@ fun TeamDetailSheet(
                                     .background(Color(0xFFDCFCE7))
                                     .padding(horizontal = 6.dp, vertical = 2.dp)
                             ) {
-                                Text("Uyum %$teamFit", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF15803D))
+                                Text(if (matchCount > 0) "Uyum %$teamFit" else "Maç kaydı yok", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF15803D))
                             }
                         }
                         Spacer(modifier = Modifier.height(6.dp))

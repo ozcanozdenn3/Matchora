@@ -79,6 +79,11 @@ final class MatchoraAppDelegate: NSObject, UIApplicationDelegate, UNUserNotifica
         DeviceEventBridge.shared.updatePushToken(platform: "ios", token: deviceToken.map { String(format: "%02x", $0) }.joined())
     }
 
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        // Only a non-identifying error code is logged; registration is retried on the next app activation.
+        print("APNs registration failed, code: \((error as NSError).code)")
+    }
+
     func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable : Any], fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void) {
         if Auth.auth().canHandleNotification(userInfo) {
             completionHandler(.noData)

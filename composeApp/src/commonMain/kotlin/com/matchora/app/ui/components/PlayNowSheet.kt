@@ -757,7 +757,7 @@ fun PlayNowModalSheet(
                             MSegmentedControl(
                                 listOf(
                                     "1 · ${appText("Branşlar")}",
-                                    "2 · ${appText("Buluşma Özeti")}",
+                                    "2 · ${appText("Buluşma")}",
                                     "3 · ${appText("Tercihler")}"
                                 ),
                                 adStep,
@@ -1030,12 +1030,7 @@ fun PlayNowModalSheet(
                                     onValueChange = { adVenue = it; adVenueCustomized = true; adFormError = null },
                                     placeholder = "Saha adı veya açık adres",
                                     icon = Icons.Rounded.Stadium,
-                                    badgeText = if (adVenue.isNotBlank()) "Hazır" else "Konum",
-                                    suggestions = listOf(
-                                        "$adLocation Merkez Saha",
-                                        "$adCity Spor Kompleksi",
-                                        "$adLocation Açık Kort"
-                                    )
+                                    badgeText = if (adVenue.isNotBlank()) "Hazır" else "Konum"
                                 )
 
                                 if (listingIntent == ListingIntent.FIND_PLAYERS) {
@@ -1045,8 +1040,7 @@ fun PlayNowModalSheet(
                                         onValueChange = { adPosition = it; adPositionCustomized = true; adFormError = null },
                                         placeholder = "İstediğin pozisyonu veya rolü yaz",
                                         icon = Icons.Rounded.PersonSearch,
-                                        badgeText = if (adPosition.isNotBlank()) "Hazır" else "Kadro",
-                                        suggestions = positionsForSport(adSport).map { appUiText(it, languageTag) }
+                                        badgeText = if (adPosition.isNotBlank()) "Hazır" else "Kadro"
                                     )
                                 }
 
@@ -1092,8 +1086,7 @@ fun PlayNowModalSheet(
                                             onValueChange = { adPosition = it; adPositionCustomized = true; adFormError = null },
                                             placeholder = "İstediğin pozisyonu veya rolü yaz",
                                             icon = Icons.Rounded.PersonSearch,
-                                            badgeText = "Opsiyonel",
-                                            suggestions = positionsForSport(adSport).map { appUiText(it, languageTag) }
+                                            badgeText = "Opsiyonel"
                                         )
                                     }
                                 }
@@ -1144,7 +1137,7 @@ fun PlayNowModalSheet(
                                 placeholder = "0 ücretsiz",
                                 icon = Icons.Rounded.Toll,
                                 badgeText = if (adCostPerPlayer == "0" || adCostPerPlayer.isBlank()) "Ücretsiz" else "₺$adCostPerPlayer",
-                                suggestions = listOf("0", "150", "250", "350")
+                                badgeTint = if (adCostPerPlayer == "0" || adCostPerPlayer.isBlank()) MColors.Mint else MColors.BrandDeep
                             )
 
                             MFloatingDropdownBox("Katılım şekli", adApprovalRequired, listOf(true, false), { if (it) "Organizatör onayı ile" else "Doğrudan katılım" }, { adApprovalRequired = it }, icon = Icons.Rounded.HowToReg)
@@ -1378,15 +1371,25 @@ fun PlayNowModalSheet(
     if (showDraftClose) AlertDialog(
         onDismissRequest = { showDraftClose = false },
         title = { Text("İlan taslağı saklansın mı?") },
-        text = { Text("Girdiğin bilgilere daha sonra kaldığın yerden devam edebilirsin.") },
-        confirmButton = { TextButton(onClick = { if (persistDraft()) { showDraftClose = false; onDismiss() } }) { Text("Taslağı sakla") } },
-        dismissButton = { Row {
-            TextButton(onClick = { showDraftClose = false }) { Text("Düzenlemeye devam et") }
-            TextButton(onClick = {
-                try { draftStore.clear(); draftFinished = true; showDraftClose = false; onDismiss() }
-                catch (error: Exception) { showDraftClose = false; adFormError = error.message ?: "Taslak silinemedi." }
-            }) { Text("Vazgeç ve sil", color = MColors.Rose) }
-        } }
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Girdiğin bilgilere daha sonra kaldığın yerden devam edebilirsin.", style = MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.height(4.dp))
+                MButton("Taslağı sakla", {
+                    if (persistDraft()) { showDraftClose = false; onDismiss() }
+                }, modifier = Modifier.fillMaxWidth(), icon = Icons.Rounded.Check)
+                MButton("Düzenlemeye devam et", { showDraftClose = false }, isPrimary = false, modifier = Modifier.fillMaxWidth())
+                TextButton(
+                    onClick = {
+                        try { draftStore.clear(); draftFinished = true; showDraftClose = false; onDismiss() }
+                        catch (error: Exception) { showDraftClose = false; adFormError = error.message ?: "Taslak silinemedi." }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Vazgeç ve sil", color = MColors.Rose, fontWeight = FontWeight.SemiBold) }
+            }
+        },
+        confirmButton = {},
+        dismissButton = null
     )
     if (showAdMap) EventLocationPicker(
         initialPoint = adPoint ?: cityMapCenter(adCity), initialAddress = adVenue, city = adCity, district = adLocation,

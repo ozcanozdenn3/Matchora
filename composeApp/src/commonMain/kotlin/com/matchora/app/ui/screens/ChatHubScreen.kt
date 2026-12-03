@@ -1853,11 +1853,11 @@ private fun CreateMemoryPostSheet(
                                     area = selectedVenue.substringAfter(" · ", postDistrict),
                                     city = postCity,
                                     distanceKm = null,
-                                    caption = caption.trim().ifBlank { "Sahadan güzel bir anı! 🔥" },
+                                    caption = caption.trim(), // never publish a canned caption under the user's name
                                     matchScoreTag = scoreTag.trim().takeIf { it.isNotBlank() },
                                     timeAgo = "Şimdi",
-                                    likes = 1,
-                                    likedByMe = true,
+                                    likes = 0,
+                                    likedByMe = false,
                                     sceneTheme = selectedTheme,
                                     customBitmap = pickedBitmap, remoteUploadId = initialPost?.remoteUploadId,
                                     version = initialPost?.version ?: 1, status = if (initialPost?.status == "rejected") "pending" else "approved", approximateLocation = mapPoint

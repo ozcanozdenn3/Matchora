@@ -829,7 +829,7 @@ private fun ExploreMenuCard(
         shape = RoundedCornerShape(22.dp),
         color = Color.White,
         shadowElevation = if (selected) 9.dp else 7.dp,
-        border = BorderStroke(if (selected) 1.5.dp else 1.1.dp, borderBrush),
+        border = BorderStroke(if (selected) 2.dp else 1.1.dp, if (selected) MGradients.Mint else borderBrush),
         modifier = Modifier.fillMaxWidth()
     ) {
         Box(
@@ -840,38 +840,38 @@ private fun ExploreMenuCard(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(9.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(13.dp)
+                    horizontalArrangement = Arrangement.spacedBy(11.dp)
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(48.dp)
-                            .shadow(3.dp, RoundedCornerShape(15.dp))
-                            .clip(RoundedCornerShape(15.dp))
+                            .size(40.dp)
+                            .shadow(2.dp, RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(12.dp))
                             .background(
                                 Brush.linearGradient(
                                     listOf(Color(0xFFC89D66), bronze, Color(0xFF6A4B2F))
                                 )
                             )
-                            .border(1.1.dp, Color(0xFFF3DEC0), RoundedCornerShape(15.dp)),
+                            .border(1.dp, Color(0xFFF3DEC0), RoundedCornerShape(12.dp)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = icon,
                             contentDescription = null,
                             tint = Color.White,
-                            modifier = Modifier.size(22.dp)
+                            modifier = Modifier.size(19.dp)
                         )
                     }
 
                     Column(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -913,7 +913,7 @@ private fun ExploreMenuCard(
                         }
                         Text(
                             text = title,
-                            fontSize = 16.5.sp,
+                            fontSize = 15.5.sp,
                             fontWeight = FontWeight.ExtraBold,
                             color = MColors.Ink900,
                             maxLines = 1,
@@ -921,10 +921,10 @@ private fun ExploreMenuCard(
                         )
                         Text(
                             text = description,
-                            fontSize = 12.5.sp,
-                            lineHeight = 17.sp,
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
                             color = Color(0xFF475569),
-                            maxLines = 2,
+                            maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
@@ -933,14 +933,14 @@ private fun ExploreMenuCard(
                         shape = RoundedCornerShape(11.dp),
                         color = Color(0xFFF8F2E8),
                         border = BorderStroke(1.dp, Color(0xFFD8C09A)),
-                        modifier = Modifier.size(34.dp)
+                        modifier = Modifier.size(28.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.Rounded.ChevronRight,
                                 contentDescription = null,
                                 tint = bronzeDark,
-                                modifier = Modifier.size(19.dp)
+                                modifier = Modifier.size(16.dp)
                             )
                         }
                     }
@@ -968,13 +968,13 @@ private fun ExploreMenuCard(
                             border = BorderStroke(0.9.dp, Color(0xFFE4D5BF))
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.5.dp),
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
                                 Text(
                                     text = tag,
-                                    fontSize = 10.sp,
+                                    fontSize = 9.5.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = Color(0xFF334155),
                                     maxLines = 1,

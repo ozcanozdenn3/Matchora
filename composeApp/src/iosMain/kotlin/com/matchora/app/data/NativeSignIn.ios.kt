@@ -9,6 +9,7 @@ import platform.CoreCrypto.CC_SHA256
 import platform.CoreCrypto.CC_SHA256_DIGEST_LENGTH
 import platform.Foundation.*
 import platform.Security.SecRandomCopyBytes
+import platform.Security.errSecSuccess
 import platform.UIKit.*
 import platform.darwin.NSObject
 import kotlin.coroutines.resume
@@ -35,13 +36,16 @@ private fun resolveAppleAnchor(): UIWindow? {
 }
 
 private fun randomNonce(length: Int = 32): String {
-    val charset = "0123456789ABCDEFGHIJKLMNOPQRSTUVXYZabcdefghijklmnopqrstuvwxyz-._"
+    // Exactly 64 symbols so `and 63` maps every byte without modulo bias.
+    val charset = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-."
     val bytes = UByteArray(length)
-    bytes.usePinned { pinned ->
+    val status = bytes.usePinned { pinned ->
         SecRandomCopyBytes(null, length.toULong(), pinned.addressOf(0))
     }
+    // A zeroed nonce would be predictable; never continue without OS randomness.
+    check(status == errSecSuccess) { "Güvenli rastgele sayı üretilemedi." }
     return buildString(length) {
-        for (b in bytes) append(charset[(b.toInt() and 0xFF) % charset.length])
+        for (b in bytes) append(charset[b.toInt() and 63])
     }
 }
 
