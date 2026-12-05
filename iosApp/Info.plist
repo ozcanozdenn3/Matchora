@@ -7,7 +7,7 @@
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>CFBundleDevelopmentRegion</key>
-	<string>tr</string>
+	<string>en</string>
 	<key>CFBundleLocalizations</key>
 	<array>
 		<string>tr</string>
@@ -41,7 +41,7 @@
 	<key>CFBundleShortVersionString</key>
 	<string>1.1</string>
 	<key>CFBundleVersion</key>
-	<string>4</string>
+	<string>5</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIDeviceFamily</key>
@@ -96,9 +96,9 @@
 		<true/>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>Sporcu pasaportu, mesajlaşma veya saha anılarına fotoğraf çekmek için kameran kullanılır.</string>
+	<string>Use your camera to take photos for your athlete passport, chats, and match memories.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Yakınındaki maçları ve tesisleri bulmak için uygulamayı kullanırken konumuna erişilir.</string>
+	<string>Your location helps find nearby matches and sports facilities while you use the app.</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -121,9 +121,9 @@
 		</dict>
 	</array>
 	<key>NSCalendarsUsageDescription</key>
-	<string>Katıldığın maçı cihaz takvimine ekleyebilmek için takvim izni gerekir.</string>
+	<string>Allow calendar access to add matches you join to your device calendar.</string>
 	<key>NSCalendarsWriteOnlyAccessUsageDescription</key>
-	<string>Katıldığın maçı cihaz takvimine ekleyebilmek için takvim izni gerekir.</string>
+	<string>Allow Matchora to add matches you join to your device calendar.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>remote-notification</string>

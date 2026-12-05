@@ -30,6 +30,8 @@ export function configFromEnv(env = globalThis.process?.env ?? globalThis.Deno?.
     revenueCatGoogleProducts:parseJsonMap(env.REVENUECAT_GOOGLE_PRODUCT_IDS,'REVENUECAT_GOOGLE_PRODUCT_IDS'),
     revenueCatAuthorization: env.REVENUECAT_WEBHOOK_AUTHORIZATION,
     revenueCatProducts: parseJsonMap(env.REVENUECAT_PRODUCT_MAP,'REVENUECAT_PRODUCT_MAP'),
+    // Tokens credited once when an athlete creates their passport.
+    welcomeTokens: /^\d{1,5}$/.test(env.WELCOME_TOKENS ?? '') ? Number(env.WELCOME_TOKENS) : 80,
     devAuth: !production && env.DEV_AUTH_ENABLED === 'true',
     admins: new Set((env.ADMIN_SUBJECTS ?? '').split(',').map(s => s.trim()).filter(Boolean)),
     corsOrigins: new Set((env.CORS_ORIGINS ?? '').split(',').map(s => s.trim()).filter(Boolean)),

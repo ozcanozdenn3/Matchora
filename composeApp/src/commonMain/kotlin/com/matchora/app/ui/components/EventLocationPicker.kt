@@ -40,6 +40,8 @@ fun EventLocationPicker(initialPoint: EventGeoPoint?, initialAddress: String, ci
     }
     var locating by remember { mutableStateOf(false) }
     var locationError by remember { mutableStateOf<LocationOutcome.Failed?>(null) }
+    // Permission granted later in Settings: once a fix arrives the old error no longer applies.
+    LaunchedEffect(DeviceLocationState.current.value) { if (DeviceLocationState.current.value != null) locationError = null }
     val locate = rememberLocationRequester { result ->
         locating = false
         when (result) {

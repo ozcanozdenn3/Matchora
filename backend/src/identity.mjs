@@ -42,7 +42,7 @@ export const identityHandlers = {
       skills: fields.skills.map(skill => ({ ...skill, rating: archive[skill.sport]?.rating ?? 1000,
         wonMatches: archive[skill.sport]?.wonMatches ?? 0, verifiedMatches: archive[skill.sport]?.verifiedMatches ?? 0, winRate: archive[skill.sport]?.winRate ?? 0, localRank: null })) };
     await ctx.db.run('INSERT INTO profiles(user_id,payload,version,updated_at) VALUES(?,?,1,?) ON CONFLICT(user_id) DO UPDATE SET payload=?,version=profiles.version+1,updated_at=?', [ctx.actor.id, encode(next), ctx.now, encode(next), ctx.now]);
-    await reward(ctx, ctx.actor.id, 'welcome', 20);
+    await reward(ctx, ctx.actor.id, 'welcome', ctx.config?.welcomeTokens ?? 80);
     if (fields.bio && fields.availability.length && fields.dominantSide) await reward(ctx, ctx.actor.id, 'passport_complete', 20);
     await audit(ctx, 'profile.save', ctx.actor.id); return { profile: next, version: old ? old.version + 1 : 1 };
   },
@@ -76,6 +76,10 @@ export const identityHandlers = {
     keys(p, ['subject','message','category']); const requestId = id();
     const category = choice(p.category, ['Teknik sorun','Hesap','Ödeme','Maç ve güvenlik','Fotoğraf doğrulaması'], 'Kategori');
     const subject = text(p.subject,'Başlık',3,100), message = text(p.message,'Açıklama',10,1000);
+    if (category === 'Fotoğraf doğrulaması') {
+      const uploadId = /^İnceleme için fotoğraf: ([a-f0-9-]{36})$/.exec(message)?.[1]; ensure(uploadId, 400, 'INVALID_INPUT', 'Fotoğraf sana ait olmalı.');
+      const upload = await row(ctx, 'uploads', 'id', uploadId); ensure(upload.owner_id === ctx.actor.id, 403, 'FORBIDDEN', 'Fotoğraf sana ait olmalı.');
+    }
     await ctx.db.run('INSERT INTO support_requests(id,user_id,category,subject,message,status,created_at) VALUES(?,?,?,?,?,?,?)', [requestId, ctx.actor.id, category, subject, message, 'open', ctx.now]);
     const senderRow = await ctx.db.get('SELECT payload FROM profiles WHERE user_id=?', [ctx.actor.id]);
     const senderName = senderRow ? json(senderRow.payload).name : 'Bir sporcu';
@@ -106,11 +110,15 @@ export const identityHandlers = {
   'account.delete.cancel': async (ctx,p) => { keys(p,[]); await ctx.db.run("UPDATE deletion_requests SET status='cancelled' WHERE user_id=? AND status='pending'",[ctx.actor.id]); return {status:'cancelled'}; },
   'notification.read': async (ctx,p) => { keys(p,['notificationId']); if (p.notificationId) await ctx.db.run('UPDATE notifications SET read_at=? WHERE id=? AND user_id=?',[ctx.now,p.notificationId,ctx.actor.id]); else await ctx.db.run('UPDATE notifications SET read_at=? WHERE user_id=? AND read_at IS NULL',[ctx.now,ctx.actor.id]); return {read:true}; },
   'device.register': async (ctx,p) => {
-    keys(p,['platform','token','languageTag']); const platform = choice(p.platform,['ios','android'],'Platform'), token = text(p.token,'Cihaz tokenı',16,4096);
+    keys(p,['platform','token','languageTag','timeZone']); const platform = choice(p.platform,['ios','android'],'Platform'), token = text(p.token,'Cihaz tokenı',16,4096);
     const languageTag = choice(p.languageTag ?? 'tr-TR', ['tr-TR','en-US','es-ES','pt-BR','de-DE','fr-FR','it-IT','ar','ja-JP','zh-Hans','hi-IN','id-ID','ko-KR','nl-NL','ru-RU'], 'Dil');
     const old = await ctx.db.get('SELECT * FROM push_devices WHERE token=?',[token]);
-    if (old) await ctx.db.run('UPDATE push_devices SET user_id=?,platform=?,language_tag=?,updated_at=? WHERE id=?',[ctx.actor.id,platform,languageTag,ctx.now,old.id]);
-    else await ctx.db.run('INSERT INTO push_devices(id,user_id,platform,token,language_tag,updated_at) VALUES(?,?,?,?,?,?)',[id(),ctx.actor.id,platform,token,languageTag,ctx.now]); return {registered:true};
+    const family = ctx.actor.sessionFamily ?? null;
+    // IANA zone of the device (e.g. Europe/Berlin); quiet hours are applied on that clock. Anything unrecognised is dropped.
+    let timeZone = null;
+    if (typeof p.timeZone === 'string' && p.timeZone.length <= 64) { try { new Intl.DateTimeFormat('en-GB', { timeZone: p.timeZone }); timeZone = p.timeZone; } catch { timeZone = null; } }
+    if (old) await ctx.db.run('UPDATE push_devices SET user_id=?,platform=?,language_tag=?,session_family=?,time_zone=COALESCE(?,time_zone),updated_at=? WHERE id=?',[ctx.actor.id,platform,languageTag,family,timeZone,ctx.now,old.id]);
+    else await ctx.db.run('INSERT INTO push_devices(id,user_id,platform,token,language_tag,session_family,time_zone,updated_at) VALUES(?,?,?,?,?,?,?,?)',[id(),ctx.actor.id,platform,token,languageTag,family,timeZone,ctx.now]); return {registered:true};
   },
   'device.remove': async(ctx,p)=>{ keys(p,['token']); await ctx.db.run('DELETE FROM push_devices WHERE token=? AND user_id=?',[p.token,ctx.actor.id]); return {removed:true}; }
 };

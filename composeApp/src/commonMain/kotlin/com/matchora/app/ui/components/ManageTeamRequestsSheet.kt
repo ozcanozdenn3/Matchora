@@ -248,7 +248,7 @@ fun ManageTeamRequestsSheet(
             name = player.name,
             initials = player.initials,
             rating = player.rating,
-            rank = 1,
+            rank = 0,
             player = player,
             sport = team.sport,
             onDismiss = { selectedPlayerProfile = null },

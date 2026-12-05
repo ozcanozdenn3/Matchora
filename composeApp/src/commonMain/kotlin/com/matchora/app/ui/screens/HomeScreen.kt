@@ -259,9 +259,11 @@ fun HomeScreen(
                         Box(Modifier.fillMaxWidth()) {
                             fun submitLookup() {
                                 requireAccount {
-                                    val id = eventInvitationId(invitationId, preview = true) ?: invitationId.trim().removePrefix("#").takeIf { it.isNotBlank() }
+                                    val pasted = invitationId.trim()
+                                    val id = eventInvitationId(pasted, preview = true) ?: pasted.removePrefix("#").takeIf { it.isNotBlank() && !it.startsWith("matchora://") }
                                     if (id == null) invitationError = "Geçerli bir ilan, turnuva, kulüp veya tesis ID’si gir."
-                                    else { invitationError = null; onFindEventById(id) }
+                                    // A link keeps its type and invitation code, so it is handed over whole.
+                                    else { invitationError = null; onFindEventById(if (pasted.startsWith("matchora://")) pasted else id) }
                                 }
                             }
                             OutlinedTextField(

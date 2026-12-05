@@ -138,7 +138,7 @@ test('a stale push worker cannot overwrite a successor claim after a provider re
 
 test('daily push quota counts actual delivery dates for yesterday backlog and concurrent claims', async t => {
   const f = await fixture(t); await queuedPushes(f, 3, 1);
-  await f.store.run('UPDATE outbox SET created_at=?', [f.clock() - 86400000]);
+  await f.store.run('UPDATE outbox SET created_at=?', [f.clock() - 2 * 3600000]);
   let delivered = 0, overlapping = false;
   t.mock.method(globalThis, 'fetch', async () => {
     delivered++;
@@ -148,9 +148,24 @@ test('daily push quota counts actual delivery dates for yesterday backlog and co
   await runJobs(f.service); await runJobs(f.service);
   assert.equal(delivered, 1);
   assert.equal((await f.store.get("SELECT COUNT(*) AS n FROM outbox WHERE status='delivered' AND delivered_at=?", [f.clock()])).n, 1);
+  // Pushes over the daily cap are dropped (they stay in the in-app feed) instead of arriving a day late.
+  assert.equal((await f.store.get("SELECT COUNT(*) AS n FROM outbox WHERE status='skipped'")).n, 2);
   f.advance(86400000); await runJobs(f.service);
+  assert.equal(delivered, 1);
+  assert.equal((await f.store.get("SELECT COUNT(*) AS n FROM outbox WHERE status='pending'")).n, 0);
+});
+
+test('a push that waited longer than twelve hours is dropped, and urgent pushes ignore the daily cap', async t => {
+  const f = await fixture(t); await queuedPushes(f, 2, 1);
+  await f.store.run("UPDATE outbox SET created_at=? WHERE payload LIKE '%Duyuru 0%'", [f.clock() - 13 * 3600000]);
+  f.advance(1000); // claim order is by creation time; keep the cancellation last so the cap is already used
+  await notify({ db: f.store, now: f.clock() }, f.host.id, 'matches', 'Maç iptal edildi', 'Teslimat testi', 'PASSPORT', '', 'cancel:critical-push');
+  let delivered = 0;
+  t.mock.method(globalThis, 'fetch', async () => { delivered++; return { ok: true }; });
+  await runJobs(f.service);
+  // The stale one is skipped; the fresh one uses the single daily slot; the cancellation still goes out.
   assert.equal(delivered, 2);
-  assert.equal((await f.store.get("SELECT COUNT(*) AS n FROM outbox WHERE status='pending'")).n, 1);
+  assert.equal((await f.store.get("SELECT COUNT(*) AS n FROM outbox WHERE status='skipped'")).n, 1);
 });
 
 test('delivery metadata migration can be reapplied without losing queue state', async t => {

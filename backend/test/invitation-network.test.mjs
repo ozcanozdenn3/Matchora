@@ -58,14 +58,25 @@ test('ID lookup over HTTP preserves private membership and approval, full and ca
   const id = (await f.cmd(f.host, 'event.create', f.event({ capacity: 3, approvalRequired: true }))).result.id;
   assert.equal((await fetch(`${base}/v1/events/${id}?city=Ankara`)).status, 200);
   await assert.rejects(f.cmd(f.guest, 'event.join', { eventId: id }), fails('APPROVAL_REQUIRED'));
-  // Doğrudan davet bypass: davet koduna veya invitationId'ye sahip olan katılımcı onaysız doğrudan katılır
-  await f.cmd(f.guest, 'event.join', { eventId: id, bypassApproval: true, invitationId: id });
+  // The public event id or a client flag never skips approval; only the organizer's secret invitation code does.
+  await assert.rejects(f.cmd(f.guest, 'event.join', { eventId: id, bypassApproval: true, invitationId: id }), fails('APPROVAL_REQUIRED'));
+  await assert.rejects(f.cmd(f.guest, 'event.join', { eventId: id, invitationCode: 'WRONG123' }), fails('APPROVAL_REQUIRED'));
+  const inviteCode = (await f.service.event(f.host, id)).inviteCode;
+  assert.match(inviteCode, /^[A-F0-9]{8}$/);
+  assert.equal((await f.service.event(f.guest, id)).inviteCode, undefined);
+  assert.equal((await (await fetch(`${base}/v1/events/${id}`)).json()).inviteCode, undefined);
+  assert.equal((await f.service.event(f.guest, id, inviteCode)).inviteValid, true);
+  assert.equal((await f.service.event(f.guest, id, 'WRONG123')).inviteValid, false);
+  // The short code printed in share texts (ILN- plus the last six characters of the id) resolves the same listing.
+  assert.equal((await (await fetch(`${base}/v1/events/ILN-${id.replaceAll('-', '').slice(-6).toUpperCase()}`)).json()).id, id);
+  await f.cmd(f.guest, 'event.join', { eventId: id, invitationCode: inviteCode.toLowerCase() });
   assert.ok((await f.service.bootstrap(f.guest)).joinedEventIds.includes(id));
   const request = (await f.cmd(f.other, 'event.request', { eventId: id })).result.id;
   await f.cmd(f.host, 'event.request.review', { requestId: request, approve: true });
   const extra = (await f.cmd(f.host, 'event.create', f.event({ capacity: 2, approvalRequired: true }))).result.id;
-  await f.cmd(f.guest, 'event.join', { eventId: extra, bypassApproval: true });
-  await assert.rejects(f.cmd(f.other, 'event.join', { eventId: extra, bypassApproval: true }), fails('EVENT_FULL'));
+  const extraCode = (await f.service.event(f.host, extra)).inviteCode;
+  await f.cmd(f.guest, 'event.join', { eventId: extra, invitationCode: extraCode });
+  await assert.rejects(f.cmd(f.other, 'event.join', { eventId: extra, invitationCode: extraCode }), fails('EVENT_FULL'));
   const version = (await f.service.event(f.host, id)).version;
   await f.cmd(f.host, 'event.transition', { eventId: id, expectedVersion: version, status: 'CANCELLED' });
   await assert.rejects(f.cmd(f.other, 'event.request', { eventId: id }), fails('EVENT_CLOSED'));

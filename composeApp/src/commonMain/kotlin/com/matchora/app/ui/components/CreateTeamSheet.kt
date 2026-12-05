@@ -36,6 +36,8 @@ import com.matchora.app.ui.theme.MColors
 // Kaptan takım kurarken branşı, bölgeyi, armada rengini ve oyuncu alım kuralını belirler.
 // ═══════════════════════════════════════════════════════════════════════════════
 
+internal const val TEAM_CREATION_FEE = 50
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CreateTeamSheet(
@@ -263,9 +265,14 @@ fun CreateTeamSheet(
             // Takımı Kur Butonu
             item {
                 CreationFormNotice(form)
+                val tokenBalance = LocalTokenBalance.current
+                val requestTokens = LocalRequestTokens.current
+                val needsTokens = tokenBalance < TEAM_CREATION_FEE && !form.hasAttempt
+                TokenCostNotice(TEAM_CREATION_FEE, tokenBalance, "Kulüp kurma ücreti. Kulüp kurulduğunda tahsil edilir.", Modifier.padding(bottom = 10.dp))
                 MButton(
-                    text = if (form.busy) "Kulübün kaydediliyor…" else "Kulübü kur ve devam et",
+                    text = if (form.busy) "Kulübün kaydediliyor…" else if (needsTokens) "Token yükle · $TEAM_CREATION_FEE TKN gerekli" else "Kulübü kur · $TEAM_CREATION_FEE TKN",
                     onClick = {
+                        if (needsTokens) { requestTokens(); return@MButton }
                         if (teamName.isNotBlank()) {
                             val newTeam = TeamProfile(
                                 id = "team_${teamName.hashCode().toUInt().toString(16)}",
@@ -299,7 +306,7 @@ fun CreateTeamSheet(
                     },
                     modifier = Modifier.fillMaxWidth(),
                     icon = Icons.Rounded.Shield,
-                    enabled = !form.busy && teamName.trim().length >= 3
+                    enabled = !form.busy && (needsTokens || teamName.trim().length >= 3)
                 )
             }
         }

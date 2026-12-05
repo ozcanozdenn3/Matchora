@@ -231,7 +231,7 @@ fun AccountSettingsSheet(privacy: PrivacyPrefs, onPrivacy: (PrivacyPrefs) -> Uni
                 )
             }
         }
-        TextButton(onClick = { confirmDelete = true }, modifier = Modifier.fillMaxWidth(), enabled = if (repository?.enabled == true) !pendingDeletion else !deletionRequested) { Text(if (pendingDeletion || deletionRequested) "Hesap silme talebi kaydedildi" else "Hesabımı silmek istiyorum", color = MColors.Rose) }
+        TextButton(onClick = { confirmDelete = true }, modifier = Modifier.fillMaxWidth(), enabled = if (repository?.enabled == true) !pendingDeletion else !deletionRequested) { Text(if (pendingDeletion || (repository?.enabled != true && deletionRequested)) "Hesap silme talebi kaydedildi" else "Hesabımı silmek istiyorum", color = MColors.Rose) }
         if (pendingDeletion) TextButton(onClick = { deletionScope.launch {
             runCatching { repository?.command("account.delete.cancel", com.matchora.app.data.apiPayload(), repository.requestKey("cancel-deletion")) }
                 .onSuccess { toastNotifier?.invoke("Hesap silme talebi geri çekildi", "↩️") }
@@ -366,7 +366,9 @@ fun MatchResultSheet(event: SportEvent, result: MatchResultDraft?, canSubmit: Bo
         RatingStatusCard(event.id)
         if (result != null && !editingPending) {
             MFeatureHeader("${result.homeScore} – ${result.awayScore}", when { result.status == "verified" -> "Sonuç doğrulandı"; result.status == "rejected" -> "Sonuç reddedildi"; result.disputed -> "İtiraz kaydı var · inceleme bekleniyor"; else -> "Sonuç bildirildi · doğrulama bekleniyor" }, Icons.Rounded.Scoreboard)
-            if (onConfirm != null && result.status == "pending" && result.submittedBy != DemoData.ME && meOnOpposingSide && isCheckedIn) MButton("Skoru onaylıyorum", onConfirm, icon = Icons.Rounded.Verified)
+            if (onConfirm != null && result.status == "pending" && result.submittedBy != DemoData.ME && meOnOpposingSide && isCheckedIn && (result.disputeUntil == null || kotlinx.datetime.Clock.System.now().toEpochMilliseconds() <= result.disputeUntil)) MButton("Skoru onaylıyorum", onConfirm, icon = Icons.Rounded.Verified)
+            if (backendMode && result.status == "pending" && result.disputeUntil != null && kotlinx.datetime.Clock.System.now().toEpochMilliseconds() > result.disputeUntil)
+                Text("Onay süresi doldu; sonuç operatör incelemesini bekliyor.", style = MaterialTheme.typography.bodySmall, color = MColors.Ink500)
             if (result.status == "pending" && result.submittedBy == DemoData.ME && canSubmit) {
                 MPillActionButton("Skoru düzenle", { editingPending = true }, icon = Icons.Rounded.Edit, tone = MPillTone.NEUTRAL, compact = true)
             }

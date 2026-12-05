@@ -222,10 +222,23 @@ fun BackendTeamActions(team: TeamProfile, players: List<Player>) {
     )
     if (manageMembers) AlertDialog(onDismissRequest = { manageMembers = false }, title = { Text("Takım kadrosu") }, text = {
         Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
-            players.filter { it.id in team.memberIds && it.id != DemoData.ME }.forEach { player -> Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(player.name, Modifier.weight(1f))
-                TextButton(onClick = { removeMember = player }) { Text("Çıkar", color = MColors.Rose) }
-            } }
+            players.filter { (it.id in team.memberIds || it.id in team.substituteIds || it.id == team.coCaptainId) && it.id != DemoData.ME }.forEach { player ->
+                val isCoCaptain = player.id == team.coCaptainId
+                val isSubstitute = player.id in team.substituteIds
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    UserText(player.name, Modifier.weight(1f))
+                    TextButton(onClick = { removeMember = player }) { Text("Çıkar", color = MColors.Rose) }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(isCoCaptain, {
+                        command("team.update", apiPayload("teamId" to team.id, "expectedVersion" to team.version, "coCaptainId" to if (isCoCaptain) null else player.id))
+                    }, label = { Text("⭐ Yardımcı Kaptan") })
+                    FilterChip(isSubstitute, {
+                        command("team.update", apiPayload("teamId" to team.id, "expectedVersion" to team.version,
+                            "substituteIds" to if (isSubstitute) team.substituteIds - player.id else team.substituteIds + player.id))
+                    }, label = { Text("Yedek") })
+                }
+            }
             if (team.memberIds.size < 2) Text("Takımda başka sporcu yok.")
             val removed = snapshot?.a("removedTeamMembers")?.filter { it.s("team_id") == team.id }.orEmpty()
             if (removed.isNotEmpty()) Text("Çıkarılan sporcular", style = MaterialTheme.typography.titleSmall)
@@ -345,18 +358,27 @@ fun BackendCommunityActions(community: CommunityInfo, onArchived: () -> Unit = {
     removalTarget?.let { id -> AlertDialog(onDismissRequest = { removalTarget = null }, title = { Text("Üye çıkarılsın mı?") }, text = { Text("Üyelik ve gelecekteki özel maçlara katılımı kapanacak; ilgili taahhütler iade edilecek.") }, confirmButton = { TextButton(onClick = { command("community.member.remove", apiPayload("communityId" to community.id, "userId" to id)); removalTarget = null }) { Text("Üyeyi çıkar", color = MColors.Rose) } }, dismissButton = { TextButton(onClick = { removalTarget = null }) { Text("Vazgeç") } }) }
     var transferTarget by remember { mutableStateOf<JsonObject?>(null) }
     var memberQuery by remember(transfer, invite) { mutableStateOf("") }
+    var directoryMatches by remember(invite) { mutableStateOf<List<JsonObject>>(emptyList()) }
+    LaunchedEffect(invite, memberQuery) {
+        val term = memberQuery.trim()
+        if (!invite || term.length < 2) { directoryMatches = emptyList(); return@LaunchedEffect }
+        kotlinx.coroutines.delay(350)
+        directoryMatches = try { backend.searchPlayers(term).a("items") }
+        catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+        catch (_: Exception) { emptyList() }
+    }
     if (transfer || invite) {
         val members = snapshot?.a("ownedCommunityMembers")?.filter { it.s("community_id") == community.id }?.map { it.s("user_id") }.orEmpty()
-        val options = players.filter {
+        val options = (players.filter {
             it.s("id") != backend.userId &&
                 (if (transfer) it.s("id") in members else it.s("id") !in members) &&
                 (memberQuery.isBlank() || it.s("name").contains(memberQuery.trim(), ignoreCase = true))
-        }
+        } + (if (invite) directoryMatches.filter { it.s("id") != backend.userId && it.s("id") !in members } else emptyList())).distinctBy { it.s("id") }
         AlertDialog(onDismissRequest = { transfer = false; invite = false }, title = { Text(if (transfer) "Yeni yöneticiyi seç" else "Sporcu davet et") }, text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 MPremiumTextField(memberQuery, { memberQuery = it.take(60) }, label = "Sporcu ara")
                 Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
-                    if (options.isEmpty()) Text("Uygun sporcu bulunamadı.")
+                    if (options.isEmpty()) Text(if (invite && memberQuery.trim().length < 2) "Sporcu bulmak için en az 2 harf yaz." else "Uygun sporcu bulunamadı.")
                     options.take(40).forEach { player ->
                         TextButton(onClick = {
                             if (transfer) {
@@ -366,7 +388,7 @@ fun BackendCommunityActions(community: CommunityInfo, onArchived: () -> Unit = {
                                 command("community.invite", apiPayload("communityId" to community.id, "userId" to player.s("id")))
                                 invite = false
                             }
-                        }) { Text(player.s("name")) }
+                        }) { UserText(player.s("name")) }
                     }
                 }
             }
@@ -471,8 +493,6 @@ fun BackendTournamentActions(tournament: TournamentInfo) {
             MPremiumTextField(editDates, { editDates = it.take(80) }, label = "Tarih aralığı")
             VenueChoiceField("Tesis / saha", editVenue, { editVenue = it.take(160) }, liveVenueOptions, tournament.city)
             MPremiumTextField(editRequirement, { editRequirement = it.take(300) }, label = "Katılım şartı & kurallar")
-            MPremiumTextField(editPrizeToken, { editPrizeToken = it.take(80) }, label = "Token ödülü")
-            MPremiumTextField(editPrizeCash, { editPrizeCash = it.take(80) }, label = "Ek ödül")
             MPremiumTextField(editFeeNote, { editFeeNote = it.take(200) }, label = "Ödül & katılım notu")
         } }, confirmButton = { TextButton(enabled = editName.trim().length >= 3 && editDates.trim().length >= 2, onClick = {
             editing = false

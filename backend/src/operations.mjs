@@ -209,6 +209,18 @@ export const operationHandlers = {
     await ctx.db.run("UPDATE outbox SET status='pending',attempts=0,next_at=? WHERE id=?", [ctx.now, job.id]);
     await audit(ctx, 'admin.outbox.retry', job.id); return { queued: true };
   },
+  'admin.outbox.discard': async (ctx, p) => {
+    adminRequired(ctx); keys(p, ['outboxId']); const job = await row(ctx, 'outbox', 'id', p.outboxId);
+    ensure(job.status === 'failed', 409, 'INVALID_STATE', 'Yalnız başarısız bildirim kapatılabilir.');
+    await ctx.db.run("UPDATE outbox SET status='skipped' WHERE id=?", [job.id]);
+    await audit(ctx, 'admin.outbox.discard', job.id); return { discarded: true };
+  },
+  'admin.outbox.discard_all': async (ctx, p) => {
+    adminRequired(ctx); keys(p, []);
+    const result = await ctx.db.run("UPDATE outbox SET status='skipped' WHERE status='failed'");
+    await audit(ctx, 'admin.outbox.discard_all', ctx.requestKey, { discarded: result.changes ?? 0 });
+    return { discarded: result.changes ?? 0 };
+  },
   'admin.outbox.retry_all': async (ctx, p) => {
     adminRequired(ctx); keys(p, []);
     const result = await ctx.db.run("UPDATE outbox SET status='pending',attempts=0,next_at=? WHERE status='failed'", [ctx.now]);

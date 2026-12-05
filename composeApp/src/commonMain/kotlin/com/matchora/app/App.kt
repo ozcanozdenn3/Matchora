@@ -52,14 +52,35 @@ import kotlinx.coroutines.launch
 private var nextIdCounter = 1000L
 private fun nextUniqueId(prefix: String = "id"): String = "${prefix}_${++nextIdCounter}"
 
-private fun adminTabForAlert(title: String, body: String): Int {
-    val text = "$title $body".lowercase()
+/**
+ * Operations the server accepts while a new terms version is still unaccepted (its `exitOperations` list): leaving,
+ * cancelling, deleting, reporting, support and privacy. They must not be parked behind the legal review sheet.
+ */
+private val legalExemptOperations = setOf(
+    "legal.accept", "account.delete", "account.delete.cancel", "account.session.revoke", "support.create", "report.create",
+    "preferences.save", "device.remove", "device.register", "notification.read", "notification.clear", "chat.read",
+    "chat.delete", "chat.clear", "message.hide", "message.delete", "event.leave", "event.member.remove",
+    "event.request.cancel", "booking.cancel", "team.leave", "team.archive", "community.archive", "venue.archive",
+    "venue.application.withdraw", "team.request.cancel", "community.leave", "tournament.withdraw", "challenge.cancel",
+    "memory.delete", "venue.review.delete", "user.block", "booking.refund.record", "booking.complete", "tournament.cancel",
+    "community.invite.decline"
+)
+private fun allowedBeforeLegalAcceptance(operation: String, payload: JsonObject): Boolean =
+    operation in legalExemptOperations || (operation == "event.transition" && payload.s("status") == "CANCELLED")
+
+/** Admin alert titles come from a closed server-side set; route on the title only (bodies are free text). Returns tab to sub-list. */
+private fun adminTargetForAlert(title: String): Pair<Int, Int> {
+    val text = title.lowercase()
     return when {
-        "fotoğraf" in text || "destek" in text -> 0
-        "şikâyet" in text || "anı" in text || "yayından" in text -> 1
-        "tesis" in text || "skor" in text || "itiraz" in text || "değerlendirme" in text -> 2
-        "kimlik" in text || "silme" in text || "hata" in text -> 3
-        else -> 0
+        "fotoğraf doğrulama" in text -> 0 to 1
+        "destek talebi" in text -> 0 to 2
+        "şikâyet" in text -> 1 to 1
+        "anı" in text && "inceleme" in text -> 1 to 2
+        "tesis başvurusu" in text -> 2 to 1
+        "tesis değerlendirmesi" in text -> 2 to 2
+        "skor itirazı" in text -> 2 to 3
+        "hesap silme" in text || "kimlik silme" in text -> 3 to 0
+        else -> 0 to 1
     }
 }
 
@@ -159,12 +180,13 @@ private fun MainAppShell(
     var networkTargetId by remember { mutableStateOf<String?>(null) }
     val persistedRegion = remember {
         loadPersistedRegionSelection()?.also { saved ->
-            if (saved.isGps && saved.latitude != null && saved.longitude != null && DeviceLocationState.current.value == null) {
+            if (saved.isGps && saved.latitude != null && saved.longitude != null && DeviceLocationState.current.value == null && hasForegroundLocationPermission()) {
                 DeviceLocationState.current.value = DeviceLocation(
                     saved.latitude,
                     saved.longitude,
                     canonicalTurkishCityName(saved.city),
-                    canonicalTurkishDistrictName(saved.district)
+                    canonicalTurkishDistrictName(saved.district),
+                    capturedAt = 0L
                 )
             }
         }
@@ -289,6 +311,7 @@ private fun MainAppShell(
     var showVenueOperator by remember { mutableStateOf(false) }
     var showModeration by remember { mutableStateOf(false) }
     var adminTab by remember { mutableIntStateOf(0) }
+    var adminFocus by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var adminRefreshSignal by remember { mutableIntStateOf(0) }
     val isAdminAccount = backend.enabled && backend.authenticated && !sessionLeaving && (live?.wire?.s("role") == "admin" || authWire?.s("role") == "admin")
     val isAdminSession = isAdminAccount && authWire?.b("legalAcceptanceRequired") != true
@@ -377,6 +400,7 @@ private fun MainAppShell(
     // Dialog & Modal State
     var selectedDetailEvent by remember { mutableStateOf<SportEvent?>(null) }
     var directInvitedEventId by remember { mutableStateOf<String?>(null) }
+    var directInviteCode by remember { mutableStateOf<String?>(null) }
     var tournamentTeamChoice by remember { mutableStateOf<Pair<TournamentInfo, Boolean>?>(null) }
     var selectedDetailPlayers by remember { mutableStateOf<List<Player>>(emptyList()) }
     var previewRemovedEventMembers by remember { mutableStateOf<Map<String, Set<String>>>(emptyMap()) }
@@ -463,7 +487,8 @@ private fun MainAppShell(
     }
 
     fun remote(operation: String, payload: JsonObject, silent: Boolean = false, after: (JsonObject) -> Unit = {}): Boolean {
-        if (sessionLeaving || !isLoggedIn || !hasCompletedPassport || authWire?.b("legalAcceptanceRequired") == true) { pendingAccountAction = { remote(operation, payload, silent, after) }; showAuthSheet = true; return true }
+        val legalPending = authWire?.b("legalAcceptanceRequired") == true && !allowedBeforeLegalAcceptance(operation, payload)
+        if (sessionLeaving || !isLoggedIn || !hasCompletedPassport || legalPending) { pendingAccountAction = { remote(operation, payload, silent, after) }; showAuthSheet = true; return true }
         if (!backend.enabled) return false
         val key = backend.requestKey(operation)
         lateinit var execute: () -> Unit
@@ -476,7 +501,9 @@ private fun MainAppShell(
                     after(result)
                     backendRetry = null
                     if (!silent && currentToast?.id == toastBefore) {
-                        defaultOperationToast(operation, payload)?.let { (msg, emoji) -> showToast(msg, emoji) }
+                        // The server answers invited=false when the athlete is already on the roster or already invited.
+                        if (operation == "team.invite" && !result.b("invited", true)) showToast("Bu sporcu zaten kadroda ya da daveti bekliyor", "ℹ️")
+                        else defaultOperationToast(operation, payload)?.let { (msg, emoji) -> showToast(msg, emoji) }
                     }
                     if (operation in listOf("event.join", "event.create", "booking.create")) requestNotifications()
                 }
@@ -677,9 +704,11 @@ private fun MainAppShell(
             catch (_: Exception) { /* Login stays locked; explicit sign-in displays retryable errors. */ }
         }
     }
-    fun openEventById(eventId: String, grantDirectInvite: Boolean = false) {
-        if (sessionLeaving || !isLoggedIn || !hasCompletedPassport || authWire?.b("legalAcceptanceRequired") == true) { requireAccount { openEventById(eventId, grantDirectInvite) }; return }
-        val clean = eventId.trim().removePrefix("#")
+    fun openEventById(eventId: String, inviteCode: String? = null) {
+        if (sessionLeaving || !isLoggedIn || !hasCompletedPassport || authWire?.b("legalAcceptanceRequired") == true) { requireAccount { openEventById(eventId, inviteCode) }; return }
+        // The organizer's private code rides on the pasted code or the link; the server decides whether it is genuine.
+        val inviteSecret = inviteCode?.takeIf { it.isNotBlank() } ?: eventInviteSecret(eventId)
+        val clean = eventLookupCode(eventId)
 
         // 1. Önce Turnuva eşleşmesini kontrol et (#TRN-... veya turnuva ID)
         val matchedTournament = tournaments.firstOrNull {
@@ -744,33 +773,57 @@ private fun MainAppShell(
         // 5. İlan eşleşmesini kontrol et (#ILN-... veya tam maç ID)
         val matchedEvent = events.firstOrNull { matchesEventInviteCode(it.id, clean) }
         val targetEventId = matchedEvent?.id ?: clean
-        if (matchedEvent != null) {
-            if (grantDirectInvite) directInvitedEventId = matchedEvent.id
+        // Without a server there is nothing to check the code against; the preview accepts any well-formed one.
+        val previewInvite = !backend.enabled && inviteSecret != null
+        if (matchedEvent != null && (inviteSecret == null || !backend.enabled)) {
+            if (previewInvite) { directInvitedEventId = matchedEvent.id; directInviteCode = inviteSecret }
             selectedDetailEvent = matchedEvent
-            showToast(if (grantDirectInvite) "🎟️ ${matchedEvent.title} bulundu · Özel davet onaylandı!" else "⚽ ${matchedEvent.title} açıldı", if (grantDirectInvite) "✅" else "🎟️")
+            showToast(if (previewInvite) "🎟️ ${matchedEvent.title} bulundu · Özel davet onaylandı!" else "⚽ ${matchedEvent.title} açıldı", if (previewInvite) "✅" else "🎟️")
             return
         }
 
-        if (!backend.enabled) { showToast("Bu ID ile eşleşen bir maç, turnuva, kulüp veya tesis bulunamadı", "ℹ️"); return }
+        if (!backend.enabled || !com.matchora.app.data.isEventLookupId(targetEventId)) { showToast("Bu ID ile eşleşen bir maç, turnuva, kulüp veya tesis bulunamadı", "ℹ️"); return }
         demoScope.launch {
             backendBusy++
             try {
-                val detail = backend.eventDetails(targetEventId)
+                val detail = backend.eventDetails(targetEventId, inviteSecret)
                 val parsed = BackendSnapshot(apiPayload("userId" to backend.userId, "events" to listOf(detail), "players" to detail.a("players")))
                 selectedDetailPlayers = parsed.players
                 val loadedEvent = parsed.events.firstOrNull()
                 if (loadedEvent != null) {
-                    if (grantDirectInvite) directInvitedEventId = loadedEvent.id
+                    val invited = inviteSecret != null && detail.b("inviteValid") && loadedEvent.hostId != DemoData.ME
+                    if (invited) { directInvitedEventId = loadedEvent.id; directInviteCode = inviteSecret }
                     selectedDetailEvent = loadedEvent
-                    showToast(if (grantDirectInvite) "🎟️ ${loadedEvent.title} bulundu · Özel davet onaylandı!" else "⚽ ${loadedEvent.title} açıldı", if (grantDirectInvite) "✅" else "🎟️")
+                    showToast(
+                        when {
+                            invited -> "🎟️ ${loadedEvent.title} bulundu · Özel davet onaylandı!"
+                            inviteSecret != null && !detail.b("inviteValid") -> "${loadedEvent.title} açıldı · Davet kodu geçerli değil, katılım organizatör onayına gider"
+                            else -> "⚽ ${loadedEvent.title} açıldı"
+                        },
+                        if (invited) "✅" else "🎟️"
+                    )
                 } else {
                     showToast("Bu maç artık listede bulunmuyor", "ℹ️")
                 }
             } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
             catch (error: Exception) {
-                val msg = friendlyErrorMessage(error, "İlan yüklenemedi.")
-                backendRetry = { openEventById(eventId, grantDirectInvite) }
-                showToast(msg, "⚠️")
+                // A full ID that is not a listing may be a club, tournament, venue or community that is not loaded yet.
+                val fullId = Regex("[a-fA-F0-9]{8}(-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}").matches(targetEventId)
+                var otherKind: String? = null
+                if (fullId && error is BackendFailure && error.code == "NOT_FOUND") {
+                    for (kind in listOf("teams", "tournaments", "venues", "communities")) {
+                        try { backend.includeCatalogItem(kind, targetEventId.lowercase()); otherKind = kind; break }
+                        catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+                        catch (_: Exception) { }
+                    }
+                }
+                val found = otherKind
+                if (found != null) DeviceEventBridge.openNotification(mapOf("teams" to "TEAM", "tournaments" to "TOURNAMENT", "venues" to "VENUES", "communities" to "NETWORK").getValue(found), targetEventId.lowercase())
+                else {
+                    val msg = friendlyErrorMessage(error, "İlan yüklenemedi.")
+                    backendRetry = { openEventById(eventId, inviteCode) }
+                    showToast(msg, "⚠️")
+                }
             }
             finally { backendBusy-- }
         }
@@ -904,7 +957,7 @@ private fun MainAppShell(
             runCatching {
                 backend.command(
                     "device.register",
-                    apiPayload("platform" to device.platform, "token" to device.token, "languageTag" to device.languageTag),
+                    apiPayload("platform" to device.platform, "token" to device.token, "languageTag" to device.languageTag, "timeZone" to kotlinx.datetime.TimeZone.currentSystemDefault().id),
                     backend.requestKey("device")
                 )
             }
@@ -926,11 +979,11 @@ private fun MainAppShell(
                         )
                     ) {
                         val matchedNotif = notifications.firstOrNull { it.id == navigation.notificationId || it.targetId == navigation.targetId }
-                        adminTab = adminTabForAlert(matchedNotif?.title.orEmpty(), matchedNotif?.body.orEmpty())
+                        adminTargetForAlert(matchedNotif?.title.orEmpty()).let { adminTab = it.first; adminFocus = it }
                         adminPreviewAppMode = false
                         adminRefreshSignal++
                     } else when (navigation.destination) {
-                        "EVENT" -> openEventById(navigation.targetId)
+                        "EVENT" -> openEventById(navigation.targetId, navigation.inviteCode)
                         "CHAT" -> {
                             activeChatThreadId = navigation.targetId
                             chatEntrySection = ChatHubSection.MESSAGES
@@ -965,7 +1018,7 @@ private fun MainAppShell(
                         "MODERATION" -> {
                             if (isAdminAccount) {
                                 val matchedNotif = notifications.firstOrNull { it.id == navigation.notificationId || it.targetId == navigation.targetId }
-                                adminTab = adminTabForAlert(matchedNotif?.title.orEmpty(), matchedNotif?.body.orEmpty())
+                                adminTargetForAlert(matchedNotif?.title.orEmpty()).let { adminTab = it.first; adminFocus = it }
                                 adminPreviewAppMode = false
                                 adminRefreshSignal++
                             } else {
@@ -1025,6 +1078,7 @@ private fun MainAppShell(
                 }
             }
             var offlineNotified = false
+            var sessionEndNotified = false
             while (true) {
                 kotlinx.coroutines.delay(if (activeChatThreadId != null && !backend.realtimeConnected.value) 3000L else 20000L)
                 try {
@@ -1036,6 +1090,10 @@ private fun MainAppShell(
                     if (error is BackendFailure && error.code == "OFFLINE" && !offlineNotified) {
                         offlineNotified = true
                         showToast("İnternet bağlantısı yok", "⚠️")
+                    } else if (!backend.authenticated && isLoggedIn && !sessionLeaving && !sessionEndNotified) {
+                        sessionEndNotified = true
+                        showToast("Oturumun sona erdi. Devam etmek için tekrar giriş yap.", "⚠️")
+                        showAuthSheet = true
                     }
                 }
             }
@@ -1119,11 +1177,8 @@ private fun MainAppShell(
     fun joinEventImmediately(event: SportEvent, reason: String, bypassApproval: Boolean = false) {
         val isInvited = bypassApproval || (directInvitedEventId == event.id)
         if (event.approvalRequired && !isInvited) { showSubmitJoinSheetForEvent = event; return }
-        val joinPayload = if (isInvited) {
-            apiPayload("eventId" to event.id, "bypassApproval" to true, "invitationId" to event.id)
-        } else {
-            apiPayload("eventId" to event.id)
-        }
+        val inviteSecret = directInviteCode?.takeIf { directInvitedEventId == event.id }
+        val joinPayload = if (inviteSecret != null) apiPayload("eventId" to event.id, "invitationCode" to inviteSecret) else apiPayload("eventId" to event.id)
         if (remote("event.join", joinPayload)) return
         if (joinedEventIds.contains(event.id)) {
             showToast("Zaten bu karşılaşmanın kadrosundasın", "ℹ️")
@@ -1285,6 +1340,9 @@ private fun MainAppShell(
 
     fun createTeam(newTeam: TeamProfile) {
         if (remote("team.create", apiPayload("name" to newTeam.name, "sport" to newTeam.sport, "city" to newTeam.city.ifBlank { currentCity }, "area" to newTeam.area, "homeVenue" to newTeam.homeVenue, "networkScope" to newTeam.networkScope.name, "description" to newTeam.description, "availability" to newTeam.availability, "recruitingOpen" to newTeam.recruitingOpen, "requiredMmr" to newTeam.requiredMmr, "badge" to newTeam.badge, "colorHex" to ("#" + newTeam.color.toArgb().toUInt().toString(16).padStart(8, '0')))) { result -> competitionEntryTab = 2; competitionFocusId = result.s("id") }) return
+        if (tokenBalance < TEAM_CREATION_FEE) { showToast("Kulüp kurmak için $TEAM_CREATION_FEE TKN gerekli", "💎"); showTokenTopUpSheet = true; return }
+        tokenBalance -= TEAM_CREATION_FEE
+        ledger = listOf(LedgerEntry(nextUniqueId("l_team"), LedgerType.SPEND, -TEAM_CREATION_FEE, "Kulüp kurma ücreti", "Şimdi", idempotencyKey = "team-fee-${newTeam.id}")) + ledger
         teams = listOf(newTeam) + teams
         showToast("${newTeam.name} kulübü kuruldu!", "🛡️")
     }
@@ -1417,6 +1475,8 @@ private fun MainAppShell(
         AdminConsoleScreen(
             selectedTab = adminTab,
             onSelectTab = { adminTab = it },
+            focus = adminFocus,
+            onFocusConsumed = { adminFocus = null },
             unreadNotificationsCount = unreadNotificationsCount,
             refreshSignal = adminRefreshSignal,
             onOpenNotifications = { showNotificationsSheet = true },
@@ -1471,7 +1531,9 @@ private fun MainAppShell(
         CompositionLocalProvider(
             LocalScrollToTopTrigger provides scrollToTopTrigger,
             LocalFeaturesLocked provides featuresLocked,
-            LocalRequireAccount provides ::requireAccount
+            LocalRequireAccount provides ::requireAccount,
+            LocalTokenBalance provides tokenBalance,
+            LocalRequestTokens provides { requireAccount { showTokenTopUpSheet = true } }
         ) {
         Box(modifier = Modifier.fillMaxSize()) {
             // Ana Sekmeler
@@ -1497,7 +1559,7 @@ private fun MainAppShell(
                     waitlistedEventIds = waitlistedEventIds,
                     pendingRequestEventIds = pendingRequestEventIds,
                     onSelectEvent = { selectedDetailEvent = it },
-                    onFindEventById = { requireAccount { openEventById(it, grantDirectInvite = true) } },
+                    onFindEventById = { requireAccount { if (it.startsWith("matchora://")) DeviceEventBridge.openUrl(it) else openEventById(it) } },
                     onNetworkScopeChanged = { scope ->
                         initialListingScope = scope
                         if (backend.enabled && isLoggedIn) remote("discovery.save", apiPayload("city" to currentCity, "district" to currentDistrict, "travelMode" to (scope == EventNetworkScope.TRAVEL)), silent = true)
@@ -1713,7 +1775,7 @@ private fun MainAppShell(
                         }
                     },
                     onPublishedCommunity = { id -> networkEntryTab = 0; networkTargetId = id; showToast("Topluluğun oluşturuldu.", "🤝") },
-                    onCreateCommunity = { community -> if (!remote("community.create", apiPayload("name" to community.name, "type" to community.type, "access" to community.access, "city" to community.city, "area" to community.area, "description" to community.description, "sport" to (community.sports.firstOrNull() ?: Sport.FOOTBALL), "sports" to community.sports.map { it.name }))) requireAccount { previewCommunities = listOf(community) + previewCommunities; joinedCommunityIds = joinedCommunityIds + community.id; showToast("${community.name} topluluğu oluşturuldu", "🤝") } },
+                    onCreateCommunity = { community -> if (!remote("community.create", apiPayload("name" to community.name, "type" to community.type, "access" to community.access, "city" to community.city, "area" to community.area, "description" to community.description, "sport" to (community.sports.firstOrNull() ?: Sport.FOOTBALL), "sports" to community.sports.map { it.name }))) requireAccount { if (tokenBalance < COMMUNITY_CREATION_FEE) { showToast("Topluluk açmak için $COMMUNITY_CREATION_FEE TKN gerekli", "💎"); showTokenTopUpSheet = true; return@requireAccount }; tokenBalance -= COMMUNITY_CREATION_FEE; ledger = listOf(LedgerEntry(nextUniqueId("l_community"), LedgerType.SPEND, -COMMUNITY_CREATION_FEE, "Topluluk açma ücreti", "Şimdi", idempotencyKey = "community-fee-${community.id}")) + ledger; previewCommunities = listOf(community) + previewCommunities; joinedCommunityIds = joinedCommunityIds + community.id; showToast("${community.name} topluluğu oluşturuldu", "🤝") } },
                     onOpenCommunityChat = { com ->
                         if (!remote("community.chat", apiPayload("communityId" to com.id)) { res ->
                             activeChatThreadId = res.s("id")
@@ -2052,7 +2114,7 @@ private fun MainAppShell(
                 }
             } },
             onDismiss = {
-                if (directInvitedEventId == ev.id) directInvitedEventId = null
+                if (directInvitedEventId == ev.id) { directInvitedEventId = null; directInviteCode = null }
                 selectedDetailEvent = null
                 selectedDetailPlayers = emptyList()
             },
@@ -2486,7 +2548,7 @@ private fun MainAppShell(
                         NotificationDestination.MEMORIES
                     )
                 ) {
-                    adminTab = adminTabForAlert(notif.title, notif.body)
+                    adminTargetForAlert(notif.title).let { adminTab = it.first; adminFocus = it }
                     adminPreviewAppMode = false
                     adminRefreshSignal++
                 } else when (notif.destination) {
@@ -2524,7 +2586,7 @@ private fun MainAppShell(
                     }
                     NotificationDestination.MODERATION -> requireAccount {
                         if (isAdminAccount) {
-                            adminTab = adminTabForAlert(notif.title, notif.body)
+                            adminTargetForAlert(notif.title).let { adminTab = it.first; adminFocus = it }
                             adminPreviewAppMode = false
                             adminRefreshSignal++
                         } else {
@@ -2706,7 +2768,7 @@ private fun MainAppShell(
             }
         )
     }
-    notificationPermissionPromptResult?.let { granted ->
+    notificationPermissionPromptResult?.takeIf { !it }?.let { granted ->
         AlertDialog(
             onDismissRequest = { notificationPermissionPromptResult = null },
             title = { Text(if (granted) "Bildirimler açık" else "Bildirim izni kapalı") },
@@ -2734,7 +2796,7 @@ private fun MainAppShell(
     if (showAuthSheet) CompositionLocalProvider(LocalBackendRepository provides authBackend) {
         val authProfile = authWire?.let(::BackendSnapshot)?.profile
         AuthAndOnboardingSheet(
-            onDismiss = { showAuthSheet = false; pendingAccountAction = null },
+            onDismiss = { showAuthSheet = false; pendingAccountAction = null; if (!isLoggedIn) DeviceEventBridge.consumeNavigation() },
             initialStage = when {
                 authBackend.authenticated && authProfile != null && authWire?.b("legalAcceptanceRequired") == true -> AuthStage.LEGAL_REVIEW
                 authBackend.authenticated && authWire != null && authProfile == null -> AuthStage.PASSPORT_SETUP
@@ -2747,6 +2809,7 @@ private fun MainAppShell(
             currentDistrict = currentDistrict,
             onCompletePassport = { newProfile, _ -> completeAuthentication(newProfile) },
             onContinueAsGuest = {
+                DeviceEventBridge.consumeNavigation()
                 pendingAccountAction = null; showAuthSheet = false
                 isLoggedIn = false; hasCompletedPassport = false
                 if (authBackend.authenticated) demoScope.launch {

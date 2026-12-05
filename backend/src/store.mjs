@@ -140,6 +140,10 @@ export async function migrate(store) {
     const pushDeviceColumns = await store.all('PRAGMA table_info(push_devices)');
     if (!pushDeviceColumns.some(c => c.name === 'language_tag'))
       await store.exec("ALTER TABLE push_devices ADD COLUMN language_tag TEXT NOT NULL DEFAULT 'tr-TR'");
+    if (!pushDeviceColumns.some(c => c.name === 'session_family'))
+      await store.exec('ALTER TABLE push_devices ADD COLUMN session_family TEXT');
+    if (!pushDeviceColumns.some(c => c.name === 'time_zone'))
+      await store.exec('ALTER TABLE push_devices ADD COLUMN time_zone TEXT');
     await store.run('UPDATE schema_migrations SET applied_at=? WHERE version=1 AND applied_at=0',[Date.now()]);
     await store.exec(`CREATE TRIGGER IF NOT EXISTS wallet_no_update BEFORE UPDATE ON wallet_entries BEGIN SELECT RAISE(ABORT,'immutable ledger'); END;
       CREATE TRIGGER IF NOT EXISTS wallet_no_delete BEFORE DELETE ON wallet_entries BEGIN SELECT RAISE(ABORT,'immutable ledger'); END;
@@ -155,6 +159,7 @@ export async function migrate(store) {
   await store.exec(await readFile(new URL('../migrations/012_discovery_history.sql', import.meta.url), 'utf8'));
   await store.exec(await readFile(new URL('../migrations/015_admin_system.sql', import.meta.url), 'utf8'));
   if (!(store instanceof SqliteStore)) await store.exec(deviceLocaleMigration);
+  if (!(store instanceof SqliteStore)) await store.exec(await readFile(new URL('../migrations/017_push_device_session.sql', import.meta.url), 'utf8'));
 }
 
 export async function ensureProductionRuntimeSchema(store, config = {}) {
@@ -166,6 +171,8 @@ export async function ensureProductionRuntimeSchema(store, config = {}) {
   const safeHealthUrl = parsed.toString().replaceAll("'", "''");
   const now = Date.now();
   await store.exec(`
+    ALTER TABLE push_devices ADD COLUMN IF NOT EXISTS session_family TEXT;
+    ALTER TABLE push_devices ADD COLUMN IF NOT EXISTS time_zone TEXT;
     CREATE INDEX IF NOT EXISTS support_requests_open_queue ON support_requests(status, category, created_at);
     CREATE INDEX IF NOT EXISTS reports_open_queue ON reports(status, created_at);
     CREATE INDEX IF NOT EXISTS reports_target_status ON reports(target_type, target_id, status);

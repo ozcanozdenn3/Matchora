@@ -344,11 +344,15 @@ data class SportEvent(
     val approvalRequired: Boolean = false,
     val meetingLocation: EventGeoPoint? = null,
     val checkedInParticipantIds: List<String> = emptyList(),
-    val version: Int = 1
+    val version: Int = 1,
+    /** Organizer-only private invitation code; whoever joins with it skips approval. */
+    val inviteCode: String? = null,
+    /** Seats currently offered to other athletes on the waitlist; they are neither joinable nor free for this viewer. */
+    val reservedSeats: Int = 0
 ) {
-    val freeSpots: Int get() = (capacity - participantIds.size).coerceAtLeast(0)
+    val freeSpots: Int get() = (capacity - participantIds.size - reservedSeats).coerceAtLeast(0)
     val fillRatio: Float get() = if (capacity <= 0) 0f else (participantIds.size.toFloat() / capacity.toFloat()).coerceIn(0f, 1f)
-    val isFull: Boolean get() = capacity <= 0 || participantIds.size >= capacity
+    val isFull: Boolean get() = capacity <= 0 || participantIds.size + reservedSeats >= capacity
     val displaySportLabel: String get() = if (sport == Sport.CUSTOM && !customSportName.isNullOrBlank()) customSportName else sport.label
     val displaySportEmoji: String get() = if (sport == Sport.CUSTOM) "✨" else sport.emoji
 }

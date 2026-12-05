@@ -38,7 +38,7 @@ actual fun openEventCalendar(event: SportEvent, includeInviteLink: Boolean): Boo
         putExtra(CalendarContract.Events.EVENT_LOCATION, if (isOnlineMeeting(event)) event.venue else "${event.venue}, ${event.area}, ${event.city}")
         putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, start)
         putExtra(CalendarContract.EXTRA_EVENT_END_TIME, start + event.durationMin * 60_000L)
-        putExtra(CalendarContract.Events.DESCRIPTION, calendarNotesForViewer(event, includeInviteLink))
+        putExtra(CalendarContract.Events.DESCRIPTION, com.matchora.app.state.appUiText(calendarNotesForViewer(event, includeInviteLink), com.matchora.app.data.DeviceEventBridge.currentLanguageTag))
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     })
 }.isSuccess

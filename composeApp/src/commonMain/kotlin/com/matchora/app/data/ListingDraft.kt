@@ -78,7 +78,7 @@ fun listingDraftError(fields: JsonObject, throughStep: Int, approvedCommunityIds
     if (fields.l("startsAt") > now + 365L * 86400000) return invalid(1, "Bir yıl içindeki bir tarih seç.")
     if (fields.s("city").trim().length !in 2..60) return invalid(1, "Şehir bilgisini kontrol et.")
     if (gaming) {
-        if (fields.s("server").trim().length !in 2..160) return invalid(1, "Oyun sunucusu veya bölgesi 2–160 karakter olmalı.")
+        if (fields.s("server").trim().length !in 2..80) return invalid(1, "Oyun sunucusu veya bölgesi 2–80 karakter olmalı.")
         if ((fields.s("platform") + " · " + fields.s("server").trim()).length > 160) return invalid(1, "Platform ve sunucu bilgilerini kısalt.")
     } else {
         if (fields.s("area").trim().length !in 2..60) return invalid(1, "İlçe bilgisini kontrol et.")

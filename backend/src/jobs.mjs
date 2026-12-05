@@ -8,6 +8,9 @@ import { grantProgressRewards } from './progression.mjs';
 import { scheduleReminders } from './reminders.mjs';
 import { grantSubscriptionMonths } from './billing.mjs';
 import { id } from './auth.mjs';
+const TRANSACTIONAL_PUSH=/^(cancel|booking|booking-cancel|booking-complete|booking-confirm|booking-payment|account-booking-cancel|refund|request|request-review|result-submitted|event-remove|venue-archive|support|challenge-expired):/;
+const validTimeZone=zone=>{if(typeof zone!=='string'||!zone||zone.length>64)return false;try{new Intl.DateTimeFormat('en-GB',{timeZone:zone});return true;}catch{return false;}};
+const pushTimeZone=devices=>[...devices].sort((a,b)=>Number(b.updated_at)-Number(a.updated_at)).map(d=>d.time_zone).find(validTimeZone)??'Europe/Istanbul';
 import { json } from './errors.mjs';
 import { row,release,audit,encode,offerWaitlist,notify,reward,assertThread } from './model.mjs';
 export async function finalizeResults(ctx){
@@ -27,7 +30,7 @@ export async function expireRecords(ctx){
  }
 
  for(const entry of await ctx.db.all("SELECT * FROM waitlist WHERE status='offered' AND offered_until<=?",[ctx.now])){await ctx.db.run("UPDATE waitlist SET status='expired' WHERE event_id=? AND user_id=?",[entry.event_id,entry.user_id]);await offerWaitlist(ctx,entry.event_id);}
- for(const c of await ctx.db.all("SELECT * FROM challenges WHERE status='PENDING'")){if(json(c.payload).startsAtEpochMillis<=ctx.now){await release(ctx,c.created_by,`challenge:${c.id}`);await ctx.db.run("UPDATE challenges SET status='DECLINED' WHERE id=?",[c.id]);}}
+ for(const c of await ctx.db.all("SELECT * FROM challenges WHERE status='PENDING'")){if(json(c.payload).startsAtEpochMillis<=ctx.now){await release(ctx,c.created_by,`challenge:${c.id}`);await ctx.db.run("UPDATE challenges SET status='DECLINED' WHERE id=?",[c.id]);await notify(ctx,c.created_by,'challenges','Meydan okuma teklifinin süresi doldu','Rakip takım teklifi zamanında yanıtlamadı. Varsa taahhüdün iade edildi.','CHALLENGES',c.from_team,`challenge-expired:${c.id}`);}}
  await ctx.db.run("UPDATE subscriptions SET status='expired' WHERE expires_at<=? AND status='active'",[ctx.now]);
  await ctx.db.run('DELETE FROM rate_limits WHERE resets_at<?',[ctx.now-86400000]);
  await ctx.db.run('DELETE FROM oauth_flows WHERE expires_at<?',[ctx.now-86400000]);
@@ -94,6 +97,9 @@ export async function processDeletions(ctx){const objects=[];
  return objects;
 }
 const PUSH_LEASE_MS=60000;
+const PUSH_MAX_AGE_MS=12*3600000;
+// Time-critical or transactional pushes are never dropped by the daily cap.
+const URGENT_PUSH=/^(reminder|offer|cancel|request|request-review|booking|booking-payment|booking-confirm|booking-cancel|refund|result-submitted):/;
 async function claimPush(service){
  return service.store.transaction(async db=>{
   const now=service.clock();
@@ -103,6 +109,10 @@ async function claimPush(service){
    const prefs=await db.get('SELECT notifications FROM preferences WHERE user_id=?',[job.user_id]);
    const settings=prefs?json(prefs.notifications):{},payload=json(job.payload),notification=await db.get('SELECT category,dedupe FROM notifications WHERE id=?',[payload.notificationId]);
    let inaccessible=!!(payload.notificationId&&await db.get('SELECT notification_id FROM notification_hides WHERE notification_id=? AND user_id=?',[payload.notificationId,job.user_id]));
+   // A push that waited longer than the default quiet window is no longer news; it stays in the in-app feed.
+   if(now-Number(job.created_at)>PUSH_MAX_AGE_MS)inaccessible=true;
+   // A chat message the recipient already read in the app does not need a push.
+   if(notification?.dedupe?.startsWith('message:')&&await db.get('SELECT id FROM notifications WHERE id=? AND read_at IS NOT NULL',[payload.notificationId]))inaccessible=true;
    if(payload.destination==='CHAT') {try{await assertThread({db,actor:{id:job.user_id,role:'user'}},payload.targetId);}catch{inaccessible=true;}}
    if(notification?.dedupe?.startsWith('reminder:')||notification?.dedupe?.startsWith('joined:')||notification?.dedupe?.startsWith('event-updated:')){
     const joined=await db.get("SELECT m.user_id FROM event_members m JOIN events e ON e.id=m.event_id WHERE m.event_id=? AND m.user_id=? AND m.status='joined' AND e.status IN ('PUBLISHED','FILLING','FULL','IN_PROGRESS') AND e.ends_at>?",[payload.targetId,job.user_id,now]);if(!joined)inaccessible=true;
@@ -112,16 +122,20 @@ async function claimPush(service){
    }
    if(inaccessible){await db.run("UPDATE outbox SET status='skipped',claim_token=NULL WHERE id=?",[job.id]);continue;}
    const categoryKey={matches:'upcomingMatch',wallet:null,social:'social',teams:'social',challenges:'challenges',waitlist:'waitlist',emergencyFill:'emergencyFill',weeklyDigest:'weeklyDigest',rematch:'rematch',marketing:'marketing'}[notification?.category];
-   if(payload.expiresAt&&Number(payload.expiresAt)<=now||categoryKey&&settings[categoryKey]===false){await db.run("UPDATE outbox SET status='skipped',claim_token=NULL WHERE id=?",[job.id]);continue;}
-   const hour=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Istanbul',hour:'2-digit',minute:'2-digit',hour12:false}).format(now);
+   // A cancellation, a reservation or an answer to the user's own request is not a "reminder": muting a category must not hide it.
+   const muted=categoryKey&&settings[categoryKey]===false&&!TRANSACTIONAL_PUSH.test(notification?.dedupe??'');
+   if(payload.expiresAt&&Number(payload.expiresAt)<=now||muted){await db.run("UPDATE outbox SET status='skipped',claim_token=NULL WHERE id=?",[job.id]);continue;}
+   const devices=await db.all('SELECT * FROM push_devices WHERE user_id=?',[job.user_id]);
+   if(!devices.length){await db.run("UPDATE outbox SET status='skipped',claim_token=NULL WHERE id=?",[job.id]);continue;}
+   // Quiet hours and the daily cap run on the recipient's own clock (the zone their device reported), not the server's.
+   const clock=new Intl.DateTimeFormat('en-GB',{timeZone:pushTimeZone(devices),hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(now);
+   const clockPart=type=>clock.find(p=>p.type===type)?.value??'00',hour=`${clockPart('hour')}:${clockPart('minute')}`;
    const from=settings.quietFrom??'23:00',to=settings.quietTo??'08:00',quiet=from>to?(hour>=from||hour<to):(hour>=from&&hour<to);
    if(settings.quietHours!==false&&quiet){await db.run('UPDATE outbox SET next_at=? WHERE id=?',[now+30*60000,job.id]);continue;}
-   const devices=await db.all('SELECT platform,token,language_tag FROM push_devices WHERE user_id=?',[job.user_id]);
-   if(!devices.length){await db.run("UPDATE outbox SET status='skipped',claim_token=NULL WHERE id=?",[job.id]);continue;}
-   const today=new Date(now+3*3600000);today.setUTCHours(0,0,0,0);const dayStart=today.getTime()-3*3600000;
+   const dayStart=now-(Number(clockPart('hour'))*3600+Number(clockPart('minute'))*60+Number(clockPart('second')))*1000-now%1000;
    // Active claims reserve quota so simultaneous workers cannot both take the last daily slot.
    const delivered=await db.get("SELECT COUNT(*) AS n FROM outbox WHERE user_id=? AND ((status='delivered' AND delivered_at>=?) OR (status='processing' AND next_at>?))",[job.user_id,dayStart,now]);
-   if(Number(delivered.n)>=(settings.dailyCap??6)&&notification?.category!=='wallet'){await db.run('UPDATE outbox SET next_at=? WHERE id=?',[dayStart+86400000,job.id]);continue;}
+   if(Number(delivered.n)>=(settings.dailyCap??6)&&notification?.category!=='wallet'&&!URGENT_PUSH.test(notification?.dedupe??'')){await db.run("UPDATE outbox SET status='skipped',claim_token=NULL WHERE id=?",[job.id]);continue;}
    const claimToken=id();
    await db.run("UPDATE outbox SET status='processing',claim_token=?,next_at=? WHERE id=? AND status='pending'",[claimToken,now+PUSH_LEASE_MS,job.id]);
    return{...job,payload,devices,claimToken};
@@ -157,14 +171,21 @@ export async function runJobs(service){
     }),signal:AbortSignal.timeout(8000),redirect:'error'});
     if(!response.ok)throw new Error('Push delivery rejected');
    }
-   else {let attempted=0,accepted=0,lost=false;for(const device of job.devices){let result;
+   else {let attempted=0,accepted=0,failed=0,lost=false;for(const device of job.devices){let result;
     if(!await renewPush(service,job)){lost=true;break;}
     const notification=localizeNotification(job.payload,device.language_tag);
-    if(device.platform==='ios'&&apnsConfigured(service.config))result=await sendApns(service.config,device,notification,job.id);
-    else if(device.platform==='android'&&fcmConfigured(service.config))result=await sendFcm(service.config,device,notification);
-    else continue;
+    try{
+     if(device.platform==='ios'&&apnsConfigured(service.config))result=await sendApns(service.config,device,notification,job.id);
+     else if(device.platform==='android'&&fcmConfigured(service.config))result=await sendFcm(service.config,device,notification);
+     else continue;
+    }catch(error){
+     attempted++;failed++;
+     // Tokens the provider rejects as malformed or foreign to this app can never succeed.
+     if(/^(APNS_400|FCM_400|FCM_404)$/.test(error?.message??''))await service.store.transaction(db=>db.run('DELETE FROM push_devices WHERE token=? AND user_id=?',[device.token,job.user_id]));
+     continue;
+    }
     attempted++;if(result.sent)accepted++;if(result.invalid)await service.store.transaction(db=>db.run('DELETE FROM push_devices WHERE token=? AND user_id=?',[device.token,job.user_id]));
-   }if(lost)continue;if(!accepted){await finishPush(service,job,'skipped',{attempt:attempted>0});continue;}}
+   }if(lost)continue;if(!accepted&&failed)throw new Error('PUSH_ALL_DEVICES_FAILED');if(!accepted){await finishPush(service,job,'skipped',{attempt:attempted>0});continue;}}
    await finishPush(service,job,'delivered',{attempt:true});
   }catch{await finishPush(service,job,job.attempts>=7?'failed':'pending',{attempt:true,nextAt:service.clock()+Math.min(3600000,2**job.attempts*10000)});}
  }

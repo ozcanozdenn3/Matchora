@@ -1,8 +1,11 @@
-import { id } from './auth.mjs';
+import { id, sign } from './auth.mjs';
 import { ensure, fail, json, text, integer, choice, keys } from './errors.mjs';
 import { SPORTS } from './sports.mjs';
 import { eventNetworkMembership } from './event-network.mjs';
 export const encode = JSON.stringify;
+/** Secret the organizer shares to let invited athletes skip approval. Null when the server has no signing secret. */
+export const eventInviteCode = (ctx, eventId) => ctx.config?.secret ? sign(ctx.config.secret, `event-invite:${eventId}`).slice(0, 8).toUpperCase() : null;
+export const eventInviteMatches = (ctx, eventId, candidate) => { const code = eventInviteCode(ctx, eventId); return !!code && typeof candidate === 'string' && candidate.trim().toUpperCase() === code; };
 export const ACTIVE_EVENTS = ['PUBLISHED', 'FILLING', 'FULL'];
 export const actorRequired = ctx => ensure(ctx.actor?.id, 401, 'UNAUTHENTICATED', 'Giriş yapmalısın.');
 export const adminRequired = ctx => ensure(ctx.actor?.role === 'admin', 403, 'FORBIDDEN', 'Bu işlem yetki gerektirir.');
@@ -26,17 +29,17 @@ export async function ledger(ctx, userId, kind, amount, lockedDelta, ref, dedupe
   ensure(current.balance + amount >= 0 && current.locked + lockedDelta >= 0, 409, 'INSUFFICIENT_TOKENS', 'Yeterli token bakiyesi yok.');
   await ctx.db.run('INSERT INTO wallet_entries(id,user_id,kind,amount,locked_delta,ref,dedupe,description,created_at) VALUES(?,?,?,?,?,?,?,?,?)', [id(), userId, kind, amount, lockedDelta, ref, dedupe, description, ctx.now]);
 }
-export async function hold(ctx, userId, scope, amount) {
+export async function hold(ctx, userId, scope, amount, label = 'Katılım taahhüdü') {
   integer(amount, 'Taahhüt', 0, 1000); if (!amount) return;
   const old = await ctx.db.get('SELECT * FROM holds WHERE user_id=? AND scope=?', [userId, scope]);
   if (old?.status === 'held') return;
   const generation = id();
-  await ledger(ctx, userId, 'HOLD', -amount, amount, scope, `hold:${generation}`, 'Katılım taahhüdü');
+  await ledger(ctx, userId, 'HOLD', -amount, amount, scope, `hold:${generation}`, label);
   await ctx.db.run('INSERT INTO holds(id,user_id,scope,amount,status) VALUES(?,?,?,?,?) ON CONFLICT(user_id,scope) DO UPDATE SET id=?,amount=?,status=?', [generation, userId, scope, amount, 'held', generation, amount, 'held']);
 }
-export async function release(ctx, userId, scope, consume = false) {
+export async function release(ctx, userId, scope, consume = false, label = 'Katılım taahhüdü') {
   const old = await ctx.db.get("SELECT * FROM holds WHERE user_id=? AND scope=? AND status='held'", [userId, scope]); if (!old) return 0;
-  await ledger(ctx, userId, consume ? 'SPEND' : 'RELEASE', consume ? 0 : old.amount, -old.amount, scope, `release:${old.id}`, consume ? 'Katılım taahhüdü kullanıldı' : 'Katılım taahhüdü iadesi');
+  await ledger(ctx, userId, consume ? 'SPEND' : 'RELEASE', consume ? 0 : old.amount, -old.amount, scope, `release:${old.id}`, consume ? `${label} kullanıldı` : `${label} iadesi`);
   await ctx.db.run('UPDATE holds SET status=? WHERE id=?', [consume ? 'consumed' : 'released', old.id]); return old.amount;
 }
 export async function notify(ctx, userId, category, title, body, destination, targetId, dedupe, extra = {}) {
@@ -64,6 +67,7 @@ export async function eventEligibility(ctx, event) {
   assertMutableEventRoster(event);
   const previous = await ctx.db.get('SELECT status FROM event_members WHERE event_id=? AND user_id=?', [event.id,ctx.actor.id]);
   ensure(previous?.status !== 'removed', 409, 'EVENT_REMOVED', 'Organizatör katılımını sonlandırdı. Yeniden katılım için organizatörün izni gerekiyor.');
+  ensure(event.host_id===ctx.actor.id||!await ctx.db.get('SELECT user_id FROM blocks WHERE (user_id=? AND target_id=?) OR (user_id=? AND target_id=?)',[ctx.actor.id,event.host_id,event.host_id,ctx.actor.id]),403,'BLOCKED','Bu maça katılamıyorsun.');
   const p = await profile(ctx), settings = json(event.payload);
   if(settings.mode==='COMPETITIVE')ensure(p.skills.some(s=>s.sport===event.sport),403,'PROFILE_SPORT_REQUIRED','Rekabetçi maç için önce bu branşı pasaportuna ekle.');
   ensure(ACTIVE_EVENTS.includes(event.status) && Number(event.starts_at) > ctx.now, 409, 'EVENT_CLOSED', 'Bu maç artık katılım almıyor.');
@@ -87,6 +91,7 @@ export async function joinEvent(ctx, event, userId = ctx.actor.id, { notifyJoine
   await ctx.db.run('UPDATE events SET status=?,version=version+1 WHERE id=?', [count.n + 1 >= event.capacity ? 'FULL' : 'FILLING', event.id]);
   const thread = await ctx.db.get('SELECT id FROM threads WHERE event_id=?', [event.id]);
   if (thread) await ctx.db.run('INSERT INTO thread_members(thread_id,user_id) VALUES(?,?) ON CONFLICT(thread_id,user_id) DO NOTHING', [thread.id, userId]);
+  if (thread) await ctx.db.run('UPDATE thread_member_state SET hidden=0 WHERE thread_id=? AND user_id=?', [thread.id, userId]);
   await ctx.db.run("UPDATE waitlist SET status='joined',offered_until=NULL WHERE event_id=? AND user_id=?", [event.id, userId]);
   await ctx.db.run("UPDATE join_requests SET status='approved' WHERE scope='event' AND scope_id=? AND user_id=? AND status='pending'", [event.id,userId]);
   if (notifyJoined) await notify(ctx, userId, 'matches', 'Maç kadrosundasın', json(event.payload).title, 'EVENT', event.id, `joined:${event.id}:${userId}:${ctx.requestKey}`);

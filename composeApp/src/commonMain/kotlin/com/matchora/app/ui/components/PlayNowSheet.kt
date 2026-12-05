@@ -368,7 +368,9 @@ fun PlayNowModalSheet(
     }
 
     var locationError by remember { mutableStateOf<String?>(null) }
+    // Permission granted later in Settings: once a fix arrives the old error no longer applies.
     var locationSettings by remember { mutableStateOf<LocationOutcome.Failed?>(null) }
+    LaunchedEffect(DeviceLocationState.current.value) { if (DeviceLocationState.current.value != null) { locationError = null; locationSettings = null } }
     val requestSearchLocation = rememberLocationRequester { result ->
         when (result) {
             is LocationOutcome.Located -> { DeviceLocationState.current.value = result.value; locationError = null; locationSettings = null }

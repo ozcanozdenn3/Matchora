@@ -330,7 +330,7 @@ fun TeamSpotlightCard(team: TeamProfile, primaryLabel: String, onPrimary: () -> 
             title = team.name,
             subtitle = "${team.sport.emoji} ${appText(team.sport.label)} · ${team.area}",
             emblem = team.badge,
-            category = if (team.isMine) "TAKIMIN · KAPTANSIN" else if (team.lookingForOpponent) "RAKİP ARIYOR" else "KULÜP PROFİLİ",
+            category = if (team.isMine && team.captainId == DemoData.ME) "TAKIMIN · KAPTANSIN" else if (team.isMine) "TAKIMIN" else if (team.lookingForOpponent) "RAKİP ARIYOR" else "KULÜP PROFİLİ",
             accent = if (team.isMine) GoldAccent else MintAccent,
             compact = compact,
             codeBadge = teamDisplayId(team.id)

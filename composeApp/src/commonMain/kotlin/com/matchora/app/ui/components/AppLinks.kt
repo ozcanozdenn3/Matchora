@@ -31,7 +31,7 @@ object AppLinkDefaults {
     val termsOfUse: String? get() = if (storePlatform == "android") termsOfUseAndroid else termsOfUseIos
     val communityGuidelines: String? = "https://rqtppytkoetwnjyfxulw.supabase.co/functions/v1/matchora-api/v1/legal/guidelines"
     val accountDeletion: String? = "https://rqtppytkoetwnjyfxulw.supabase.co/functions/v1/matchora-api/v1/legal/deletion"
-    val supportEmail: String? = null
+    val supportEmail: String? = "ozden9865@gmail.com"
 }
 enum class AppLink(val key: String, val title: String, val missing: String) {
     PRIVACY("privacy", "Gizlilik Politikası", "Gizlilik politikası şu an açılamıyor. Lütfen daha sonra tekrar dene."),

@@ -5,7 +5,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import com.matchora.app.state.appLanguageFor
 
 data class PushDevice(val platform: String, val token: String, val languageTag: String)
-data class PendingNavigation(val destination: String, val targetId: String, val notificationId: String = "")
+data class PendingNavigation(val destination: String, val targetId: String, val notificationId: String = "", val inviteCode: String = "")
 
 interface PhoneVerificationCallback {
     fun onCodeSent(verificationId: String)
@@ -69,7 +69,9 @@ object DeviceEventBridge {
         val id = url.removePrefix(prefix).substringBefore('?').substringBefore('#')
         val validUuid = Regex("[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}").matches(id)
         val validPreviewId = BackendBuildConfig.MODE == "preview" && Regex("[A-Za-z0-9_-]{1,100}").matches(id)
-        if (validUuid || validPreviewId) openNotification(destination, id.lowercase())
+        if (!validUuid && !validPreviewId) return
+        val invite = if (destination == "EVENT") Regex("(?i)[?&]invite=([a-f0-9]{8})(?:[&#]|$)").find(url)?.groupValues?.get(1)?.uppercase().orEmpty() else ""
+        navigationState.value = PendingNavigation(destination, id.lowercase(), inviteCode = invite)
     }
     fun consumeNavigation() { navigationState.value = null }
 }

@@ -1,6 +1,6 @@
 import { id } from './auth.mjs';
 import { ensure, text, choice, keys, json } from './errors.mjs';
-import { adminRequired, row, profile, audit, encode, notify, release, cancelEvent, ACTIVE_EVENTS } from './model.mjs';
+import { adminRequired, row, profile, audit, encode, notify, release, cancelEvent, ledger, wallet, ACTIVE_EVENTS } from './model.mjs';
 import { ensureChatMetadata, bumpChatRevision } from './chat-state.mjs';
 import { settleResult } from './rating.mjs';
 import { processDeletions } from './jobs.mjs';
@@ -91,13 +91,26 @@ export const adminHandlers = {
     'admin.user.status': async (ctx, p) => {
         adminRequired(ctx); keys(p, ['userId', 'status', 'reason']);
         ensure(p.userId !== ctx.actor.id, 409, 'SELF_MODERATION', 'Kendi hesabına bu işlemi uygulayamazsın.');
-        await row(ctx, 'users', 'id', p.userId); choice(p.status, ['active', 'suspended'], 'Durum');
+        const target = await row(ctx, 'users', 'id', p.userId); choice(p.status, ['active', 'suspended'], 'Durum');
+        ensure(['active', 'suspended'].includes(target.status), 409, 'INVALID_STATE', 'Silinmiş hesabın durumu değiştirilemez.');
+        ensure(target.role !== 'admin' || p.status === 'active', 403, 'FORBIDDEN', 'Yönetici hesabı askıya alınamaz.');
         const reason = text(p.reason, 'Gerekçe', 10, 1000);
         await ctx.db.run('UPDATE users SET status=? WHERE id=?', [p.status, p.userId]);
-        if (p.status === 'suspended') await ctx.db.run('UPDATE sessions SET revoked=1 WHERE user_id=?', [p.userId]);
+        if (p.status === 'suspended') { await ctx.db.run('UPDATE sessions SET revoked=1 WHERE user_id=?', [p.userId]); await ctx.db.run('DELETE FROM push_devices WHERE user_id=?', [p.userId]); }
         else await notify(ctx, p.userId, 'social', 'Hesabın yeniden aktif edildi', reason, 'ACCOUNT', p.userId, `user-reactivated:${p.userId}:${ctx.requestKey}`);
         await audit(ctx, 'admin.user.status', p.userId, { status: p.status, reason });
         return { status: p.status };
+    },
+    'admin.wallet.adjust': async (ctx, p) => {
+        adminRequired(ctx); keys(p, ['userId', 'amount', 'reason']);
+        const target = await row(ctx, 'users', 'id', p.userId);
+        ensure(target.status === 'active', 409, 'ACCOUNT_DISABLED', 'Yalnızca aktif hesapların bakiyesi düzeltilebilir.');
+        ensure(Number.isInteger(p.amount) && p.amount !== 0 && Math.abs(p.amount) <= 10000, 400, 'INVALID_INPUT', 'Token miktarı 0 olmayan, en fazla 10.000 tam sayı olmalı.');
+        const reason = text(p.reason, 'Gerekçe', 10, 500);
+        await ledger(ctx, p.userId, 'ADJUSTMENT', p.amount, 0, `admin:${ctx.actor.id}`, `adjust:${ctx.requestKey}`, 'Destek düzeltmesi');
+        await notify(ctx, p.userId, 'wallet', p.amount > 0 ? 'Token bakiyen güncellendi' : 'Token bakiyen düzeltildi', `${p.amount > 0 ? '+' : ''}${p.amount} TKN · ${reason}`, 'WALLET', '', `wallet-adjust:${ctx.requestKey}`);
+        await audit(ctx, 'admin.wallet.adjust', p.userId, { amount: p.amount, reason });
+        return { balance: (await wallet(ctx, p.userId)).balance };
     },
     'admin.feature.set': async (ctx, p) => {
         adminRequired(ctx); keys(p, ['name', 'enabled']);
@@ -114,6 +127,7 @@ export const adminHandlers = {
         const reason = text(p.reason, 'Gerekçe', 10, 1000);
         let targetOwnerId = null;
         let destination = 'ACCOUNT';
+        let destinationId = report.target_id;
         let removedTitle = 'İçerik moderasyon tarafından kaldırıldı';
         if (report.target_type === 'memory') {
             const m = await row(ctx, 'memories', 'id', report.target_id);
@@ -122,11 +136,11 @@ export const adminHandlers = {
             await ctx.db.run('DELETE FROM memory_locations WHERE memory_id=?', [m.id]);
         } else if (report.target_type === 'venue_review') {
             const r = await row(ctx, 'venue_reviews', 'id', report.target_id);
-            targetOwnerId = r.user_id; destination = 'VENUES'; removedTitle = 'Tesis değerlendirmen yayından kaldırıldı';
+            targetOwnerId = r.user_id; destination = 'VENUES'; destinationId = r.venue_id; removedTitle = 'Tesis değerlendirmen yayından kaldırıldı';
             await ctx.db.run("UPDATE venue_reviews SET comment='',status='deleted',version=version+1,updated_at=? WHERE id=?", [ctx.now, r.id]);
         } else if (report.target_type === 'message') {
             const raw = await row(ctx, 'messages', 'id', report.target_id);
-            targetOwnerId = raw.sender_id; destination = 'CHAT'; removedTitle = 'Mesajın moderasyon tarafından kaldırıldı';
+            targetOwnerId = raw.sender_id; destination = 'CHAT'; destinationId = raw.thread_id; removedTitle = 'Mesajın moderasyon tarafından kaldırıldı';
             await ensureChatMetadata(ctx, raw.thread_id);
             await ctx.db.run("UPDATE messages SET body='',upload_id=NULL WHERE id=?", [raw.id]);
             await ctx.db.run('UPDATE message_metadata SET deleted_at=?,version=version+1 WHERE message_id=?', [ctx.now, raw.id]);
@@ -146,7 +160,7 @@ export const adminHandlers = {
             else await ctx.db.run("UPDATE events SET status='CANCELLED',version=version+1 WHERE id=?", [e.id]);
         } else if (report.target_type === 'team') {
             const t = await row(ctx, 'teams', 'id', report.target_id);
-            targetOwnerId = t.captain_id; destination = 'TEAM'; removedTitle = 'Takım kaydın moderasyon tarafından arşivlendi';
+            targetOwnerId = t.captain_id; destination = 'ACCOUNT'; removedTitle = 'Takım kaydın moderasyon tarafından arşivlendi';
             for (const ch of await ctx.db.all("SELECT * FROM challenges WHERE (from_team=? OR to_team=?) AND status='PENDING'", [t.id, t.id])) {
                 await ctx.db.run("UPDATE challenges SET status='DECLINED' WHERE id=?", [ch.id]);
                 await release(ctx, ch.created_by, `challenge:${ch.id}`);
@@ -157,7 +171,7 @@ export const adminHandlers = {
             await ctx.db.run("UPDATE join_requests SET status='cancelled' WHERE scope='team' AND scope_id=? AND status='pending'", [t.id]);
         } else if (report.target_type === 'venue') {
             const v = await row(ctx, 'venues', 'id', report.target_id);
-            targetOwnerId = v.owner_id; destination = 'VENUES'; removedTitle = 'Tesis kaydın moderasyon tarafından yayından kaldırıldı';
+            targetOwnerId = v.owner_id; destination = 'ACCOUNT'; removedTitle = 'Tesis kaydın moderasyon tarafından yayından kaldırıldı';
             const vData = json(v.payload);
             await ctx.db.run('UPDATE venues SET payload=? WHERE id=?', [encode({ ...vData, archived: true, version: (vData.version ?? 1) + 1 }), v.id]);
             for (const slot of await ctx.db.all("SELECT id,payload FROM venue_slots WHERE venue_id=? AND starts_at>? AND status='open'", [v.id, ctx.now])) {
@@ -170,12 +184,15 @@ export const adminHandlers = {
         } else if (report.target_type === 'user') {
             const u = await row(ctx, 'users', 'id', report.target_id);
             ensure(u.id !== ctx.actor.id, 409, 'SELF_MODERATION', 'Kendi hesabına bu işlemi uygulayamazsın.');
+            ensure(['active', 'suspended'].includes(u.status), 409, 'INVALID_STATE', 'Silinmiş hesabın durumu değiştirilemez.');
+            ensure(u.role !== 'admin', 403, 'FORBIDDEN', 'Yönetici hesabı askıya alınamaz.');
             await ctx.db.run("UPDATE users SET status='suspended' WHERE id=?", [u.id]);
             await ctx.db.run('UPDATE sessions SET revoked=1 WHERE user_id=?', [u.id]);
+            await ctx.db.run('DELETE FROM push_devices WHERE user_id=?', [u.id]);
         }
         await ctx.db.run("UPDATE reports SET status='resolved' WHERE target_type=? AND target_id=? AND status='open'", [report.target_type, report.target_id]);
         if (targetOwnerId && targetOwnerId !== ctx.actor.id && report.target_type !== 'user') {
-            await notify(ctx, targetOwnerId, 'social', removedTitle, reason, destination, report.target_id, `content-removed:${report.id}:${ctx.requestKey}`);
+            await notify(ctx, targetOwnerId, 'social', removedTitle, reason, destination, destinationId, `content-removed:${report.id}:${ctx.requestKey}`);
         }
         if (report.user_id !== ctx.actor.id) {
             await notify(ctx, report.user_id, 'social', 'Şikâyetin sonuçlandırıldı', reason, 'ACCOUNT', report.id, `report-resolve:${report.id}:${ctx.requestKey}`);

@@ -83,7 +83,7 @@ export async function scheduleEngagement(ctx) {
       const other = users.find(u => u.user_id === peer.to_id);
       if (!other || json(other.notifications).rematch === false) continue;
       if (await ctx.db.get('SELECT user_id FROM blocks WHERE (user_id=? AND target_id=?) OR (user_id=? AND target_id=?)', [user.user_id, peer.to_id, peer.to_id, user.user_id])) continue;
-      await notify(ctx, user.user_id, 'rematch', 'Birlikte yeniden sahaya çıkın', `${json(other.payload).name} ile yeniden oynamayı ikiniz de istediniz. Uygun maçları keşfet.`, 'PLAY', '', `rematch:${week}:${user.user_id}:${peer.to_id}`);
+      await notify(ctx, user.user_id, 'rematch', 'Birlikte yeniden sahaya çıkın', `${json(other.payload).name} ile yeniden oynamayı ikiniz de istediniz. Uygun maçları keşfet.`, 'PLAY', '', `rematch:${user.user_id}:${peer.to_id}:${Math.floor(ctx.now/(30*86400000))}`);
     }
   }
   await ctx.db.run('INSERT INTO job_checkpoints(name,ran_at) VALUES(?,?) ON CONFLICT(name) DO UPDATE SET ran_at=?', ['engagement', ctx.now, ctx.now]);

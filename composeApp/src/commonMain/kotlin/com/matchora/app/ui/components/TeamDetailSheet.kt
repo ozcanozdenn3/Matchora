@@ -69,7 +69,7 @@ fun TeamDetailSheet(
     }
     val matchCount = team.wins + team.draws + team.losses
     val winRate = if (matchCount > 0) team.wins * 100 / matchCount else 0
-    val fairPlayScore = (team.fairPlay.coerceIn(0f, 5f) * 20f).toInt()
+    val fairPlayScore = if (team.fairPlay > 0f) (team.fairPlay.coerceIn(0f, 5f) * 20f).toInt() else team.reliability
     val teamFit = if (matchCount > 0) {
         ((winRate + team.reliability + fairPlayScore) / 3).coerceIn(0, 100)
     } else {

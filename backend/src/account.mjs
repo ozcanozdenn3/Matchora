@@ -27,5 +27,5 @@ export async function exportAccount(ctx){
  return output;
 }
 export const accountHandlers={
- 'account.session.revoke':async(ctx,p)=>{keys(p,['sessionId']);const session=await ctx.db.get('SELECT id,user_id FROM sessions WHERE id=?',[text(p.sessionId,'Oturum',1,100)]);ensure(session?.user_id===ctx.actor.id,404,'NOT_FOUND','Oturum bulunamadı.');await ctx.db.run('UPDATE sessions SET revoked=1 WHERE id=?',[session.id]);await audit(ctx,'account.session.revoke',session.id);return{revoked:true};}
+ 'account.session.revoke':async(ctx,p)=>{keys(p,['sessionId']);const session=await ctx.db.get('SELECT id,user_id,family_id FROM sessions WHERE id=?',[text(p.sessionId,'Oturum',1,100)]);ensure(session?.user_id===ctx.actor.id,404,'NOT_FOUND','Oturum bulunamadı.');await ctx.db.run('UPDATE sessions SET revoked=1 WHERE id=?',[session.id]);if(session.family_id)await ctx.db.run('DELETE FROM push_devices WHERE user_id=? AND session_family=?',[ctx.actor.id,session.family_id]);await audit(ctx,'account.session.revoke',session.id);return{revoked:true};}
 };

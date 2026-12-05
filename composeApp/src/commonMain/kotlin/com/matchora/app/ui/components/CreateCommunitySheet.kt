@@ -15,6 +15,8 @@ import com.matchora.app.state.*
 import com.matchora.app.ui.theme.MColors
 import kotlinx.datetime.Clock
 
+internal const val COMMUNITY_CREATION_FEE = 50
+
 @Composable
 fun CreateCommunitySheet(city: String, district: String, onDismiss: () -> Unit, onCreate: (CommunityInfo) -> Unit, onPublished: (String) -> Unit = {}) {
     val form = rememberCreationForm("community")
@@ -92,12 +94,17 @@ fun CreateCommunitySheet(city: String, district: String, onDismiss: () -> Unit, 
         )
         }
         CreationFormNotice(form)
-        MButton(if (form.busy) "Topluluğun kaydediliyor…" else "Topluluğu oluştur", {
+        val tokenBalance = LocalTokenBalance.current
+        val requestTokens = LocalRequestTokens.current
+        val needsTokens = tokenBalance < COMMUNITY_CREATION_FEE && !form.hasAttempt
+        TokenCostNotice(COMMUNITY_CREATION_FEE, tokenBalance, "Topluluk açma ücreti. Topluluk oluşturulduğunda tahsil edilir.")
+        MButton(if (form.busy) "Topluluğun kaydediliyor…" else if (needsTokens) "Token yükle · $COMMUNITY_CREATION_FEE TKN gerekli" else "Topluluğu aç · $COMMUNITY_CREATION_FEE TKN", {
+            if (needsTokens) { requestTokens(); return@MButton }
             val district = selectedDistrict.trim().ifBlank { "Merkez" }
             val community = CommunityInfo("community_${Clock.System.now().toEpochMilliseconds()}", name.trim(), type, district, 1,
                 access, type.emoji, 0, description.trim(), sports, selectedCity)
             form.submit("community.create", community.toApiPayload(), { onCreate(community) }, onPublished, onDismiss)
-        }, enabled = !form.busy && name.trim().length >= 3 && selectedCity.isNotBlank() && selectedDistrict.trim().length >= 2)
+        }, enabled = !form.busy && (needsTokens || name.trim().length >= 3 && selectedCity.isNotBlank() && selectedDistrict.trim().length >= 2))
         }
         }
     }

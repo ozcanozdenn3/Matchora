@@ -11,8 +11,10 @@ class MainActivity : ComponentActivity() {
         com.matchora.app.data.AndroidBackendRuntime.context = applicationContext
         com.matchora.app.data.AndroidBackendRuntime.currentActivity = this
         com.matchora.app.data.initializePush()
-        handleNotification(intent)
-        intent?.dataString?.let(com.matchora.app.data.DeviceEventBridge::openUrl)
+        if (savedInstanceState == null) {
+            handleNotification(intent)
+            intent?.dataString?.let(com.matchora.app.data.DeviceEventBridge::openUrl)
+        }
         setContent { App() }
     }
     override fun onDestroy() {

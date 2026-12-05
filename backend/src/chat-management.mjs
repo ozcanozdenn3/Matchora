@@ -25,7 +25,8 @@ export async function sendChatMessage(ctx,p) {
   const senderName=sender?.name||'Bir sporcu';
   const snippet=body?(body.length>70?body.slice(0,67)+'...':body):'📷 Fotoğraf paylaştı';
   const members=await ctx.db.all("SELECT m.user_id,m.muted FROM thread_members m JOIN users u ON u.id=m.user_id WHERE m.thread_id=? AND m.user_id<>? AND u.status='active'",[thread.id,ctx.actor.id]);
-  for(const member of members)if(!member.muted){try{await assertThread({...ctx,actor:{id:member.user_id,role:'user'}},thread.id);}catch{continue;}
+  const blockedPeers=new Set((await ctx.db.all('SELECT target_id AS id FROM blocks WHERE user_id=? UNION SELECT user_id AS id FROM blocks WHERE target_id=?',[ctx.actor.id,ctx.actor.id])).map(r=>r.id));
+  for(const member of members)if(!member.muted&&!blockedPeers.has(member.user_id)){try{await assertThread({...ctx,actor:{id:member.user_id,role:'user'}},thread.id);}catch{continue;}
     await notify(ctx,member.user_id,'social',senderName,snippet,'CHAT',thread.id,`message:${messageId}:${member.user_id}`);
   }
   return {id:messageId};

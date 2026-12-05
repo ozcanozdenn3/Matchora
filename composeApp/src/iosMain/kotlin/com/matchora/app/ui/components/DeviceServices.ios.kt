@@ -189,7 +189,8 @@ private class IosLocationRequest(
         if (!active || resolving) return
         val location = didUpdateLocations.filterIsInstance<CLLocation>().lastOrNull {
             it.coordinate.useContents { validMapCoordinate(latitude, longitude) } &&
-                it.horizontalAccuracy.isFinite() && it.horizontalAccuracy >= 0.0
+                it.horizontalAccuracy.isFinite() && it.horizontalAccuracy >= 0.0 &&
+                (platform.Foundation.NSDate().timeIntervalSince1970 - it.timestamp.timeIntervalSince1970) <= 120.0
         } ?: return
         val latitude = location.coordinate.useContents { latitude }
         val longitude = location.coordinate.useContents { longitude }

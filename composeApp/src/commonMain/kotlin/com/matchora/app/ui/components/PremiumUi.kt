@@ -696,6 +696,12 @@ val LocalFeaturesLocked = compositionLocalOf { false }
 /** Runs [action] immediately when signed in, or opens the authentication sheet when in guest mode. */
 val LocalRequireAccount = compositionLocalOf<(() -> Unit) -> Unit> { { it() } }
 
+/** Current spendable token balance; [Int.MAX_VALUE] means "unknown" (previews) so no top-up is demanded. */
+val LocalTokenBalance = compositionLocalOf { Int.MAX_VALUE }
+
+/** Opens the token top-up sheet (asks the guest to sign in first). */
+val LocalRequestTokens = compositionLocalOf<() -> Unit> { {} }
+
 /** Selection colors for the account flows, matching the existing ink and gold cards. */
 @Composable
 fun premiumChoiceChipColors() = FilterChipDefaults.filterChipColors(

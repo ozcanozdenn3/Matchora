@@ -88,6 +88,28 @@ fun Text(
 }
 
 /**
+ * Text a person typed (chat messages, captions, comments): shown exactly as written. The catalog must never
+ * touch it, or a one-word message such as "Ara" would reach the reader as "Search".
+ */
+@Composable
+fun UserText(
+    text: String,
+    modifier: Modifier = Modifier,
+    color: Color = Color.Unspecified,
+    fontSize: TextUnit = TextUnit.Unspecified,
+    fontWeight: FontWeight? = null,
+    lineHeight: TextUnit = TextUnit.Unspecified,
+    overflow: TextOverflow = TextOverflow.Clip,
+    maxLines: Int = Int.MAX_VALUE,
+    style: TextStyle = LocalTextStyle.current
+) {
+    MaterialText(
+        text = text, modifier = modifier, color = color, fontSize = fontSize, fontWeight = fontWeight,
+        lineHeight = lineHeight, overflow = overflow, maxLines = maxLines, style = style
+    )
+}
+
+/**
  * The app's single text sink: localizes [text] and, when the translation replaced the Turkish
  * source, lets it shrink instead of clipping, wrapping past its line limit or being ellipsized.
  * Layouts are sized for the Turkish copy, so untranslated text (Turkish UI, user content, numbers)

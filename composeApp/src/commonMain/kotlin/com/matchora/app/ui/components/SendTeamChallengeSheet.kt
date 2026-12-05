@@ -60,7 +60,7 @@ fun SendTeamChallengeSheet(
     var proposedMinute by remember { mutableIntStateOf(0) }
     val proposedTime = "${eventDateLabel(proposedDate)} ${proposedHour.toString().padStart(2, '0')}:${proposedMinute.toString().padStart(2, '0')}"
     var selectedVenue by remember { mutableStateOf(if (liveMode) "" else "${myTeam.city.ifBlank { "İstanbul" }} Merkez Spor Tesisi") }
-    var stakeTokens by remember { mutableIntStateOf(50) }
+    var stakeTokens by remember { mutableIntStateOf(0) }
     var challengeNote by remember { mutableStateOf("") }
 
     val previewCity = myTeam.city.ifBlank { "İstanbul" }
@@ -171,11 +171,12 @@ fun SendTeamChallengeSheet(
                             selectedValue = stakeTokens,
                             options = listOf(0, 50),
                             optionLabel = { stake ->
-                                if (stake == 0) "Dostluk Maçı · 0 TKN" else "Derbi Ligi · 50 TKN"
+                                if (stake == 0) "Dostluk Maçı · 0 TKN" else "Taahhütlü Maç · 50 TKN"
                             },
                             onSelect = { stakeTokens = it },
                             icon = Icons.Rounded.Toll
                         )
+                        if (stakeTokens > 0) TokenCostNotice(stakeTokens, tokenBalance, "Teklif yanıtlanana kadar bloke edilir; yanıtlanınca iade edilir.")
                     }
                 }
             }
@@ -492,7 +493,7 @@ fun AiMatchScouterSheet(
             }
 
             // Şehir Şampiyonluk Kemeri Hero Kartı (City Championship Belt)
-            item {
+            if (!liveMode) item {
                 Surface(
                     shape = RoundedCornerShape(18.dp),
                     color = Color.White,
@@ -590,7 +591,7 @@ fun AiMatchScouterSheet(
                 MButton(
                     text = when {
                         opponents.isEmpty() -> "Rakip takım bulunamadı"
-                        champion.id == selectedOpponent.id -> "Kemer maçı için meydan oku ⚔️"
+                        !liveMode && champion.id == selectedOpponent.id -> "Kemer maçı için meydan oku ⚔️"
                         else -> "Takıma meydan oku ⚔️"
                     },
                     onClick = {

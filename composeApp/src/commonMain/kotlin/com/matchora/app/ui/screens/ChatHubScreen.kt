@@ -157,7 +157,9 @@ fun ChatHubScreen(
     val feedScope = rememberCoroutineScope()
     val deviceLocation by DeviceLocationState.current.collectAsState()
     var locationError by remember { mutableStateOf<String?>(null) }
+    // Permission granted later in Settings: once a fix arrives the old error no longer applies.
     var locationSettings by remember { mutableStateOf<LocationOutcome.Failed?>(null) }
+    LaunchedEffect(DeviceLocationState.current.value) { if (DeviceLocationState.current.value != null) { locationError = null; locationSettings = null } }
     val requestFeedLocation = rememberLocationRequester { result ->
         when (result) {
             is LocationOutcome.Located -> { DeviceLocationState.current.value = result.value; locationError = null; locationSettings = null }
@@ -675,7 +677,14 @@ fun ChatHubScreen(
                                         color = MColors.Ink500
                                     )
                                 }
-                                Text(
+                                val lastTyped = thread.lastMessage?.takeIf { !it.isSystem && !it.deleted && !hasPhotoInLast }?.text
+                                if (lastTyped != null) UserText(
+                                    text = lastTyped,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MColors.Ink500,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                ) else Text(
                                     text = when {
                                         hasPhotoInLast -> {
                                             val lastTxt = thread.lastMessage?.text.orEmpty()
@@ -1063,7 +1072,7 @@ fun ChatHubScreen(
                                     }
 
                                     message.replyText?.let { quote ->
-                                        Text(
+                                        UserText(
                                             text = "↪ $quote",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = if (message.isMine) Color.White.copy(alpha = .75f) else MColors.Ink500,
@@ -1084,7 +1093,12 @@ fun ChatHubScreen(
                                     }
 
                                     if (message.text.isNotBlank()) {
-                                        Text(
+                                        // A deleted message carries the app's own placeholder, which is translated; typed text never is.
+                                        if (message.deleted) Text(
+                                            text = message.text,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = if (message.isMine) Color.White else MColors.Ink900
+                                        ) else UserText(
                                             text = message.text,
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = if (message.isMine) Color.White else MColors.Ink900
@@ -1217,7 +1231,8 @@ fun ChatHubScreen(
                                 modifier = Modifier.weight(1f)
                             )
                             BackendChatMuteAction(active, iconOnly = true)
-                            TooltipBox(
+                            // Group, team and match chats belong to their members; only a one-to-one chat can be deleted.
+                            if (active.type == ThreadType.DIRECT) TooltipBox(
                                 positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
                                 tooltip = { PlainTooltip { Text("Sohbeti sil") } },
                                 state = rememberTooltipState()
@@ -1486,7 +1501,7 @@ private fun GridMemoryExploreTile(
                     .padding(horizontal = 10.dp, vertical = 9.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                Text(
+                UserText(
                     text = post.caption,
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -1923,7 +1938,7 @@ private fun MemoryDetailSheet(
         ) {
             MSheetHeading(
                 title = if (post.venue.isNotBlank()) "${post.venue} · ${post.area}" else "Paylaşılan Fotoğraf",
-                subtitle = "${post.authorName} · ${post.timeAgo}",
+                subtitle = "${post.authorName} · ${appText(post.timeAgo)}",
                 icon = Icons.Rounded.PhotoCamera,
                 onDismiss = onDismiss
             )
@@ -1982,7 +1997,7 @@ private fun MemoryDetailSheet(
                     }
 
                     if (post.caption.isNotBlank()) {
-                        Text(
+                        UserText(
                             text = post.caption,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -2097,7 +2112,7 @@ private fun MemoryDetailSheet(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(c.authorName, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = MColors.Ink900)
-                                    Text(c.text, fontSize = 12.5.sp, color = MColors.Ink700)
+                                    UserText(c.text, fontSize = 12.5.sp, color = MColors.Ink700)
                                 }
                                 Text(c.timeAgo, fontSize = 10.sp, color = MColors.Ink400)
                             }

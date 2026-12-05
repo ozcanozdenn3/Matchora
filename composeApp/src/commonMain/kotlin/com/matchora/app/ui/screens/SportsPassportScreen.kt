@@ -18,7 +18,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -241,6 +240,7 @@ fun SportsPassportScreen(
     var showQrPassSheet by remember { mutableStateOf(false) }
     var showProfileEditor by remember { mutableStateOf(false) }
     var showAllMatches by remember { mutableStateOf(false) }
+    var showMissions by remember { mutableStateOf(false) }
 
     val liveMode = LocalBackendRepository.current != null
     val passportDisplay = resolvePassportDisplayState(
@@ -277,7 +277,7 @@ fun SportsPassportScreen(
                 ),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                item {
+                if (isLoggedIn) item {
                     Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(21.dp), color = MColors.Ink900,
                         border = BorderStroke(if (activeProPlan != null) 1.5.dp else 1.dp, if (activeProPlan != null) MColors.Gold else Color(0xFF40505B)), shadowElevation = 3.dp) {
                     Column(Modifier.background(Brush.linearGradient(listOf(Color(0xFF293D46), MColors.Ink900))).padding(horizontal = 14.dp, vertical = 10.dp),
@@ -285,28 +285,16 @@ fun SportsPassportScreen(
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("SPORCU PASAPORTU", Modifier.weight(1f), fontSize = 10.sp, letterSpacing = 1.3.sp,
                                 fontWeight = FontWeight.Bold, color = Color(0xFFE1C49D), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            if (!isLoggedIn) { if (!liveMode) MBadge("ÖRNEK", Color(0xFFE1C49D), Color(0xFF3E423E)) }
-                            else if (activeProPlan != null) MBadge("PRO", Color(0xFFE1C49D), Color(0xFF3E423E))
-                            if (isLoggedIn) {
-                                PassportIconAction(Icons.Rounded.QrCode2, "Dijital kart") { showQrPassSheet = true }
-                                PassportIconAction(Icons.Rounded.Edit, "Profili düzenle") { showProfileEditor = true }
-                                PassportIconAction(Icons.AutoMirrored.Rounded.Logout, "Çıkış", tint = Color(0xFFB8C7CE), onClick = onLogout)
-                            } else {
-                                Surface(onClick = onOpenAuth, shape = RoundedCornerShape(10.dp), color = Color.White.copy(alpha = .07f),
-                                    border = BorderStroke(.8.dp, Color(0xFFE1C49D).copy(alpha = .45f))) {
-                                    Row(Modifier.height(36.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                        Icon(Icons.AutoMirrored.Rounded.Login, null, Modifier.size(13.dp), tint = Color(0xFFE1C49D))
-                                        Text("Giriş Yap", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFFE1C49D), maxLines = 1)
-                                    }
-                                }
-                            }
+                            if (activeProPlan != null) MBadge("PRO", Color(0xFFE1C49D), Color(0xFF3E423E))
+                            PassportIconAction(Icons.Rounded.QrCode2, "Dijital kart") { showQrPassSheet = true }
+                            PassportIconAction(Icons.Rounded.Edit, "Profili düzenle") { showProfileEditor = true }
+                            PassportIconAction(Icons.AutoMirrored.Rounded.Logout, "Çıkış", tint = Color(0xFFB8C7CE), onClick = onLogout)
                         }
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
                             Box(Modifier.size(46.dp).clip(RoundedCornerShape(14.dp)).background(Brush.linearGradient(listOf(Color(0xFFE1BE87), Color(0xFF96704D)))), contentAlignment = Alignment.Center) {
                                 if (effectiveUser.avatar != null) androidx.compose.foundation.Image(effectiveUser.avatar, "Profil fotoğrafı", Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
                                 else {
-                                    val avatarUploadId = if (isLoggedIn) userAvatarUploadId(DemoData.ME) else null
+                                    val avatarUploadId = userAvatarUploadId(DemoData.ME)
                                     if (avatarUploadId != null) BackendPhoto(avatarUploadId, "Profil fotoğrafı", Modifier.fillMaxSize())
                                     else Text(effectiveUser.initials, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = MColors.Ink900)
                                 }
@@ -325,7 +313,7 @@ fun SportsPassportScreen(
                             VerificationChip(
                                 label = if (VerificationLevel.BASIC in effectiveUser.verifications) "İletişim onaylı" else "İletişimi doğrula",
                                 verified = VerificationLevel.BASIC in effectiveUser.verifications,
-                                onClick = if (!isLoggedIn) onOpenAuth else (if (VerificationLevel.BASIC in effectiveUser.verifications) null else onVerifyContact))
+                                onClick = if (VerificationLevel.BASIC in effectiveUser.verifications) null else onVerifyContact)
                             val backendRepo = LocalBackendRepository.current
                             val passportWire = if (backendRepo != null) backendRepo.snapshots.collectAsState().value else null
                             val photoPending = passportWire?.a("supportRequests")?.any { it.s("category") == "Fotoğraf doğrulaması" && it.s("status") == "open" } == true
@@ -336,7 +324,7 @@ fun SportsPassportScreen(
                                     else -> "Fotoğrafı doğrula"
                                 },
                                 verified = VerificationLevel.PHOTO in effectiveUser.verifications,
-                                onClick = if (!isLoggedIn) onOpenAuth else (if (VerificationLevel.PHOTO in effectiveUser.verifications) null else onVerifyPhoto))
+                                onClick = if (VerificationLevel.PHOTO in effectiveUser.verifications) null else onVerifyPhoto)
                         }
                         val traits = passportTraitItems(effectiveUser)
                         if (traits.isNotEmpty()) {
@@ -363,7 +351,7 @@ fun SportsPassportScreen(
                                 PassportMetric("SERİ", "${effectiveUser.streakWeeks} hf", Modifier.weight(1f))
                             }
                         }
-                        if (liveMode && isLoggedIn) {
+                        if (liveMode) {
                             Text("Maç ve haftalık seri, katılımı doğrulanmış sonuçlarla güncellenir.", fontSize = 10.sp, lineHeight = 14.sp, color = Color(0xFFB8C7CE))
                             if (pendingMatchCount > 0) TextButton(onClick = onOpenActivity, contentPadding = PaddingValues(0.dp)) {
                                 Text("$pendingMatchCount maçın sonuç kaydı veya onayı eksik", fontSize = 11.sp, color = Color(0xFFFFD28C))
@@ -453,6 +441,14 @@ fun SportsPassportScreen(
                     }
                 }
 
+                if (isLoggedIn && passportDisplay.allMissions.isNotEmpty()) item {
+                    val completed = passportDisplay.allMissions.count { it.claimed || it.progress >= it.target }
+                    PassportSectionCard(title = "Haftalık görevler", detail = "$completed/${passportDisplay.allMissions.size}") {
+                        com.matchora.app.ui.components.MPillActionButton("Görevleri gör", { showMissions = true }, icon = Icons.Rounded.TaskAlt,
+                            tone = com.matchora.app.ui.components.MPillTone.NEUTRAL, compact = true)
+                    }
+                }
+
                 item {
                     PassportSectionCard(title = "Güvenilirlik geçmişi", detail = "%${effectiveUser.reliability}") {
                         PersonalHistoryButton("reliability", "Tüm güvenilirlik geçmişi")
@@ -490,6 +486,7 @@ fun SportsPassportScreen(
                         }
                         AnimatedVisibility(visible = showReliabilityDetail) {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 9.dp)) {
+                                if (passportDisplay.reliabilityRecords.isEmpty()) Text("Henüz güvenilirlik hareketin yok.", fontSize = 12.sp, color = MColors.Ink500)
                                 passportDisplay.reliabilityRecords.forEach { record ->
                                     Surface(
                                         shape = RoundedCornerShape(13.dp),
@@ -643,6 +640,7 @@ fun SportsPassportScreen(
                 onDismiss = { selectedBadgeForDetail = null }
             )
         }
+        if (showMissions) com.matchora.app.ui.components.MissionsSheet(passportDisplay.allMissions) { showMissions = false }
         if (showQrPassSheet) {
             AthleteQrPassSheet(user = user, onDismiss = { showQrPassSheet = false })
         }
@@ -1387,6 +1385,19 @@ private fun PassportHighlightsCard(onOpenAuth: () -> Unit) {
                             modifier = Modifier.weight(1f).fillMaxHeight()
                         )
                     }
+                    listOf(
+                        Triple(Icons.Rounded.School, "Kampüs & Şirket Ağı", "Okulun ve ekibinle oyna"),
+                        Triple(Icons.Rounded.Flight, "Seyahat Modu", "Gittiğin şehirde maç bul"),
+                        Triple(Icons.Rounded.Map, "Harita Görünümü", "Maçlar ve tesisler haritada"),
+                        Triple(Icons.Rounded.Translate, "14 Dil Desteği", "Uygulamayı kendi dilinde kullan")
+                    ).chunked(2).forEach { pair ->
+                        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            pair.forEach { (icon, title, subtitle) ->
+                                PassportSpotlightTile(icon = icon, goldBright = goldBright, goldMid = goldMid, gold = gold, bronze = bronze,
+                                    title = title, subtitle = subtitle, modifier = Modifier.weight(1f).fillMaxHeight())
+                            }
+                        }
+                    }
                 }
 
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1417,6 +1428,19 @@ private fun PassportHighlightsCard(onOpenAuth: () -> Unit) {
                         title = "Hazır Saha, Kort & Maç Odası",
                         description = "Onaylı tesislerden boş saati kap, maç odasında taktiği kur ve saha anılarını vitrinde paylaş."
                     )
+                    listOf(
+                        Triple(Icons.Rounded.Groups, "TOPLULUK", "Topluluğunu Kur, Ekibini Büyüt") to
+                            "Mahallende, kampüsünde veya iş yerinde topluluk aç; sporcuları davet et ve birlikte maç planla.",
+                        Triple(Icons.Rounded.MilitaryTech, "ROZET & GÖREV", "Rozetler, Haftalık Görevler & Seri") to
+                            "Oynadıkça rozet kazan, haftalık görevleri tamamla ve serini haftadan haftaya büyüt.",
+                        Triple(Icons.Rounded.EventAvailable, "PLANLAMA", "Bekleme Listesi, Hatırlatma & Check-in") to
+                            "Kadro doluysa sıraya gir, maç öncesi hatırlatma al ve sahada kodla katılımını doğrula.",
+                        Triple(Icons.Rounded.Shield, "GÜVENLİ OYUN", "Doğrulanmış Profil, Engelleme & Şikâyet") to
+                            "İletişim ve fotoğraf doğrulaması, engelleme ve şikâyet araçlarıyla güvenle oyna."
+                    ).forEach { (head, description) ->
+                        PassportFeatureCard(icon = head.first, goldBright = goldBright, gold = gold, bronze = bronze,
+                            badge = head.second, title = head.third, description = description)
+                    }
                 }
 
                 Surface(

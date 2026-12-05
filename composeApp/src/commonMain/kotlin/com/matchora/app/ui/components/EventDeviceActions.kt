@@ -65,12 +65,27 @@ internal fun eventInvitationId(value: String, preview: Boolean = false): String?
     }
 }
 
+/** The organizer's private suffix in a pasted code (#ILN-XXXXXX-A1B2C3D4) or link (?invite=A1B2C3D4), upper-cased. */
+internal fun eventInviteSecret(value: String): String? {
+    val input = value.trim()
+    Regex("(?i)[?&]invite=([a-f0-9]{8})(?:[&#]|$)").find(input)?.let { return it.groupValues[1].uppercase() }
+    return Regex("(?i)^#?ILN-[a-f0-9]{6}-([a-f0-9]{8})$").find(input)?.groupValues?.get(1)?.uppercase()
+}
+
+/** Lookup part of a pasted code: "#ILN-XXXXXX-A1B2C3D4" → "ILN-XXXXXX"; anything else only loses its leading "#". */
+internal fun eventLookupCode(value: String): String {
+    val input = value.trim().removePrefix("#")
+    return Regex("(?i)^(ILN-[a-f0-9]{6})-[a-f0-9]{8}$").find(input)?.groupValues?.get(1) ?: input
+}
+
+/** Only the organizer's copy carries [SportEvent.inviteCode], so only their share lets the recipient skip approval. */
 internal fun eventInvitationText(event: SportEvent): String {
     val lang = com.matchora.app.data.DeviceEventBridge.currentLanguageTag
+    val secret = event.inviteCode?.takeIf { Regex("[A-Fa-f0-9]{8}").matches(it) }?.uppercase()
     val raw = buildString {
         append("${event.title}\n${event.day} · ${event.time}\n${event.venue} · ${event.area}, ${event.city}")
-        append("\n\nİlan ID: ${event.id}\nDavet Kodu: ${eventDisplayId(event.id)}\nMatchora → Spor radarı → ID ile bul")
-        append("\nmatchora://event/${event.id}")
+        append("\n\nİlan ID: ${event.id}\nDavet Kodu: ${eventDisplayId(event.id)}${if (secret != null) "-$secret" else ""}\nMatchora → Spor radarı → ID ile bul")
+        append("\nmatchora://event/${event.id}${if (secret != null) "?invite=$secret" else ""}")
     }
     return com.matchora.app.state.appUiText(raw, lang)
 }

@@ -8,6 +8,9 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.animateContentSize
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
+import com.matchora.app.data.i
+import com.matchora.app.data.o
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -728,6 +731,11 @@ fun ExploreMenuSheet(
     onDismiss: () -> Unit,
     onSelectTab: (Int) -> Unit
 ) {
+    val fees = LocalBackendRepository.current?.configurations?.collectAsState()?.value?.o("fees")
+    val teamFee = fees?.i("team", TEAM_CREATION_FEE) ?: TEAM_CREATION_FEE
+    val venueFee = fees?.i("venueApplication", VENUE_APPLICATION_FEE) ?: VENUE_APPLICATION_FEE
+    val communityFee = fees?.i("community", COMMUNITY_CREATION_FEE) ?: COMMUNITY_CREATION_FEE
+    val tournamentFee = fees?.i("tournament", 20) ?: 20
     ModalBottomSheet(
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         tonalElevation = 0.dp,
@@ -753,7 +761,7 @@ fun ExploreMenuSheet(
 
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 ExploreMenuCard(
                     tab = 2,
@@ -762,7 +770,7 @@ fun ExploreMenuSheet(
                     title = "Yarış",
                     description = "Sıralamalar, turnuvalar ve takımlar",
                     icon = Icons.Rounded.EmojiEvents,
-                    tags = listOf("MMR Sıralaması", "Turnuvalar", "Kulüp Ligi"),
+                    tags = listOf("Kulüp kur · $teamFee", "Turnuva kur · $tournamentFee"),
                     onClick = {
                         onDismiss()
                         onSelectTab(2)
@@ -775,7 +783,7 @@ fun ExploreMenuSheet(
                     title = "Ağ",
                     description = "Topluluklar, kulüpler ve tesisler",
                     icon = Icons.Rounded.Groups,
-                    tags = listOf("Spor Tesisleri", "Topluluklar", "Kort & Saha"),
+                    tags = listOf("Tesis kur · $venueFee", "Topluluk aç · $communityFee"),
                     onClick = {
                         onDismiss()
                         onSelectTab(3)
@@ -840,8 +848,8 @@ private fun ExploreMenuCard(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(9.dp)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),

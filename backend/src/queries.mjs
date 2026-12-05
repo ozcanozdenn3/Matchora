@@ -18,7 +18,7 @@ import { matchScore } from './matchmaking.mjs';
 import { eventNetworkMembership } from './event-network.mjs';
 import { canonicalTurkishCity, sameTurkishPlace } from './turkish-locale.mjs';
 import { sealCursor, openCursor } from './opaque-cursor.mjs';
-import { assertThread, profile, wallet, row } from './model.mjs';
+import { assertThread, profile, wallet, row, eventInviteCode } from './model.mjs';
 export const dateLabel = stamp => dayFormat.format(Number(stamp));
 export const timeLabel = stamp => timeFormat.format(Number(stamp));
 function projectPublicPlayer(userId, row) {
@@ -75,7 +75,9 @@ export async function eventView(ctx,event){
  const data=json(event.payload);
  const members=ctx.eventMembersByEventId?.has(event.id)?ctx.eventMembersByEventId.get(event.id):await ctx.db.all("SELECT user_id,side,checked_in_at FROM event_members WHERE event_id=? AND status='joined' ORDER BY joined_at,user_id",[event.id]);
  const waitlistCount=ctx.waitlistCountByEventId?.has(event.id)?ctx.waitlistCountByEventId.get(event.id):Number((await ctx.db.get("SELECT COUNT(*) AS n FROM waitlist WHERE event_id=? AND status IN ('waiting','offered')",[event.id])).n);
- return{...data,meetingLocation:await meetingLocation(ctx,event),score,id:event.id,hostId:event.host_id,status:event.status,capacity:event.capacity,startsAtEpochMillis:Number(event.starts_at),startsInMin:Math.round((Number(event.starts_at)-ctx.now)/60000),durationMin:Math.round((Number(event.ends_at)-Number(event.starts_at))/60000),day:dateLabel(event.starts_at),time:timeLabel(event.starts_at),participantIds:members.map(m=>m.user_id),checkedInParticipantIds:members.filter(m=>m.checked_in_at).map(m=>m.user_id),homeParticipantIds:members.filter(m=>m.side==='home').map(m=>m.user_id),awayParticipantIds:members.filter(m=>m.side==='away').map(m=>m.user_id),waitlistCount,commitmentTokens:event.commitment,version:event.version,approximateLocation:event.latitude==null?null:{latitude:Math.round(event.latitude*100)/100,longitude:Math.round(event.longitude*100)/100}};
+ // Seats currently offered to someone else on the waitlist: free on paper, but not joinable by this viewer.
+ const reservedSeats=waitlistCount>0?Number((await ctx.db.get("SELECT COUNT(*) AS n FROM waitlist WHERE event_id=? AND status='offered' AND offered_until>? AND user_id<>?",[event.id,ctx.now,ctx.actor?.id??''])).n):0;
+ return{...data,reservedSeats,...(ctx.actor?.id===event.host_id?{inviteCode:eventInviteCode(ctx,event.id)}:{}),meetingLocation:await meetingLocation(ctx,event),score,id:event.id,hostId:event.host_id,status:event.status,capacity:event.capacity,startsAtEpochMillis:Number(event.starts_at),startsInMin:Math.round((Number(event.starts_at)-ctx.now)/60000),durationMin:Math.round((Number(event.ends_at)-Number(event.starts_at))/60000),day:dateLabel(event.starts_at),time:timeLabel(event.starts_at),participantIds:members.map(m=>m.user_id),checkedInParticipantIds:members.filter(m=>m.checked_in_at).map(m=>m.user_id),homeParticipantIds:members.filter(m=>m.side==='home').map(m=>m.user_id),awayParticipantIds:members.filter(m=>m.side==='away').map(m=>m.user_id),waitlistCount,commitmentTokens:event.commitment,version:event.version,approximateLocation:event.latitude==null?null:{latitude:Math.round(event.latitude*100)/100,longitude:Math.round(event.longitude*100)/100}};
 }
 export async function canSeeEvent(ctx,event){const p=json(event.payload);if(!['CAMPUS','COMPANY'].includes(p.networkScope))return true;return !!await eventNetworkMembership(ctx,p);}
 async function threadView(ctx,t) {

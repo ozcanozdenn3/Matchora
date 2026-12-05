@@ -565,7 +565,9 @@ fun CompetitionScreen(
                                     onDetails = { requireAccount { selectedTeamForDetail = ownTeam } })
                             }
 
-                            if (challenges.isNotEmpty()) {
+                            // Declined and withdrawn offers are history, not active challenges.
+                            val activeChallenges = challenges.filter { it.status != ChallengeStatus.DECLINED }
+                            if (activeChallenges.isNotEmpty()) {
                                 item {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
@@ -580,7 +582,7 @@ fun CompetitionScreen(
                                             color = MColors.Ink400
                                         )
                                         Text(
-                                            text = appText("${challenges.size} Teklif"),
+                                            text = appText("${activeChallenges.size} Teklif"),
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = MColors.Brand
@@ -588,7 +590,7 @@ fun CompetitionScreen(
                                     }
                                 }
 
-                                items(challenges, key = { it.id }) { challenge ->
+                                items(activeChallenges, key = { it.id }) { challenge ->
                                     val opponentTeam = teams.firstOrNull { it.id == if (challenge.incoming) challenge.fromTeamId else challenge.toTeamId } ?: myTeam
                                     if (opponentTeam != null) {
                                         val fallbackCaptainName = appText("${opponentTeam.name} Kaptanı")

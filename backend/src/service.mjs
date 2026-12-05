@@ -12,6 +12,7 @@ import { venueScheduleHandlers } from './venue-schedule.mjs';
 import { operationHandlers, operatorVenues, venueReviews } from './operations.mjs';
 import { communityManagementHandlers } from './community-management.mjs';
 import { RATING_POLICY } from './rating.mjs';
+import { FEES } from './fees.mjs';
 import { playerDetails } from './player-details.mjs';
 import { passportHandlers,verifyPassport } from './passport.mjs';
 import { storeConfiguration,storeHandlers } from './store-sync.mjs';
@@ -30,7 +31,7 @@ import { competitionHandlers } from './competition.mjs';
 import { networkHandlers } from './network.mjs';
 import { socialHandlers } from './social.mjs';
 import { adminHandlers } from './admin.mjs';
-import { audit,profile,encode,actorRequired,row } from './model.mjs';
+import { audit,profile,encode,actorRequired,row,eventInviteMatches } from './model.mjs';
 import { commandChanges,snapshot,eventList,messagesPage,eventView,canSeeEvent,publicPlayer,chatInbox,chatDetail } from './queries.mjs';
 import { revenueCatWebhook } from './revenuecat.mjs';
 import { billingWebhook } from './billing.mjs';
@@ -74,7 +75,7 @@ export class MatchoraService{
    return{result,snapshot:await snapshot(ctx),replayed:false};
   });}catch(error){if(error instanceof ApiError)throw error;if(error.code?.startsWith('SQLITE_CONSTRAINT')||error.code==='23505')throw new ApiError(409,'CONFLICT','Bu kayıt zaten var veya işlem mevcut duruma uygun değil.');throw error;}
  }
- async configuration(){return this.store.read(async db=>{const flag=await db.get('SELECT enabled FROM feature_flags WHERE name=?',['billing']),store=storeConfiguration(this.config);return{fees:{tournament:20,listing:10},ratingPolicy:RATING_POLICY,...await legalConfiguration(this.ctx(db)),auth:{social:oauthConfigured(this.config),email:false,phone:smsConfigured(this.config),development:this.config.devAuth},billing:!!this.config.billingSecret&&flag?.enabled!==0,store:{...store,enabled:store.enabled&&flag?.enabled!==0},supportEmail:this.config.supportEmail??null};});}
+ async configuration(){return this.store.read(async db=>{const flag=await db.get('SELECT enabled FROM feature_flags WHERE name=?',['billing']),store=storeConfiguration(this.config);return{fees:FEES,ratingPolicy:RATING_POLICY,...await legalConfiguration(this.ctx(db)),auth:{social:oauthConfigured(this.config),email:false,phone:smsConfigured(this.config),development:this.config.devAuth},billing:!!this.config.billingSecret&&flag?.enabled!==0,store:{...store,enabled:store.enabled&&flag?.enabled!==0},supportEmail:this.config.supportEmail??null};});}
  async searchPlayers(actor,filters){return this.store.read(db=>searchPlayers(this.ctx(db,actor),filters));}
  async personalHistory(actor,kind,filters){return this.store.read(db=>personalHistory(this.ctx(db,actor),kind,filters));}
  async player(actor,userId,sport){return this.store.read(db=>playerDetails(this.ctx(db,actor),userId,sport));}
@@ -82,7 +83,13 @@ export class MatchoraService{
  async verifyPassport(code){return this.store.read(db=>verifyPassport(this.ctx(db),code));}
  async exportAccount(actor){return this.store.read(db=>exportAccount(this.ctx(db,actor)));}
  async sessions(actor){return this.store.read(async db=>({items:(await db.all("SELECT id,created_at,expires_at FROM sessions WHERE user_id=? AND revoked=0 AND refresh_expires_at>? ORDER BY created_at DESC",[actor.id,this.clock()])).map(s=>({...s,current:s.id===actor.sessionId}))}));}
- async event(actor,eventId){ensure(typeof eventId==='string'&&/^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$/.test(eventId),400,'INVALID_EVENT_ID','Geçerli bir ilan ID’si gir.');return this.store.read(async db=>{const ctx=this.ctx(db,actor),event=await row(ctx,'events','id',eventId.toLowerCase());ensure(!['DRAFT','ARCHIVED'].includes(event.status)&&await canSeeEvent(ctx,event),404,'NOT_FOUND','İlan bulunamadı veya bu ağa erişim iznin yok.');const view=await eventView(ctx,event);return{...view,players:await Promise.all([...new Set([view.hostId,...view.participantIds])].map(id=>publicPlayer(ctx,id)))};});}
+ async event(actor,eventId,invite=null){
+  // Accepts the full ID or the short invitation code shown in share texts (ILN-XXXXXX = last six characters of the ID).
+  const shortCode=typeof eventId==='string'?/^(?:ILN-)?([a-fA-F0-9]{6})$/i.exec(eventId.trim())?.[1]?.toLowerCase():null;
+  ensure(typeof eventId==='string'&&(shortCode||/^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$/.test(eventId)),400,'INVALID_EVENT_ID','Geçerli bir ilan ID’si gir.');return this.store.read(async db=>{const ctx=this.ctx(db,actor);let event=null;
+  if(shortCode){for(const candidate of await db.all("SELECT * FROM events WHERE id LIKE ? AND status NOT IN ('DRAFT','ARCHIVED') ORDER BY starts_at DESC LIMIT 5",[`%${shortCode}`]))if(await canSeeEvent(ctx,candidate)){event=candidate;break;}ensure(event,404,'NOT_FOUND','İlan bulunamadı veya bu ağa erişim iznin yok.');}
+  else event=await row(ctx,'events','id',eventId.toLowerCase());
+  ensure(!['DRAFT','ARCHIVED'].includes(event.status)&&await canSeeEvent(ctx,event),404,'NOT_FOUND','İlan bulunamadı veya bu ağa erişim iznin yok.');const view=await eventView(ctx,event);return{...view,inviteValid:eventInviteMatches(ctx,event.id,invite),players:await Promise.all([...new Set([view.hostId,...view.participantIds])].map(id=>publicPlayer(ctx,id)))};});}
  async threads(actor,filters){return this.store.read(db=>chatInbox(this.ctx(db,actor),filters));}
  async thread(actor,id){return this.store.read(db=>chatDetail(this.ctx(db,actor),id));}
  async events(actor,filters){return this.store.read(db=>eventList(this.ctx(db,actor),filters));}
@@ -142,7 +149,7 @@ export class MatchoraService{
   const photos=photoRows.map(request=>{const photoData=request.profile_payload?json(request.profile_payload):null;const upload=request.message.match(/[a-f0-9-]{36}/)?.[0];const {profile_payload,user_phone,...base}=request;return{...base,uploadId:upload??'',stale:!photoData||photoData.avatarUploadId!==upload,requesterName:photoData?.name??'Sporcu',requesterCity:photoData?.city??'',requesterArea:photoData?.area??'',requesterPhone:user_phone??'',currentAvatarUploadId:photoData?.avatarUploadId??null,verifications:photoData?.verifications??[]};});
   const supportRows=await db.all("SELECT s.*,p.payload AS profile_payload,u.phone AS user_phone,u.email AS user_email FROM support_requests s LEFT JOIN profiles p ON p.user_id=s.user_id JOIN users u ON u.id=s.user_id WHERE s.category<>'Fotoğraf doğrulaması' AND s.status='open' ORDER BY s.created_at LIMIT 100");
   const support=supportRows.map(request=>{const data=request.profile_payload?json(request.profile_payload):null;const {profile_payload,user_phone,user_email,...base}=request;return{...base,requesterName:data?.name??'Sporcu',requesterPhone:user_phone??'',requesterEmail:user_email??''};});
-  const reports=await db.all("SELECT r.*,p.payload AS reporter_payload FROM reports r LEFT JOIN profiles p ON p.user_id=r.user_id WHERE r.status='open' ORDER BY r.created_at LIMIT 100");
+  const reports=await db.all("SELECT r.*,p.payload AS reporter_payload FROM reports r LEFT JOIN profiles p ON p.user_id=r.user_id WHERE r.status='open' AND NOT (r.target_type='event' AND r.reason='Skor itirazı') ORDER BY r.created_at LIMIT 100");
   const targets={event:'events',memory:'memories',message:'messages',team:'teams',venue:'venues',venue_review:'venue_reviews',thread:'threads',user:'users'};
   for(const report of reports){
    report.reporterName=report.reporter_payload?json(report.reporter_payload).name??'Sporcu':'Sporcu';
@@ -156,6 +163,7 @@ export class MatchoraService{
      report.context=target?{title:pData?.name??'Kullanıcı',description:[pData?.city,pData?.area,target.status].filter(Boolean).join(' · '),status:target.status??''}:null;
      report.targetOwnerId=report.target_id;
      report.targetUploadId=pData?.avatarUploadId??null;
+     report.targetOwnerRole=target?.role??'';report.targetOwnerStatus=target?.status??'';
     }else{
      const data=target?.payload?json(target.payload):target;
      report.context=data?{title:data.title??data.name??data.subject??'Bildirilen kayıt',description:data.description??data.caption??data.comment??data.body??'',status:target?.status??''}:null;
@@ -163,6 +171,8 @@ export class MatchoraService{
      report.targetUploadId=target?.upload_id??(Array.isArray(data?.photoUploadIds)?data.photoUploadIds[0]??null:null);
      report.targetVersion=Number(target?.version??data?.version??1);
      report.targetStatus=target?.status??'';
+     const owner=report.targetOwnerId?await db.get('SELECT role,status FROM users WHERE id=?',[report.targetOwnerId]):null;
+     report.targetOwnerRole=owner?.role??'';report.targetOwnerStatus=owner?.status??'';
      if(report.target_type==='message'&&target){
       const msgMeta=await db.get('SELECT version,deleted_at FROM message_metadata WHERE message_id=?',[target.id]);
       report.targetVersion=msgMeta?.version??1;
@@ -181,12 +191,13 @@ export class MatchoraService{
   }
   const reviews=(await db.all("SELECT r.*,v.payload AS venue_payload,p.payload AS reviewer_payload FROM venue_reviews r JOIN venues v ON v.id=r.venue_id LEFT JOIN profiles p ON p.user_id=r.user_id WHERE r.status='pending' ORDER BY r.created_at LIMIT 100")).map(r=>{const {reviewer_payload,...base}=r;return{...base,venueName:json(r.venue_payload).name??'Tesis',reviewerName:reviewer_payload?json(reviewer_payload).name??'Sporcu':'Sporcu'};});
   const users=(await db.all("SELECT u.id,u.role,u.status,p.payload FROM users u JOIN profiles p ON p.user_id=u.id WHERE u.status IN ('active','suspended') ORDER BY u.created_at DESC LIMIT 200")).map(u=>({id:u.id,role:u.role,status:u.status,name:json(u.payload).name}));
-  const searchQuery=typeof filters.q==='string'?filters.q.trim().toLocaleLowerCase('tr'):'';
-  let userSql="SELECT u.id,u.role,u.status,u.phone,u.email,u.created_at,p.payload FROM users u LEFT JOIN profiles p ON p.user_id=u.id WHERE u.status IN ('active','suspended')";
+  const rawQuery=typeof filters.q==='string'?filters.q.trim():'';
+  const searchQuery=rawQuery.toLocaleLowerCase('tr'),plainQuery=rawQuery.toLowerCase().replace(/i̇/g,'i');
+  let userSql="SELECT u.id,u.role,u.status,u.phone,u.email,u.created_at,p.payload,(SELECT COALESCE(SUM(w.amount),0) FROM wallet_entries w WHERE w.user_id=u.id) AS token_balance FROM users u LEFT JOIN profiles p ON p.user_id=u.id WHERE u.status IN ('active','suspended')";
   const userParams=[];
-  if(searchQuery){const pat=`%${searchQuery}%`;userSql+=" AND (LOWER(COALESCE(p.payload,'')) LIKE ? OR LOWER(COALESCE(u.phone,'')) LIKE ? OR LOWER(COALESCE(u.email,'')) LIKE ? OR LOWER(u.id) LIKE ?)";userParams.push(pat,pat,pat,pat);}
+  if(searchQuery){const clause="(LOWER(COALESCE(p.payload,'')) LIKE ? OR LOWER(COALESCE(u.phone,'')) LIKE ? OR LOWER(COALESCE(u.email,'')) LIKE ? OR LOWER(u.id) LIKE ?)";const patterns=[...new Set([searchQuery,plainQuery])].map(value=>`%${value}%`);userSql+=` AND (${patterns.map(()=>clause).join(' OR ')})`;for(const pat of patterns)userParams.push(pat,pat,pat,pat);}
   userSql+=' ORDER BY u.created_at DESC LIMIT ?';userParams.push(searchQuery?100:200);
-  const userDirectory=(await db.all(userSql,userParams)).map(u=>{const p=u.payload?json(u.payload):{};return{id:u.id,role:u.role,status:u.status,name:p.name??'Yeni hesap',phone:u.phone??'',email:u.email??'',city:p.city??'',area:p.area??'',verifications:p.verifications??[],createdAt:Number(u.created_at)};});
+  const userDirectory=(await db.all(userSql,userParams)).map(u=>{const p=u.payload?json(u.payload):{};return{id:u.id,role:u.role,status:u.status,name:p.name??'Yeni hesap',phone:u.phone??'',email:u.email??'',city:p.city??'',area:p.area??'',verifications:p.verifications??[],tokenBalance:Number(u.token_balance??0),createdAt:Number(u.created_at)};});
   const storedFlags=new Map((await db.all('SELECT name,enabled,updated_at FROM feature_flags')).map(f=>[f.name,f]));
   const featureFlags=['billing','chat','memories','tournaments','venues'].map(name=>({name,enabled:storedFlags.get(name)?storedFlags.get(name).enabled!==0:true,updatedAt:Number(storedFlags.get(name)?.updated_at??0)}));
   const legal=await legalConfiguration({db,config:this.config});
@@ -194,9 +205,9 @@ export class MatchoraService{
   const outboxFailures=(await db.all("SELECT o.id,o.user_id,o.kind,o.attempts,o.payload,o.created_at,p.payload AS recipient_payload FROM outbox o LEFT JOIN profiles p ON p.user_id=o.user_id WHERE o.status='failed' ORDER BY o.created_at DESC LIMIT 100")).map(o=>{const op=o.payload?json(o.payload):{};const rp=o.recipient_payload?json(o.recipient_payload):null;return{id:o.id,user_id:o.user_id,kind:o.kind,attempts:o.attempts,title:op.title??'Bildirim',destination:op.destination??'',recipientName:rp?.name??o.user_id,createdAt:Number(o.created_at)};});
   const identityDeletions=await db.all("SELECT user_id AS id,status,attempts,next_at,last_error,created_at FROM identity_deletions WHERE status<>'completed' ORDER BY created_at LIMIT 100");
   const announcements=(await db.all("SELECT metadata,created_at FROM audit_log WHERE action='admin.announcement.send' ORDER BY created_at DESC LIMIT 10")).map(row=>({...json(row.metadata),createdAt:Number(row.created_at)}));
-  const recentAudit=(await db.all("SELECT a.id,a.actor_id,a.action,a.target_id,a.metadata,a.created_at,p.payload AS actor_payload FROM audit_log a LEFT JOIN profiles p ON p.user_id=a.actor_id WHERE a.action LIKE 'admin.%' OR a.action IN ('report.create','result.dispute','account.deletion.request','venue.application.create') ORDER BY a.created_at DESC LIMIT 40")).map(a=>({id:a.id,actorId:a.actor_id??'',actorName:a.actor_payload?json(a.actor_payload).name??'Sistem':'Sistem',action:a.action,targetId:a.target_id,createdAt:Number(a.created_at),summary:json(a.metadata)?.reason??json(a.metadata)?.response??json(a.metadata)?.status??''}));
+  const recentAudit=(await db.all("SELECT a.id,a.actor_id,a.action,a.target_id,a.metadata,a.created_at,p.payload AS actor_payload,tp.payload AS target_payload FROM audit_log a LEFT JOIN profiles p ON p.user_id=a.actor_id LEFT JOIN profiles tp ON tp.user_id=a.target_id WHERE a.action LIKE 'admin.%' OR a.action IN ('report.create','result.dispute','account.deletion.request','venue.application.create') ORDER BY a.created_at DESC LIMIT 40")).map(a=>({id:a.id,actorId:a.actor_id??'',actorName:a.actor_payload?json(a.actor_payload).name??'Sistem':'Sistem',action:a.action,targetId:a.target_id,targetName:a.target_payload?json(a.target_payload).name??'':'',createdAt:Number(a.created_at),summary:[a.action==='admin.wallet.adjust'?`${json(a.metadata)?.amount>0?'+':''}${json(a.metadata)?.amount} TKN`:'',json(a.metadata)?.reason??json(a.metadata)?.response??json(a.metadata)?.status??''].filter(Boolean).join(' · ')}));
   return{identityDeletions,venueApplications,reports,support,photos,memories,results,reviews,users,userDirectory,featureFlags,legalDocuments:legal,deletionRequests,recentAudit,announcements,outboxFailures,
-   counts:{photos:photos.length,reports:reports.length,venueApplications:venueApplications.length,memories:memories.length,results:results.length,reviews:reviews.length,support:support.length,outboxFailures:outboxFailures.length,identityDeletions:identityDeletions.length,deletionRequests:deletionRequests.length}};
+   counts:{identityFailures:identityDeletions.filter(item=>Number(item.attempts)>0).length,photos:photos.length,reports:reports.length,venueApplications:venueApplications.length,memories:memories.length,results:results.length,reviews:reviews.length,support:support.length,outboxFailures:outboxFailures.length,identityDeletions:identityDeletions.length,deletionRequests:deletionRequests.length}};
  });}
 
 }

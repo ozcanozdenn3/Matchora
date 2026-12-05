@@ -175,7 +175,8 @@ internal fun AndroidLiveMap(
                 IconFactory.getInstance(context).fromBitmap(bitmap)
             }
             val marker = native.addMarker(MarkerOptions().position(LatLng(pin.latitude, pin.longitude))
-                .title(pin.title).snippet(pin.subtitle).icon(icon))
+                .title(com.matchora.app.state.appUiText(pin.title, com.matchora.app.data.DeviceEventBridge.currentLanguageTag))
+                .snippet(com.matchora.app.state.appUiText(pin.subtitle, com.matchora.app.data.DeviceEventBridge.currentLanguageTag)).icon(icon))
             markers[marker.id] = pin.id
             if (pin.id == selectedPinId) native.selectMarker(marker)
         }

@@ -55,6 +55,14 @@ export const managementHandlers={
   if(p.coCaptainId!==undefined)next.coCaptainId=p.coCaptainId?text(p.coCaptainId,'İkinci kaptan',2,80):null;
   if(p.substituteIds!==undefined){ensure(Array.isArray(p.substituteIds)&&p.substituteIds.length<=50);next.substituteIds=p.substituteIds.map(v=>text(v,'Yedek',2,80));}
   if(p.achievements!==undefined){ensure(Array.isArray(p.achievements)&&p.achievements.length<=50);next.achievements=p.achievements.map(v=>text(v,'Başarı',1,120));}
+  if(p.coCaptainId!==undefined||p.substituteIds!==undefined){
+   const joined=new Set((await ctx.db.all("SELECT user_id FROM team_members WHERE team_id=? AND status='joined'",[team.id])).map(m=>m.user_id));
+   const eligible=userId=>userId!==team.captain_id&&joined.has(userId);
+   if(p.coCaptainId)ensure(eligible(next.coCaptainId),409,'MEMBERSHIP_REQUIRED','Yardımcı kaptan takımın aktif bir üyesi olmalı.');
+   if(p.substituteIds!==undefined){next.substituteIds=[...new Set(next.substituteIds)];ensure(next.substituteIds.every(eligible),409,'MEMBERSHIP_REQUIRED','Yedekler takımın aktif üyeleri olmalı.');}
+   // One role per athlete: the role chosen in this request wins.
+   if(next.coCaptainId&&(next.substituteIds??[]).includes(next.coCaptainId)){if(p.coCaptainId)next.substituteIds=next.substituteIds.filter(userId=>userId!==next.coCaptainId);else next.coCaptainId=null;}
+  }
   await ctx.db.run('UPDATE teams SET payload=? WHERE id=?',[encode(next),team.id]);if(p.name!==undefined)await ctx.db.run('UPDATE threads SET title=? WHERE team_id=?',[next.name,team.id]);
   await audit(ctx,'team.update',team.id);return{updated:true,version:next.version};
  },

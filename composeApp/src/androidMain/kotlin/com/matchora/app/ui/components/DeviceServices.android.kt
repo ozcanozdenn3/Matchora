@@ -178,7 +178,7 @@ actual fun rememberLocationRequester(requestPermission: Boolean, onResult: (Loca
                 }
             }
             val cached = providers.mapNotNull { runCatching { manager.getLastKnownLocation(it) }.getOrNull() }
-                .filter { valid(it) }.minByOrNull { if (it.hasAccuracy()) it.accuracy else Float.MAX_VALUE }
+                .filter { valid(it) && (android.os.SystemClock.elapsedRealtimeNanos() - it.elapsedRealtimeNanos) / 1000000L <= 120000L }.minByOrNull { if (it.hasAccuracy()) it.accuracy else Float.MAX_VALUE }
             if (cached != null) deliver(cached)
             else {
                 val next = object : LocationListener {

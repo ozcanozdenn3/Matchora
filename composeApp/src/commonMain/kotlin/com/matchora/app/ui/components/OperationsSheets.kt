@@ -252,6 +252,8 @@ fun VenueOperatorSheet(onDismiss: () -> Unit) {
         MButton("Tesis ekle", { create = true }, icon = Icons.Rounded.Add)
         TextButton(onClick = { refresh++ }) { Text("Yenile") }
         error?.let { Text(it, color = MColors.Rose) }
+        if (data == null && error == null) Text("Yükleniyor…", style = MaterialTheme.typography.bodySmall, color = MColors.Ink500)
+        if (data != null && data?.a("items").orEmpty().isEmpty()) Text("Henüz tesis eklemedin.", style = MaterialTheme.typography.bodySmall, color = MColors.Ink500)
         data?.a("items").orEmpty().forEach { venue -> MCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(venue.s("name"), style = MaterialTheme.typography.titleMedium)
@@ -288,7 +290,7 @@ fun VenueOperatorSheet(onDismiss: () -> Unit) {
                 }
                 venue.a("slots").forEach { slot ->
                     val start = kotlinx.datetime.Instant.fromEpochMilliseconds(slot.l("starts_at")).toLocalDateTime(TimeZone.of("Europe/Istanbul")).toString().replace('T', ' ')
-                    Text("${slot.s("court")} · $start · ₺${formatTryMinor(slot.i("priceMinor"))} · ${slot.s("status")}", style = MaterialTheme.typography.bodySmall)
+                    Text("${slot.s("court")} · $start · ₺${formatTryMinor(slot.i("priceMinor"))} · ${operatorSlotStatus(slot.s("status"))}", style = MaterialTheme.typography.bodySmall)
                     val futureSlot = slot.l("starts_at") > kotlinx.datetime.Clock.System.now().toEpochMilliseconds()
                     val activeBooking = venue.a("bookings").any { it.s("slot_id") == slot.s("id") && it.s("status") in listOf("pending", "confirmed") }
                     if (!venue.b("archived") && slot.s("status") == "open" && futureSlot) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -303,7 +305,7 @@ fun VenueOperatorSheet(onDismiss: () -> Unit) {
                 venue.a("bookings").forEach { booking -> MSubCard {
                     Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("${booking.s("customerName")} · ₺${formatTryMinor(booking.i("amount_minor"))}")
-                        Text("${booking.s("status")} · ${booking.s("payment_status")}", style = MaterialTheme.typography.bodySmall)
+                        Text("${operatorBookingStatus(booking.s("status"))} · ${operatorPaymentStatus(booking.s("payment_status"))}", style = MaterialTheme.typography.bodySmall)
                         val status = booking.s("status")
                         val paid = booking.s("payment_status") == "paid"
                         if (status == "pending") TextButton(onClick = { action = OperatorAction("Rezervasyonu onayla", "booking.confirm", apiPayload("bookingId" to booking.s("id")), field = null) }) { Text("Onayla") }
@@ -361,6 +363,8 @@ private fun ModerationVenueApplicationPhotos(uploadIds: List<String>) {
         }
     }
 }
+
+internal const val VENUE_APPLICATION_FEE = 50
 
 @Composable
 fun CreateVenueSheet(venue: JsonObject? = null, application: Boolean = false, onDismiss: () -> Unit) {
@@ -459,15 +463,21 @@ fun CreateVenueSheet(venue: JsonObject? = null, application: Boolean = false, on
         if (application) VenueNote("Başvurun yöneticilere gider. Onaylandığında tesisin yayınlanır; tesis yönetiminden gün, saat, süre ve ücret belirleyerek rezervasyona açabilirsin.")
         if (backend == null) Text("Önizleme formu · başvuru göndermek için canlı hesabın gerekir.", style = MaterialTheme.typography.bodySmall, color = MColors.Ink500)
         errorMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MColors.Rose) }
+        val tokenBalance = LocalTokenBalance.current
+        val requestTokens = LocalRequestTokens.current
+        val needsTokens = application && tokenBalance < VENUE_APPLICATION_FEE
+        if (application) TokenCostNotice(VENUE_APPLICATION_FEE, tokenBalance, "Başvuru sırasında bloke edilir; onaylanırsa kullanılır, reddedilir veya geri çekilirse iade edilir.")
         MButton(
             text = when {
                 saving -> "Kaydediliyor…"
-                application -> "Başvuruyu gönder"
+                needsTokens -> "Token yükle · $VENUE_APPLICATION_FEE TKN gerekli"
+                application -> "Başvuruyu gönder · $VENUE_APPLICATION_FEE TKN"
                 else -> "Tesisi kaydet"
             },
             onClick = {
                 val repo = backend ?: return@MButton
                 if (saving) return@MButton
+                if (needsTokens) { requestTokens(); return@MButton }
                 scope.launch {
                     saving = true
                     errorMessage = null
@@ -515,8 +525,8 @@ fun CreateVenueSheet(venue: JsonObject? = null, application: Boolean = false, on
                     }
                 }
             },
-            enabled = !saving && backend?.authenticated == true && name.trim().length >= 3 && city.trim().length >= 2 && area.trim().length >= 2 &&
-                (address.trim().length >= 10 || !application && address.isBlank()) && sports.isNotEmpty() && (hourlyPriceValue ?: 0) in 1..100000 && cleanAmenities.size <= 30 && cleanAmenities.all { it.length <= 60 }
+            enabled = !saving && backend?.authenticated == true && (needsTokens || name.trim().length >= 3 && city.trim().length >= 2 && area.trim().length >= 2 &&
+                (address.trim().length >= 10 || !application && address.isBlank()) && sports.isNotEmpty() && (hourlyPriceValue ?: 0) in 1..100000 && cleanAmenities.size <= 30 && cleanAmenities.all { it.length <= 60 })
         )
     }
     if (pickingRegion) {
@@ -780,4 +790,14 @@ private fun VenueNote(text: String) {
         Icon(Icons.Rounded.Info, null, Modifier.padding(top = 1.dp).size(14.dp), tint = MColors.Ink400)
         Text(text, fontSize = 11.5.sp, lineHeight = 16.sp, color = MColors.Ink500)
     }
+}
+
+private fun operatorSlotStatus(status: String) = when (status) {
+    "open" -> "Açık"; "booked", "reserved", "held" -> "Rezerve"; "cancelled" -> "Kapalı"; else -> status
+}
+private fun operatorBookingStatus(status: String) = when (status) {
+    "pending" -> "Bekliyor"; "confirmed" -> "Onaylandı"; "completed" -> "Tamamlandı"; "cancelled" -> "İptal edildi"; else -> status
+}
+private fun operatorPaymentStatus(status: String) = when (status) {
+    "paid" -> "Ödendi"; "refunded" -> "İade edildi"; else -> "Ödenmedi"
 }

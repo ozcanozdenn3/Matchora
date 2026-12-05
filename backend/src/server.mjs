@@ -70,7 +70,7 @@ export function createApi(service,auth){
    if(req.method==='GET'&&url.pathname==='/v1/notifications'){send(200,await service.notifications(actor,Object.fromEntries(url.searchParams)));return;}
    if(req.method==='GET'&&url.pathname==='/v1/memories'){send(200,await service.memories(actor,Object.fromEntries(url.searchParams)));return;}
    if(req.method==='GET'&&url.pathname==='/v1/events'){send(200,await service.events(actor,Object.fromEntries(url.searchParams)));return;}
-   if(req.method==='GET'&&/^\/v1\/events\/[a-fA-F0-9-]{36}$/.test(url.pathname)){send(200,await service.event(actor,url.pathname.split('/').at(-1)));return;}
+   if(req.method==='GET'&&/^\/v1\/events\/(?:[a-fA-F0-9-]{36}|(?:ILN-)?[a-fA-F0-9]{6})$/i.test(url.pathname)){send(200,await service.event(actor,url.pathname.split('/').at(-1),url.searchParams.get('invite')));return;}
    if(req.method==='GET'&&url.pathname==='/v1/threads'){send(200,await service.threads(actor,Object.fromEntries(url.searchParams)));return;}
    if(req.method==='GET'&&/^\/v1\/threads\/[a-fA-F0-9-]{36}$/.test(url.pathname)){send(200,await service.thread(actor,url.pathname.split('/').at(-1)));return;}
    if(req.method==='GET'&&url.pathname.startsWith('/v1/threads/')){const parts=url.pathname.split('/');ensure(parts.length===5&&parts[4]==='messages',404,'NOT_FOUND','Bulunamadı.');send(200,await service.messages(actor,parts[3],url.searchParams.get('before'),url.searchParams.get('limit')));return;}

@@ -67,7 +67,7 @@ fun ReportAndDisputeDialog(
                 MFloatingInputBox(
                     label = "Ek Açıklama",
                     value = note,
-                    onValueChange = { note = it },
+                    onValueChange = { note = it.take(1000) },
                     placeholder = "Olayla ilgili kısa not...",
                     icon = Icons.Rounded.EditNote,
                     badgeText = "Opsiyonel",

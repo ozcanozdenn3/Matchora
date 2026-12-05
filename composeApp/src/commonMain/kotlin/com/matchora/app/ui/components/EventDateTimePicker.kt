@@ -99,7 +99,8 @@ fun EventDateTimeField(date: LocalDate, hour: Int, minute: Int, onChange: (Local
             }
         }
     }
-    if (showDate) {
+    val pickerLanguage = LocalAppLanguage.current.tag
+    if (showDate) AppLocaleScope(pickerLanguage) {
         val today = todayDate()
         val state = rememberDatePickerState(initialSelectedDateMillis = pickerMillis(date),
             selectableDates = object : SelectableDates {
@@ -109,7 +110,8 @@ fun EventDateTimeField(date: LocalDate, hour: Int, minute: Int, onChange: (Local
         DatePickerDialog(onDismissRequest = { showDate = false }, confirmButton = {
             TextButton(onClick = { state.selectedDateMillis?.let { onChange(pickerDate(it), hour, minute) }; showDate = false }, enabled = state.selectedDateMillis != null) { Text("Tarihi seç") }
         }, dismissButton = { TextButton(onClick = { showDate = false }) { Text("Vazgeç") } }) {
-            DatePicker(state, title = { Text("Buluşma tarihi", Modifier.padding(start = 24.dp, top = 16.dp)) }, showModeToggle = true)
+            // The dialog window resets the locale, so the calendar is scoped again inside it.
+            AppLocaleScope(pickerLanguage) { DatePicker(state, title = { Text("Buluşma tarihi", Modifier.padding(start = 24.dp, top = 16.dp)) }, showModeToggle = true) }
         }
     }
     if (showTime) {
@@ -123,7 +125,7 @@ fun EventDateTimeField(date: LocalDate, hour: Int, minute: Int, onChange: (Local
             title = { Text("Başlangıç saati") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (keyboard) TimeInput(state) else TimePicker(state)
+                    AppLocaleScope(pickerLanguage) { if (keyboard) TimeInput(state) else TimePicker(state) }
                     MPillActionButton(
                         text = if (keyboard) "Saat kadranını aç" else "Klavyeyle gir",
                         icon = if (keyboard) Icons.Rounded.Schedule else Icons.Rounded.Keyboard,

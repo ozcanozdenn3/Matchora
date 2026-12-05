@@ -32,7 +32,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.matchora.app.data.*
+import com.matchora.app.domain.Sport
 import com.matchora.app.state.canonicalTurkishKey
+import com.matchora.app.state.label
 import com.matchora.app.ui.components.*
 import com.matchora.app.ui.theme.MColors
 import kotlinx.coroutines.CancellationException
@@ -41,6 +43,8 @@ import kotlinx.datetime.Instant
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.json.JsonObject
+
+private data class AdminPendingEntry(val label: String, val count: Int, val tab: Int, val section: Int)
 
 private data class AdminActionSpec(
     val title: String,
@@ -59,6 +63,8 @@ private data class AdminActionSpec(
 fun AdminConsoleScreen(
     selectedTab: Int,
     onSelectTab: (Int) -> Unit,
+    focus: Pair<Int, Int>? = null,
+    onFocusConsumed: () -> Unit = {},
     unreadNotificationsCount: Int,
     refreshSignal: Int,
     onOpenNotifications: () -> Unit,
@@ -78,14 +84,25 @@ fun AdminConsoleScreen(
     var error by remember { mutableStateOf<String?>(null) }
     var searchQuery by remember { mutableStateOf("") }
     var localFilter by remember(selectedTab) { mutableStateOf("") }
-    var subFilterTab0 by remember { mutableIntStateOf(0) }
-    var subFilterTab1 by remember { mutableIntStateOf(0) }
-    var subFilterTab2 by remember { mutableIntStateOf(0) }
+    var subFilterTab0 by remember { mutableIntStateOf(1) }
+    var subFilterTab1 by remember { mutableIntStateOf(1) }
+    var subFilterTab2 by remember { mutableIntStateOf(1) }
     var systemSection by remember { mutableIntStateOf(0) }
+    LaunchedEffect(focus) {
+        val target = focus ?: return@LaunchedEffect
+        when (target.first) {
+            0 -> subFilterTab0 = target.second
+            1 -> subFilterTab1 = target.second
+            2 -> subFilterTab2 = target.second
+            else -> systemSection = target.second
+        }
+        onFocusConsumed()
+    }
     var userRoleFilter by remember { mutableStateOf("all") }
     var visibleUserLimit by remember { mutableIntStateOf(30) }
     var localRefresh by remember { mutableIntStateOf(0) }
     var activeAction by remember { mutableStateOf<AdminActionSpec?>(null) }
+    var tokenTarget by remember { mutableStateOf<JsonObject?>(null) }
     var previewUploadId by remember { mutableStateOf<String?>(null) }
     var pendingFlagConfirm by remember { mutableStateOf<Pair<String, String>?>(null) }
     var confirmLogout by remember { mutableStateOf(false) }
@@ -119,10 +136,7 @@ fun AdminConsoleScreen(
     val reviews = remember(data) { data?.a("reviews").orEmpty() }
     val results = remember(data) { data?.a("results").orEmpty() }
     val userDirectory = remember(data) { data?.a("userDirectory").orEmpty() }
-    val users = remember(data, searchQuery, userDirectory) {
-        if (searchQuery.isBlank()) data?.a("users").orEmpty()
-        else userDirectory
-    }
+    val users = userDirectory
     val featureFlags = remember(data) { data?.a("featureFlags").orEmpty() }
     val announcements = remember(data) { data?.a("announcements").orEmpty() }
     val outboxFailures = remember(data) { data?.a("outboxFailures").orEmpty() }
@@ -182,8 +196,20 @@ fun AdminConsoleScreen(
     val badgeTab0 = photos.size + support.size
     val badgeTab1 = reports.size + memories.size
     val badgeTab2 = venueApps.size + reviews.size + results.size
-    val badgeTab3 = outboxFailures.size + identityDeletions.size + deletionRequests.size
+    val failedIdentityDeletions = identityDeletions.count { it.i("attempts") > 0 }
+    val badgeTab3 = outboxFailures.size + failedIdentityDeletions
     val totalPending = badgeTab0 + badgeTab1 + badgeTab2 + badgeTab3
+    val pendingBreakdown = listOf(
+        AdminPendingEntry("Fotoğraf doğrulama", photos.size, 0, 1),
+        AdminPendingEntry("Destek talebi", support.size, 0, 2),
+        AdminPendingEntry("Şikâyet", reports.size, 1, 1),
+        AdminPendingEntry("Anı incelemesi", memories.size, 1, 2),
+        AdminPendingEntry("Tesis başvurusu", venueApps.size, 2, 1),
+        AdminPendingEntry("Tesis yorumu", reviews.size, 2, 2),
+        AdminPendingEntry("Skor itirazı", results.size, 2, 3),
+        AdminPendingEntry("Gönderilemeyen bildirim", outboxFailures.size, 3, 0),
+        AdminPendingEntry("Hesap temizleme hatası", failedIdentityDeletions, 3, 0)
+    ).filter { it.count > 0 }
 
     fun toggleFeatureFlag(flagName: String, label: String, target: Boolean) {
         scope.launch {
@@ -204,6 +230,16 @@ fun AdminConsoleScreen(
         topBar = {
             AdminTopBar(
                 totalPending = totalPending,
+                pendingBreakdown = pendingBreakdown,
+                onOpenPending = { entry ->
+                    onSelectTab(entry.tab)
+                    when (entry.tab) {
+                        0 -> subFilterTab0 = entry.section
+                        1 -> subFilterTab1 = entry.section
+                        2 -> subFilterTab2 = entry.section
+                        else -> systemSection = entry.section
+                    }
+                },
                 unreadNotifications = unreadNotificationsCount,
                 loading = loading,
                 onSwitchToApp = onSwitchToApp,
@@ -243,31 +279,6 @@ fun AdminConsoleScreen(
                 }
             }
 
-            // Canlı Özet Kuyruk Çubuğu
-            item {
-                AdminQueueStrip(
-                    photos = photos.size,
-                    support = support.size,
-                    reports = reports.size,
-                    memories = memories.size,
-                    venueApps = venueApps.size,
-                    reviews = reviews.size,
-                    results = results.size,
-                    deletions = deletionRequests.size,
-                    failures = outboxFailures.size + identityDeletions.size,
-                    onJump = { tab, sub ->
-                        onSelectTab(tab)
-                        when (tab) {
-                            0 -> subFilterTab0 = sub
-                            1 -> subFilterTab1 = sub
-                            2 -> subFilterTab2 = sub
-                            3 -> systemSection = sub
-                        }
-                        scope.launch { listState.animateScrollToItem(0) }
-                    }
-                )
-            }
-
             when (selectedTab) {
                 // 0. TALEPLER: Fotoğraf Doğrulama + Destek
                 0 -> {
@@ -277,7 +288,6 @@ fun AdminConsoleScreen(
                             onQueryChange = { localFilter = it },
                             placeholder = "İsim, telefon, konu veya şehirde ara…",
                             filters = listOf(
-                                Triple(0, "Tümü", photos.size + support.size),
                                 Triple(1, "Fotoğraf", photos.size),
                                 Triple(2, "Destek", support.size)
                             ),
@@ -287,7 +297,6 @@ fun AdminConsoleScreen(
                     }
 
                     if (subFilterTab0 == 0 || subFilterTab0 == 1) {
-                        item { AdminSectionHeader("Fotoğraf Doğrulamaları", filteredPhotos.size, Icons.Rounded.VerifiedUser) }
                         if (filteredPhotos.isEmpty() && !loading) {
                             item { AdminEmptyState(if (needle.isNotBlank()) "Aramanla eşleşen fotoğraf talebi yok." else "İnceleme bekleyen profil fotoğrafı yok.") }
                         }
@@ -311,10 +320,14 @@ fun AdminConsoleScreen(
                                     )
                                 },
                                 onReject = {
+                                    // Without a readable photo id the verification handler cannot run; close the request itself.
+                                    val hasPhoto = req.s("uploadId").isNotBlank()
                                     activeAction = AdminActionSpec(
                                         title = "Fotoğraf Doğrulamasını Reddet",
-                                        operation = "admin.verification.photo",
-                                        payload = apiPayload("userId" to req.s("user_id"), "uploadId" to req.s("uploadId"), "requestId" to req.s("id"), "approved" to false),
+                                        operation = if (hasPhoto) "admin.verification.photo" else "admin.support.resolve",
+                                        payload = if (hasPhoto) apiPayload("userId" to req.s("user_id"), "uploadId" to req.s("uploadId"), "requestId" to req.s("id"), "approved" to false)
+                                        else apiPayload("requestId" to req.s("id"), "status" to "rejected"),
+                                        field = if (hasPhoto) "reason" else "response",
                                         label = "Red gerekçesi",
                                         minimum = 3,
                                         presetText = "Yüzünün net göründüğü aydınlık bir profil fotoğrafı yüklemelisin.",
@@ -331,7 +344,6 @@ fun AdminConsoleScreen(
                     }
 
                     if (subFilterTab0 == 0 || subFilterTab0 == 2) {
-                        item { AdminSectionHeader("Destek Talepleri", filteredSupport.size, Icons.Rounded.SupportAgent) }
                         if (filteredSupport.isEmpty() && !loading) {
                             item { AdminEmptyState(if (needle.isNotBlank()) "Aramanla eşleşen destek talebi yok." else "Açık destek talebi yok.") }
                         }
@@ -384,7 +396,6 @@ fun AdminConsoleScreen(
                             onQueryChange = { localFilter = it },
                             placeholder = "Şikâyet nedeni, bildiren, anı veya sahada ara…",
                             filters = listOf(
-                                Triple(0, "Tümü", reports.size + memories.size),
                                 Triple(1, "Şikâyet", reports.size),
                                 Triple(2, "Anılar", memories.size)
                             ),
@@ -394,7 +405,6 @@ fun AdminConsoleScreen(
                     }
 
                     if (subFilterTab1 == 0 || subFilterTab1 == 1) {
-                        item { AdminSectionHeader("Şikâyet ve İhlal Bildirimleri", filteredReports.size, Icons.Rounded.Flag) }
                         if (filteredReports.isEmpty() && !loading) {
                             item { AdminEmptyState(if (needle.isNotBlank()) "Aramanla eşleşen şikâyet yok." else "Açık şikâyet bildirimi bulunmuyor.") }
                         }
@@ -442,26 +452,7 @@ fun AdminConsoleScreen(
                                         destructive = true
                                     )
                                 },
-                                onDeleteMemory = { memoryId ->
-                                    activeAction = AdminActionSpec(
-                                        title = "Anıyı Kalıcı Olarak Sil",
-                                        operation = "memory.delete",
-                                        payload = apiPayload("memoryId" to memoryId),
-                                        field = null,
-                                        message = "Bu işlem geri alınamaz. Paylaşım ve konumu tamamen kaldırılır.",
-                                        destructive = true
-                                    )
-                                },
-                                onDeleteMessage = { msgId, version ->
-                                    activeAction = AdminActionSpec(
-                                        title = "Mesajı Herkesten Sil",
-                                        operation = "message.delete",
-                                        payload = apiPayload("messageId" to msgId, "expectedVersion" to version),
-                                        field = null,
-                                        message = "Bildirilen sohbet mesajı tüm katılımcılardan kaldırılır.",
-                                        destructive = true
-                                    )
-                                },
+                                selfId = backend.userId.orEmpty(),
                                 onSuspendOwner = { ownerId ->
                                     activeAction = AdminActionSpec(
                                         title = "İçerik Sahibini Askıya Al",
@@ -484,6 +475,16 @@ fun AdminConsoleScreen(
                                         payload = apiPayload("reportId" to report.s("id")),
                                         label = "Moderasyon gerekçesi",
                                         minimum = 10,
+                                        message = when (report.s("target_type")) {
+                                            "memory" -> "Anı kalıcı olarak silinir, sahibine bildirilir ve şikâyet kapatılır. Bu işlem geri alınamaz."
+                                            "message" -> "Mesaj tüm katılımcılardan kaldırılır, sahibine bildirilir ve şikâyet kapatılır."
+                                            "thread" -> "Bu sohbetteki tüm mesajlar herkes için silinir. Bu işlem geri alınamaz."
+                                            "team" -> "Kulüp arşivlenir, tüm üyeler çıkarılır ve bekleyen teklifler iptal edilir."
+                                            "event" -> "İlan iptal edilir ve sahibine bildirilir."
+                                            "venue" -> "Tesis yayından kaldırılır ve rezervasyonu olmayan açık saatleri iptal edilir."
+                                            "venue_review" -> "Yorum yayından kaldırılır ve sahibine bildirilir."
+                                            else -> null
+                                        },
                                         presetText = "Topluluk kurallarına aykırı içerik moderasyon ekibince kaldırıldı.",
                                         presets = listOf(
                                             "Topluluk kurallarına aykırı içerik moderasyon ekibince kaldırıldı.",
@@ -497,7 +498,6 @@ fun AdminConsoleScreen(
                     }
 
                     if (subFilterTab1 == 0 || subFilterTab1 == 2) {
-                        item { AdminSectionHeader("Onay Bekleyen Anılar (Düzenlenenler)", filteredMemories.size, Icons.Rounded.PhotoCamera) }
                         if (filteredMemories.isEmpty() && !loading) {
                             item { AdminEmptyState(if (needle.isNotBlank()) "Aramanla eşleşen saha anısı yok." else "İnceleme bekleyen saha anısı yok.") }
                         }
@@ -560,7 +560,6 @@ fun AdminConsoleScreen(
                             onQueryChange = { localFilter = it },
                             placeholder = "Tesis, başvuran, şehir, maç veya yorum ara…",
                             filters = listOf(
-                                Triple(0, "Tümü", venueApps.size + reviews.size + results.size),
                                 Triple(1, "Başvuru", venueApps.size),
                                 Triple(2, "Yorum", reviews.size),
                                 Triple(3, "Skor", results.size)
@@ -571,7 +570,6 @@ fun AdminConsoleScreen(
                     }
 
                     if (subFilterTab2 == 0 || subFilterTab2 == 1) {
-                        item { AdminSectionHeader("Tesis İşletmeci Başvuruları", filteredVenueApps.size, Icons.Rounded.AddBusiness) }
                         if (filteredVenueApps.isEmpty() && !loading) {
                             item { AdminEmptyState(if (needle.isNotBlank()) "Aramanla eşleşen tesis başvurusu yok." else "Bekleyen tesis başvurusu yok.") }
                         }
@@ -616,7 +614,6 @@ fun AdminConsoleScreen(
                     }
 
                     if (subFilterTab2 == 0 || subFilterTab2 == 2) {
-                        item { AdminSectionHeader("Bekleyen Tesis Değerlendirmeleri", filteredReviews.size, Icons.Rounded.RateReview) }
                         if (filteredReviews.isEmpty() && !loading) {
                             item { AdminEmptyState(if (needle.isNotBlank()) "Aramanla eşleşen yorum yok." else "Onay bekleyen tesis değerlendirmesi yok.") }
                         }
@@ -657,7 +654,6 @@ fun AdminConsoleScreen(
                     }
 
                     if (subFilterTab2 == 0 || subFilterTab2 == 3) {
-                        item { AdminSectionHeader("Maç Sonucu & Skor İtirazları", filteredResults.size, Icons.Rounded.Gavel) }
                         if (filteredResults.isEmpty() && !loading) {
                             item { AdminEmptyState(if (needle.isNotBlank()) "Aramanla eşleşen skor itirazı yok." else "İnceleme bekleyen skor veya itiraz yok.") }
                         }
@@ -703,7 +699,7 @@ fun AdminConsoleScreen(
                     item {
                         AdminSubFilterRow(
                             options = listOf(
-                                Triple(0, "Kuyruk & Silme", badgeTab3),
+                                Triple(0, "Kuyruk & Silme", badgeTab3 + deletionRequests.size),
                                 Triple(1, "Kullanıcılar", users.size),
                                 Triple(2, "Ayarlar & Duyuru", featureFlags.size),
                                 Triple(3, "Denetim İzi", recentAudit.size)
@@ -715,7 +711,6 @@ fun AdminConsoleScreen(
 
                     when (systemSection) {
                         0 -> {
-                            item { AdminSectionHeader("Kuyruk & Hesap Temizleme", badgeTab3, Icons.Rounded.SyncProblem) }
                             if (deletionRequests.isEmpty() && outboxFailures.isEmpty() && identityDeletions.isEmpty() && !loading) {
                                 item { AdminEmptyState("Bekleyen hesap silme talebi, bildirim hatası veya kimlik temizleme işi yok.") }
                             }
@@ -729,7 +724,8 @@ fun AdminConsoleScreen(
                                                 Text(req.s("phone"), style = MaterialTheme.typography.labelSmall, color = MColors.Ink500)
                                             }
                                         }
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text("Süre dolduğunda hesap kendiliğinden silinir; işlem yapman gerekmez.", style = MaterialTheme.typography.labelSmall, color = MColors.Ink500)
+                                        if (req.s("userId") != backend.userId) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                             MPillActionButton(
                                                 "Hemen Sil",
                                                 {
@@ -781,6 +777,21 @@ fun AdminConsoleScreen(
                                         )
                                     }, icon = Icons.Rounded.Refresh, isPrimary = false)
                                 }
+                                item {
+                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text("Bu bildirimler uygulama içi akışta görünüyor; yalnızca telefona anlık gönderim başarısız oldu. Kapatırsan yeniden denenmez.", style = MaterialTheme.typography.labelSmall, color = MColors.Ink500)
+                                        MButton("Tümünü Kapat (${outboxFailures.size})", {
+                                            activeAction = AdminActionSpec(
+                                                title = "Başarısız Bildirimleri Kapat",
+                                                operation = "admin.outbox.discard_all",
+                                                payload = apiPayload(),
+                                                field = null,
+                                                message = "Başarısız durumundaki tüm anlık bildirimler listeden kaldırılır ve yeniden gönderilmez.",
+                                                destructive = true
+                                            )
+                                        }, icon = Icons.Rounded.Close, isPrimary = false)
+                                    }
+                                }
                             }
                             items(outboxFailures, key = { "out_${it.s("id")}" }) { job ->
                                 MCard {
@@ -797,6 +808,16 @@ fun AdminConsoleScreen(
                                                 field = null
                                             )
                                         }) { Text("Tekrar dene") }
+                                        TextButton(onClick = {
+                                            activeAction = AdminActionSpec(
+                                                title = "Bildirimi Kapat",
+                                                operation = "admin.outbox.discard",
+                                                payload = apiPayload("outboxId" to job.s("id")),
+                                                field = null,
+                                                message = "Bu anlık bildirim listeden kaldırılır ve yeniden gönderilmez.",
+                                                destructive = true
+                                            )
+                                        }) { Text("Kapat", color = MColors.Rose) }
                                     }
                                 }
                             }
@@ -805,9 +826,9 @@ fun AdminConsoleScreen(
                                     Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                             Text("Kimlik silme · ${item.s("id").take(12)}...", fontWeight = FontWeight.Bold)
-                                            Text("Durum: ${item.s("status")} · Deneme: ${item.i("attempts")} · ${item.s("last_error")}", style = MaterialTheme.typography.bodySmall, color = MColors.Rose)
+                                            Text("Durum: ${item.s("status")} · Deneme: ${item.i("attempts")} · ${item.s("last_error")}", style = MaterialTheme.typography.bodySmall, color = if (item.i("attempts") > 0) MColors.Rose else MColors.Ink500)
                                         }
-                                        TextButton(onClick = {
+                                        if (item.s("status") != "processing") TextButton(onClick = {
                                             activeAction = AdminActionSpec(
                                                 title = "Kimlik Silmeyi Yeniden Dene",
                                                 operation = "admin.identity.cleanup.retry",
@@ -821,7 +842,6 @@ fun AdminConsoleScreen(
                         }
 
                         1 -> {
-                            item { AdminSectionHeader("Kullanıcı ve Yetki Yönetimi", filteredUsers.size, Icons.Rounded.ManageAccounts) }
                             item {
                                 MCard {
                                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -912,12 +932,18 @@ fun AdminConsoleScreen(
                                                 color = if (userStatus == "suspended") MColors.Rose else MColors.Mint
                                             )
                                             Text(
+                                                "${u.i("tokenBalance")} TKN",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MColors.Ink700
+                                            )
+                                            Text(
                                                 "Kayıt: ${formatAdminTimestamp(u.l("createdAt"))}",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MColors.Ink400
                                             )
                                         }
-                                        if (!isSelf && userRole != "admin") {
+                                        if (!isSelf && (userRole != "admin" || userStatus == "suspended")) {
                                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                                 val nextStatus = if (userStatus == "suspended") "active" else "suspended"
                                                 MPillActionButton(
@@ -938,6 +964,13 @@ fun AdminConsoleScreen(
                                                     }
                                                 )
                                                 if (userStatus == "active") {
+                                                    MPillActionButton(
+                                                        text = "Token",
+                                                        tone = MPillTone.NEUTRAL,
+                                                        compact = true,
+                                                        modifier = Modifier.weight(1f),
+                                                        onClick = { tokenTarget = u }
+                                                    )
                                                     val nextRole = if (userRole == "venue_owner") "user" else "venue_owner"
                                                     MPillActionButton(
                                                         text = if (userRole == "venue_owner") "Yetkiyi Al" else "İşletmeci Yap",
@@ -1014,11 +1047,12 @@ fun AdminConsoleScreen(
                             item {
                                 AdminAnnouncementCard(
                                     announcements = announcements,
-                                    onSend = { title, body, city ->
+                                    onSend = { title, body, city, onSent ->
                                         scope.launch {
                                             try {
                                                 val res = backend.command("admin.announcement.send", apiPayload("title" to title, "body" to body, "city" to city), backend.requestKey("announce"))
                                                 toast?.invoke("Duyuru ${res.i("recipients")} kullanıcıya iletildi", "📢")
+                                                onSent()
                                                 localRefresh++
                                             } catch (cancel: CancellationException) { throw cancel }
                                             catch (e: Exception) { toast?.invoke(friendlyErrorMessage(e, "Duyuru gönderilemedi."), "⚠️") }
@@ -1034,7 +1068,6 @@ fun AdminConsoleScreen(
                         }
 
                         3 -> {
-                            item { AdminSectionHeader("Son Yönetim İşlemleri", recentAudit.size, Icons.Rounded.History) }
                             if (recentAudit.isEmpty() && !loading) {
                                 item { AdminEmptyState("Henüz kayıtlı yönetim işlemi yok.") }
                             }
@@ -1043,6 +1076,9 @@ fun AdminConsoleScreen(
                                     Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                             Text("${aud.s("actorName")} · ${humanAuditAction(aud.s("action"))}", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
+                                            if (aud.s("targetName").isNotBlank()) {
+                                                Text("Hesap: ${aud.s("targetName")}", style = MaterialTheme.typography.labelSmall, color = MColors.Ink700)
+                                            }
                                             if (aud.s("summary").isNotBlank()) {
                                                 Text(aud.s("summary"), style = MaterialTheme.typography.labelSmall, color = MColors.Ink600, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                             }
@@ -1090,6 +1126,15 @@ fun AdminConsoleScreen(
         }
     }
 
+    tokenTarget?.let { target ->
+        AdminTokenDialog(
+            userName = target.s("name").ifBlank { "Yeni hesap" },
+            balance = target.i("tokenBalance"),
+            userId = target.s("id"),
+            onSuccess = { tokenTarget = null; localRefresh++ },
+            onDismiss = { tokenTarget = null }
+        )
+    }
     activeAction?.let { spec ->
         AdminDecisionDialog(
             action = spec,
@@ -1146,6 +1191,8 @@ fun AdminConsoleScreen(
 @Composable
 private fun AdminTopBar(
     totalPending: Int,
+    pendingBreakdown: List<AdminPendingEntry>,
+    onOpenPending: (AdminPendingEntry) -> Unit,
     unreadNotifications: Int,
     loading: Boolean,
     onSwitchToApp: () -> Unit,
@@ -1169,32 +1216,35 @@ private fun AdminTopBar(
                     }
                     Column {
                         Text("Matchora Yönetim", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = MColors.Ink900, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            if (loading) "Veriler güncelleniyor…" else "$totalPending bekleyen işlem",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (totalPending > 0) MColors.Rose else MColors.Mint,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    AppLanguagePill()
-                    Surface(
-                        onClick = onSwitchToApp,
-                        shape = RoundedCornerShape(10.dp),
-                        color = Color(0xFFF1F5F9),
-                        border = BorderStroke(1.dp, Color(0xFFE2E8F0))
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(Icons.Rounded.Explore, null, tint = MColors.Ink800, modifier = Modifier.size(15.dp))
-                            Text("Uygulama", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MColors.Ink900)
+                        var pendingOpen by remember { mutableStateOf(false) }
+                        Box {
+                            Row(
+                                Modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = !loading && totalPending > 0) { pendingOpen = true },
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    if (loading) "Veriler güncelleniyor…" else if (totalPending > 0) "$totalPending bekleyen işlem" else "Bekleyen işlem yok",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (totalPending > 0) MColors.Rose else MColors.Mint,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                if (!loading && totalPending > 0) Icon(Icons.Rounded.ExpandMore, "Bekleyen işlemleri göster", tint = MColors.Rose, modifier = Modifier.size(16.dp))
+                            }
+                            DropdownMenu(expanded = pendingOpen, onDismissRequest = { pendingOpen = false }) {
+                                pendingBreakdown.forEach { entry ->
+                                    DropdownMenuItem(
+                                        text = { Text(entry.label) },
+                                        trailingIcon = { Text("${entry.count}", fontWeight = FontWeight.Bold, color = MColors.Rose) },
+                                        onClick = { pendingOpen = false; onOpenPending(entry) }
+                                    )
+                                }
+                            }
                         }
                     }
-                    IconButton(onClick = onVenueOperator, modifier = Modifier.size(38.dp)) { Icon(Icons.Rounded.Storefront, "Tesisler", tint = MColors.Ink700) }
+                }
+                var menuOpen by remember { mutableStateOf(false) }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    AppLanguagePill()
                     BadgedBox(
                         badge = {
                             if (unreadNotifications > 0) {
@@ -1206,8 +1256,15 @@ private fun AdminTopBar(
                     ) {
                         IconButton(onClick = onNotifications, modifier = Modifier.size(38.dp)) { Icon(Icons.Rounded.Notifications, "Bildirimler", tint = MColors.Ink700) }
                     }
-                    IconButton(onClick = onRefresh, modifier = Modifier.size(38.dp)) { Icon(Icons.Rounded.Refresh, "Yenile", tint = MColors.Ink700) }
-                    IconButton(onClick = onLogout, modifier = Modifier.size(36.dp)) { Icon(Icons.AutoMirrored.Rounded.Logout, "Çıkış", tint = MColors.Rose) }
+                    Box {
+                        IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(38.dp)) { Icon(Icons.Rounded.MoreVert, "Menü", tint = MColors.Ink700) }
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            DropdownMenuItem(text = { Text("Uygulamaya geç") }, leadingIcon = { Icon(Icons.Rounded.Explore, null) }, onClick = { menuOpen = false; onSwitchToApp() })
+                            DropdownMenuItem(text = { Text("Tesis yönetimi") }, leadingIcon = { Icon(Icons.Rounded.Storefront, null) }, onClick = { menuOpen = false; onVenueOperator() })
+                            DropdownMenuItem(text = { Text("Yenile") }, leadingIcon = { Icon(Icons.Rounded.Refresh, null) }, onClick = { menuOpen = false; onRefresh() })
+                            DropdownMenuItem(text = { Text("Çıkış yap", color = MColors.Rose) }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Logout, null, tint = MColors.Rose) }, onClick = { menuOpen = false; onLogout() })
+                        }
+                    }
                 }
             }
         }
@@ -1246,41 +1303,6 @@ private fun AdminBottomBar(selectedTab: Int, onSelectTab: (Int) -> Unit, badges:
                     }
                     Text(label, fontSize = 11.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, color = tint, maxLines = 1)
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun AdminQueueStrip(
-    photos: Int, support: Int, reports: Int, memories: Int, venueApps: Int, reviews: Int, results: Int, deletions: Int, failures: Int,
-    onJump: (Int, Int) -> Unit
-) {
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        AdminStatChip("Fotoğraf", photos) { onJump(0, 1) }
-        AdminStatChip("Destek", support) { onJump(0, 2) }
-        AdminStatChip("Şikâyet", reports) { onJump(1, 1) }
-        AdminStatChip("Anı", memories) { onJump(1, 2) }
-        AdminStatChip("Tesis Başv.", venueApps) { onJump(2, 1) }
-        AdminStatChip("Yorum", reviews) { onJump(2, 2) }
-        AdminStatChip("Skor İtiraz", results) { onJump(2, 3) }
-        AdminStatChip("Silme Talebi", deletions) { onJump(3, 0) }
-        AdminStatChip("Hata/Kuyruk", failures) { onJump(3, 0) }
-    }
-}
-
-@Composable
-private fun AdminStatChip(label: String, count: Int, onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(12.dp),
-        color = if (count > 0) Color(0xFFFFF7ED) else Color.White,
-        border = BorderStroke(1.dp, if (count > 0) MColors.Brand.copy(alpha = 0.45f) else Color(0xFFE2E8F0))
-    ) {
-        Row(Modifier.padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MColors.Ink700)
-            Surface(shape = CircleShape, color = if (count > 0) MColors.BrandDeep else Color(0xFFE2E8F0)) {
-                Text("$count", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = if (count > 0) Color.White else MColors.Ink700, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
             }
         }
     }
@@ -1391,6 +1413,8 @@ private fun humanAuditAction(action: String): String = when (action) {
     "admin.content.remove" -> "İçerik Kaldırıldı"
     "admin.deletion.resolve" -> "Hesap Silme Talebi"
     "admin.outbox.retry", "admin.outbox.retry_all" -> "Bildirim Kuyruğu Yenilendi"
+    "admin.outbox.discard", "admin.outbox.discard_all" -> "Başarısız Bildirim Kapatıldı"
+    "admin.wallet.adjust" -> "Token Düzeltmesi"
     "admin.identity.cleanup.retry" -> "Kimlik Temizliği Yenilendi"
     "report.create" -> "Yeni Şikâyet Bildirimi"
     "result.dispute" -> "Maç Skoruna İtiraz"
@@ -1464,7 +1488,7 @@ private fun AdminPhotoVerificationCard(
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 MPillActionButton("Onayla (PHOTO)", onApprove, icon = Icons.Rounded.Verified, tone = MPillTone.BRAND, compact = true, enabled = !stale && uploadId.isNotBlank(), modifier = Modifier.weight(1f))
-                MPillActionButton("Reddet", onReject, icon = Icons.Rounded.Close, tone = MPillTone.DANGER, compact = true, enabled = uploadId.isNotBlank(), modifier = Modifier.weight(1f))
+                MPillActionButton("Reddet", onReject, icon = Icons.Rounded.Close, tone = MPillTone.DANGER, compact = true, modifier = Modifier.weight(1f))
             }
         }
     }
@@ -1490,6 +1514,7 @@ private fun AdminSupportCard(
                 if (createdAt > 0L) Text(formatAdminTimestamp(createdAt), style = MaterialTheme.typography.labelSmall, color = MColors.Ink400)
             }
             if (phone.isNotBlank()) AdminCopyChip(phone) { onCopyPhone(phone) }
+            if (req.s("requesterEmail").isNotBlank()) AdminCopyChip(req.s("requesterEmail")) { onCopyPhone(req.s("requesterEmail")) }
             Text(req.s("message"), style = MaterialTheme.typography.bodySmall, color = MColors.Ink700)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 MPillActionButton("Yanıtla & Çöz", onResolve, icon = Icons.Rounded.Check, tone = MPillTone.BRAND, compact = true, modifier = Modifier.weight(1f))
@@ -1506,8 +1531,7 @@ private fun AdminReportCard(
     onResolve: () -> Unit,
     onDismissReport: () -> Unit,
     onRejectMemory: (String) -> Unit,
-    onDeleteMemory: (String) -> Unit,
-    onDeleteMessage: (String, Int) -> Unit,
+    selfId: String,
     onSuspendOwner: (String) -> Unit,
     onRemoveContent: (() -> Unit)? = null
 ) {
@@ -1525,8 +1549,10 @@ private fun AdminReportCard(
                     "memory" -> "Anı"
                     "event" -> "İlan"
                     "team" -> "Kulüp"
-                    "chat" -> "Sohbet"
+                    "thread" -> "Sohbet"
+                    "message" -> "Mesaj"
                     "user" -> "Sporcu"
+                    "venue" -> "Tesis"
                     "venue_review" -> "Yorum"
                     else -> targetType
                 }
@@ -1555,23 +1581,21 @@ private fun AdminReportCard(
                 MPillActionButton("Şikâyeti Onayla", onResolve, icon = Icons.Rounded.Gavel, tone = MPillTone.BRAND, compact = true, modifier = Modifier.weight(1f))
                 MPillActionButton("İhlal Yok (Kapat)", onDismissReport, icon = Icons.Rounded.Close, tone = MPillTone.NEUTRAL, compact = true, modifier = Modifier.weight(1f))
             }
-            if (targetType == "memory" || targetType == "message" || ownerId.isNotBlank() || onRemoveContent != null) {
+            val memoryStatus = if (targetType == "memory") context.s("status") else ""
+            val alreadyRemoved = (targetType == "message" && report.b("targetDeleted")) || memoryStatus == "deleted"
+            val canRejectMemory = targetType == "memory" && memoryStatus !in setOf("rejected", "deleted")
+            val canRemove = onRemoveContent != null && !alreadyRemoved && targetType in setOf("event", "team", "venue", "venue_review", "thread", "memory", "message")
+            // The server refuses to suspend yourself, another admin, or an account that is already suspended or deleted.
+            val canSuspend = ownerId.isNotBlank() && ownerId != selfId && report.s("targetOwnerRole") != "admin" && report.s("targetOwnerStatus").let { it.isBlank() || it == "active" }
+            if (alreadyRemoved) Text("Bu içerik zaten kaldırılmış; şikâyeti kapatabilirsin.", style = MaterialTheme.typography.labelSmall, color = MColors.Ink500)
+            if (canRejectMemory || canRemove || canSuspend) {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (targetType == "memory") {
-                        if (context.s("status") != "rejected") {
-                            MPillActionButton("Anıyı Reddet", { onRejectMemory(targetId) }, tone = MPillTone.DANGER, compact = true)
-                        }
-                        MPillActionButton("Anıyı Kalıcı Sil", { onDeleteMemory(targetId) }, tone = MPillTone.DANGER, compact = true)
-                    }
-                    if (targetType == "message" && !report.b("targetDeleted")) {
-                        MPillActionButton("Mesajı Sil", { onDeleteMessage(targetId, report.i("targetVersion", 1)) }, tone = MPillTone.DANGER, compact = true)
-                    }
-                    if (onRemoveContent != null && targetType in setOf("event", "team", "venue", "venue_review", "thread")) {
-                        MPillActionButton("İçeriği Kaldır", onRemoveContent, tone = MPillTone.DANGER, compact = true)
-                    }
-                    if (ownerId.isNotBlank()) {
-                        MPillActionButton("Hesabı Askıya Al", { onSuspendOwner(ownerId) }, tone = MPillTone.DANGER, compact = true)
-                    }
+                    if (canRejectMemory) MPillActionButton("Anıyı Reddet", { onRejectMemory(targetId) }, tone = MPillTone.DANGER, compact = true)
+                    if (canRemove) MPillActionButton(
+                        when (targetType) { "memory" -> "Anıyı Kalıcı Sil"; "message" -> "Mesajı Sil"; else -> "İçeriği Kaldır" },
+                        { onRemoveContent?.invoke() }, tone = MPillTone.DANGER, compact = true
+                    )
+                    if (canSuspend) MPillActionButton("Hesabı Askıya Al", { onSuspendOwner(ownerId) }, tone = MPillTone.DANGER, compact = true)
                 }
             }
         }
@@ -1634,7 +1658,16 @@ private fun AdminVenueApplicationCard(
             if (phone.isNotBlank()) AdminCopyChip(phone) { onCopyPhone(phone) }
             Text("${app.s("city")} · ${app.s("area")} · ${app.i("courts", 1)} saha · ${app.i("cancellationHours", 24)}s iptal", style = MaterialTheme.typography.bodySmall)
             if (app.s("address").isNotBlank()) Text(app.s("address"), style = MaterialTheme.typography.bodySmall, color = MColors.Ink600)
+            val sportNames = app.ss("sports").map { code -> Sport.entries.firstOrNull { it.name == code }?.let { appText(it.label) } ?: code }
+            if (sportNames.isNotEmpty()) Text("Branşlar: ${sportNames.joinToString(", ")}", style = MaterialTheme.typography.bodySmall, color = MColors.Ink700)
+            if (app.i("hourlyPriceTry") > 0) Text("Saatlik ücret: ${app.i("hourlyPriceTry")} ₺", style = MaterialTheme.typography.bodySmall, color = MColors.Ink700)
+            if (app.ss("amenities").isNotEmpty()) Text("Olanaklar: ${app.ss("amenities").joinToString(", ")}", style = MaterialTheme.typography.bodySmall, color = MColors.Ink600)
+            if (app.s("phone").isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Tesis telefonu:", style = MaterialTheme.typography.labelSmall, color = MColors.Ink600)
+                AdminCopyChip(app.s("phone")) { onCopyPhone(app.s("phone")) }
+            }
             if (app.s("description").isNotBlank()) Text(app.s("description"), style = MaterialTheme.typography.bodySmall, color = MColors.Ink600)
+            Text("Onaylarsan tesis yayına girer ve başvuran tesis işletmecisi yetkisi alır.", style = MaterialTheme.typography.labelSmall, color = MColors.Ink500)
             if (photos.isNotEmpty()) {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     itemsIndexed(photos) { idx, uid ->
@@ -1704,7 +1737,7 @@ private fun AdminResultCard(result: JsonObject, onApprove: () -> Unit, onReject:
 }
 
 @Composable
-private fun AdminAnnouncementCard(announcements: List<JsonObject>, onSend: (String, String, String) -> Unit) {
+private fun AdminAnnouncementCard(announcements: List<JsonObject>, onSend: (String, String, String, () -> Unit) -> Unit) {
     var title by remember { mutableStateOf("") }
     var body by remember { mutableStateOf("") }
     var city by remember { mutableStateOf("") }
@@ -1714,6 +1747,7 @@ private fun AdminAnnouncementCard(announcements: List<JsonObject>, onSend: (Stri
             MPremiumTextField(title, { title = it.take(120) }, label = "Duyuru başlığı")
             MPremiumTextField(body, { body = it.take(1000) }, label = "Duyuru içeriği (en az 10 karakter)", singleLine = false, minLines = 3, maxLines = 5)
             MPremiumTextField(city, { city = it.take(60) }, label = "Şehir filtresi (tümü için boş bırak)")
+            Text("Günde bir duyuru gönderilebilir. Yalnızca kampanya bildirimlerini açan kullanıcılara ulaşır.", style = MaterialTheme.typography.labelSmall, color = MColors.Ink500)
             MButton("Duyuru Gönder", { showConfirm = true }, enabled = title.trim().length >= 3 && body.trim().length >= 10, icon = Icons.Rounded.Campaign)
             if (announcements.isNotEmpty()) {
                 Text("Son duyuru: ${announcements.first().i("recipients")} alıcı · ${formatAdminTimestamp(announcements.first().l("createdAt"))}", style = MaterialTheme.typography.labelSmall, color = MColors.Ink500)
@@ -1736,8 +1770,7 @@ private fun AdminAnnouncementCard(announcements: List<JsonObject>, onSend: (Stri
                 TextButton(onClick = {
                     val t = title.trim(); val b = body.trim(); val c = city.trim()
                     showConfirm = false
-                    onSend(t, b, c)
-                    title = ""; body = ""; city = ""
+                    onSend(t, b, c) { title = ""; body = ""; city = "" }
                 }) { Text("Gönder") }
             },
             dismissButton = { TextButton(onClick = { showConfirm = false }) { Text("Vazgeç") } }
@@ -1755,6 +1788,38 @@ private fun AdminLegalDocumentsCard(legalDocs: JsonObject, onPublished: () -> Un
     var version by remember { mutableStateOf("") }
     var url by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var confirmPublish by remember { mutableStateOf(false) }
+    val kindLabel: (String) -> String = { when (it) { "privacy" -> "Gizlilik Politikası"; "terms" -> "Kullanım Koşulları"; "guidelines" -> "Topluluk Kuralları"; else -> "Hesap Silme" } }
+    val publish: () -> Unit = {
+        scope.launch {
+            busy = true
+            try {
+                backend.command("admin.legal.publish", apiPayload("kind" to kind, "version" to version.trim(), "url" to url.trim()), backend.requestKey("legal"))
+                toast?.invoke("Yasal belge yayınlandı", "✓")
+                version = ""; url = ""
+                onPublished()
+            } catch (cancel: CancellationException) { throw cancel }
+            catch (e: Exception) { toast?.invoke(friendlyErrorMessage(e, "Yayınlanamadı."), "⚠️") }
+            finally { busy = false }
+        }
+    }
+    if (confirmPublish) AlertDialog(
+        onDismissRequest = { confirmPublish = false },
+        title = { Text("Yeni sürüm yayınlansın mı?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("${appText(kindLabel(kind))} · v${version.trim()}", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
+                Text(url.trim(), style = MaterialTheme.typography.bodySmall, color = MColors.Ink600)
+                Text(
+                    if (kind == "privacy" || kind == "terms") "Yayınlanan sürüm değiştirilemez. Sen dahil tüm kullanıcılar uygulamayı kullanmaya devam etmeden önce yeni sürümü yeniden onaylamak zorunda kalır."
+                    else "Yayınlanan sürüm değiştirilemez; düzeltme için yeni bir sürüm yayınlaman gerekir.",
+                    style = MaterialTheme.typography.bodySmall, color = MColors.Rose
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = { confirmPublish = false; publish() }) { Text("Yayınla", color = MColors.Rose) } },
+        dismissButton = { TextButton(onClick = { confirmPublish = false }) { Text("Vazgeç") } }
+    )
 
     MCard {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1762,24 +1827,10 @@ private fun AdminLegalDocumentsCard(legalDocs: JsonObject, onPublished: () -> Un
                 val d = docs.o(k)
                 Text("$label: v${d.s("version").ifBlank { "-" }} · ${d.s("url").ifBlank { "Tanımsız" }}", style = MaterialTheme.typography.labelSmall, color = MColors.Ink600, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            MFloatingDropdownBox("Belge türü", kind, listOf("privacy", "terms", "guidelines", "deletion"), {
-                when (it) { "privacy" -> "Gizlilik Politikası"; "terms" -> "Kullanım Koşulları"; "guidelines" -> "Topluluk Kuralları"; else -> "Hesap Silme" }
-            }, { kind = it })
+            MFloatingDropdownBox("Belge türü", kind, listOf("privacy", "terms", "guidelines", "deletion"), kindLabel, { kind = it })
             MPremiumTextField(version, { version = it.take(80) }, label = "Yeni sürüm (ör. 2026.2)")
             MPremiumTextField(url, { url = it.take(2000) }, label = "HTTPS Bağlantı")
-            MButton(if (busy) "Yayınlanıyor…" else "Yeni Sürüm Yayınla", {
-                scope.launch {
-                    busy = true
-                    try {
-                        backend.command("admin.legal.publish", apiPayload("kind" to kind, "version" to version.trim(), "url" to url.trim()), backend.requestKey("legal"))
-                        toast?.invoke("Yasal belge yayınlandı", "✓")
-                        version = ""; url = ""
-                        onPublished()
-                    } catch (cancel: CancellationException) { throw cancel }
-                    catch (e: Exception) { toast?.invoke(friendlyErrorMessage(e, "Yayınlanamadı."), "⚠️") }
-                    finally { busy = false }
-                }
-            }, enabled = !busy && version.trim().isNotEmpty() && url.trim().let { it.length >= 8 && it.startsWith("https://") && !it.contains("localhost") && !it.contains("127.0.0.1") })
+            MButton(if (busy) "Yayınlanıyor…" else "Yeni Sürüm Yayınla", { confirmPublish = true }, enabled = !busy && version.trim().isNotEmpty() && url.trim().let { it.length >= 8 && it.startsWith("https://") && !it.contains("localhost") && !it.contains("127.0.0.1") })
         }
     }
 }
@@ -1872,6 +1923,58 @@ private fun AdminDecisionDialog(
             ) {
                 Text("Onayla", color = if (action.destructive) MColors.Rose else MColors.BrandDeep, fontWeight = FontWeight.Bold)
             }
+        },
+        dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text("Vazgeç") } }
+    )
+}
+
+@Composable
+private fun AdminTokenDialog(userName: String, balance: Int, userId: String, onSuccess: () -> Unit, onDismiss: () -> Unit) {
+    val backend = LocalBackendRepository.current ?: return
+    val toast = LocalToastNotifier.current
+    val scope = rememberCoroutineScope()
+    var amountText by remember { mutableStateOf("") }
+    var reason by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val requestKey = remember(amountText.trim(), reason.trim()) { backend.requestKey("adm-wallet") }
+    val amount = amountText.trim().removePrefix("+").toIntOrNull()
+    val valid = amount != null && amount != 0 && kotlin.math.abs(amount) <= 10000 && reason.trim().length >= 10
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = { Text("Token düzeltmesi") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("$userName · Bakiye: $balance TKN", style = MaterialTheme.typography.bodySmall, color = MColors.Ink600)
+                OutlinedTextField(
+                    value = amountText, onValueChange = { amountText = it.take(7); error = null },
+                    label = { Text("Miktar (ör. 50 ekler, -20 düşer)") }, singleLine = true, modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = reason, onValueChange = { reason = it.take(500); error = null },
+                    label = { Text("Gerekçe (en az 10 karakter)") }, minLines = 2, maxLines = 4, modifier = Modifier.fillMaxWidth()
+                )
+                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                error?.let { Text(it, color = MColors.Rose, style = MaterialTheme.typography.bodySmall) }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !busy && valid, onClick = {
+                scope.launch {
+                    busy = true; error = null
+                    try {
+                        backend.command("admin.wallet.adjust", apiPayload("userId" to userId, "amount" to amount, "reason" to reason.trim()), requestKey)
+                        toast?.invoke("Bakiye güncellendi", "✓")
+                        onSuccess()
+                    } catch (cancel: CancellationException) {
+                        throw cancel
+                    } catch (failure: Exception) {
+                        error = friendlyErrorMessage(failure, "Bakiye güncellenemedi.")
+                    } finally {
+                        busy = false
+                    }
+                }
+            }) { Text("Uygula", color = MColors.BrandDeep, fontWeight = FontWeight.Bold) }
         },
         dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text("Vazgeç") } }
     )

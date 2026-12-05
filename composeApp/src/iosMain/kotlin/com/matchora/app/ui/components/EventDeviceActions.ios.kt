@@ -51,7 +51,7 @@ actual fun openEventCalendar(event: SportEvent, includeInviteLink: Boolean): Boo
         location = if (isOnlineMeeting(event)) event.venue else "${event.venue}, ${event.area}, ${event.city}"
         startDate = NSDate.dateWithTimeIntervalSince1970(start / 1000.0)
         endDate = NSDate.dateWithTimeIntervalSince1970(start / 1000.0 + event.durationMin * 60)
-        notes = calendarNotesForViewer(event, includeInviteLink)
+        notes = com.matchora.app.state.appUiText(calendarNotesForViewer(event, includeInviteLink), com.matchora.app.data.DeviceEventBridge.currentLanguageTag)
         if (includeInviteLink) URL = NSURL.URLWithString("matchora://event/${event.id}")
     }
     val editor = EKEventEditViewController()

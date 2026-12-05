@@ -35,7 +35,7 @@ export class Auth {
     const row = await this.store.get('SELECT s.*,u.role,u.status FROM sessions s JOIN users u ON u.id=s.user_id WHERE token_hash=?', [digest(token)]);
     ensure(row && !row.revoked && row.status === 'active', 401, 'UNAUTHENTICATED', 'Oturum geçersiz.');
     ensure(Number(row.expires_at) > this.clock(), 401, 'SESSION_EXPIRED', 'Oturum yenilenmeli.');
-    return { id: row.user_id, role: row.role, sessionId: row.id };
+    return { id: row.user_id, role: row.role, sessionId: row.id, sessionFamily: row.family_id };
   }
   async issue(db, userId, family = id()) {
     const token = randomBytes(32).toString('hex'), refresh = randomBytes(32).toString('hex'), now = this.clock();
@@ -246,5 +246,12 @@ export class Auth {
     });
     ensure(!result.error, 401, 'UNAUTHENTICATED', 'Yeniden giriş yapmalısın.'); return result;
   }
-  async logout(actor, all = false) { await this.store.transaction(db => db.run(all ? 'UPDATE sessions SET revoked=1 WHERE user_id=?' : 'UPDATE sessions SET revoked=1 WHERE id=?', [all ? actor.id : actor.sessionId])); return { signedOut: true }; }
+  async logout(actor, all = false) {
+    await this.store.transaction(async db => {
+      await db.run(all ? 'UPDATE sessions SET revoked=1 WHERE user_id=?' : 'UPDATE sessions SET revoked=1 WHERE id=?', [all ? actor.id : actor.sessionId]);
+      if (all) await db.run('DELETE FROM push_devices WHERE user_id=?', [actor.id]);
+      else if (actor.sessionFamily) await db.run('DELETE FROM push_devices WHERE user_id=? AND session_family=?', [actor.id, actor.sessionFamily]);
+    });
+    return { signedOut: true };
+  }
 }

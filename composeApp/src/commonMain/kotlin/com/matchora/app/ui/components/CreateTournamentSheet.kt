@@ -284,13 +284,16 @@ fun CreateTournamentSheet(
                         color = MColors.Ink500
                     )
 
-                    TournamentFieldLabel("TURNUVA KAPSAMI")
-                    MSegmentPillBar(
-                        options = EventNetworkScope.entries.map { MSegmentPillOption(it, it.label) },
-                        selectedValue = tournamentNetworkScope,
-                        onSelect = { tournamentNetworkScope = it },
-                        fontSizeSp = 11f
-                    )
+                    // The server does not restrict tournaments by network yet, so the choice is offered in the preview only.
+                    if (!liveMode) {
+                        TournamentFieldLabel("TURNUVA KAPSAMI")
+                        MSegmentPillBar(
+                            options = EventNetworkScope.entries.map { MSegmentPillOption(it, it.label) },
+                            selectedValue = tournamentNetworkScope,
+                            onSelect = { tournamentNetworkScope = it },
+                            fontSizeSp = 11f
+                        )
+                    }
 
                     MFloatingActionRow(
                         label = "Turnuva bölgesi",
@@ -342,8 +345,8 @@ fun CreateTournamentSheet(
                         MPremiumTextField(
                             value = prizeToken,
                             onValueChange = { prizeToken = it },
-                            label = "Token Ödülü",
-                            placeholder = "500 TKN",
+                            label = "Ödül Notu (bilgi amaçlı)",
+                            placeholder = "Şampiyonluk ödülü",
                             modifier = Modifier.weight(1f)
                         )
                         MPremiumTextField(
@@ -428,6 +431,7 @@ fun CreateTournamentSheet(
                         modifier = Modifier.padding(bottom = 8.dp)
                     )
                 }
+                if (liveMode && tokenBalance != Int.MAX_VALUE) TokenCostNotice(lockAmount, tokenBalance, "Turnuva tamamlanınca veya iptal edilince iade edilir.")
                 MButton(
                     text = if (form.busy) "Turnuvan yayınlanıyor…" else if (tokenBalance < lockAmount && !form.hasAttempt) "Token yükle · $lockAmount TKN gerekli" else "Turnuvayı yayınla · $lockAmount TKN kilitle",
                     onClick = {
@@ -468,7 +472,7 @@ fun CreateTournamentSheet(
                             organizerLockTokens = lockAmount,
                             formatCode = formatCode, minRating = minRating, verifiedOnly = verifiedOnly, rosterSize = rosterSize,
                             city = tournamentCity, area = tournamentArea,
-                            networkScope = tournamentNetworkScope,
+                            networkScope = if (liveMode) EventNetworkScope.CITY else tournamentNetworkScope,
                             venue = tournamentVenue.trim(),
                             prizeToken = prizeToken.trim(),
                             prizeCash = prizeCash.trim(),

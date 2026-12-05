@@ -79,3 +79,4 @@ ulaşılamadı
 internet bağlantısı
 AppleLanguages
 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-.
+{{0}} kullanıldı

@@ -247,7 +247,7 @@ fun EventDetailSheet(
                                 Text("İlan yönetimi", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = MColors.Ink900)
                                 MBadge("Kaptan", MColors.BrandDeep, MColors.BrandTint)
                             }
-                            if (event.status == EventStatus.IN_PROGRESS || !backendMode || event.startsAtEpochMillis?.let { now < it + event.durationMin * 60000 } == true) {
+                            if (event.status == EventStatus.IN_PROGRESS || !backendMode || event.startsAtEpochMillis?.let { now >= it - 30 * 60000 && now < it + event.durationMin * 60000 } == true) {
                                 val needsCheckIn = backendMode && isJoined && !isCheckedIn && event.status == EventStatus.IN_PROGRESS
                                 MButton(
                                     text = if (needsCheckIn) "Önce saha check-in yap" else if (event.status == EventStatus.IN_PROGRESS) "Maçı tamamla" else "Maçı başlat",
@@ -796,14 +796,17 @@ fun EventDetailSheet(
                                 modifier = Modifier.padding(14.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
+                                // The organizer's copy carries the private suffix that lets invitees skip approval.
+                                val shareCode = eventDisplayId(event.id) + (event.inviteCode?.let { "-${it.uppercase()}" } ?: "")
                                 Text("BENZERSİZ İLAN ID", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MColors.Ink500, letterSpacing = 0.5.sp)
-                                Text(eventDisplayId(event.id), fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = MColors.BrandDeep)
+                                Text(shareCode, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = MColors.BrandDeep)
+                                if (event.inviteCode != null && event.approvalRequired) Text("Bu kodu verdiğin kişiler onay beklemeden kadroya katılır. Yalnızca davet etmek istediklerinle paylaş.", fontSize = 11.sp, color = MColors.Ink500, lineHeight = 15.sp)
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
                                     val toast = LocalToastNotifier.current
                                     OutlinedButton(
                                         onClick = {
-                                            clipboard.setText(androidx.compose.ui.text.AnnotatedString(event.id))
+                                            clipboard.setText(androidx.compose.ui.text.AnnotatedString(shareCode))
                                             copiedToast = true
                                             toast?.invoke("İlan kodu kopyalandı", "✓")
                                         },

@@ -95,7 +95,7 @@ fun SubmitJoinRequestSheet(
             MFloatingInputBox(
                 label = "Organizatöre Kısa Not",
                 value = applicantNote,
-                onValueChange = { applicantNote = it },
+                onValueChange = { applicantNote = it.take(500) },
                 placeholder = "Örn: Moda'dayım, forma hazır, zamanında gelirim.",
                 subtitle = "Kaptana katılım durumunla ilgili kısa bir bilgi bırak.",
                 icon = Icons.Rounded.EditNote,

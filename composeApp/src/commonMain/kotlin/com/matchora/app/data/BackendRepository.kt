@@ -13,6 +13,11 @@ import kotlinx.serialization.json.*
 import kotlinx.datetime.Clock
 
 class BackendFailure(val code: String, message: String, val status: Int = 0) : Exception(message)
+/** Full event ID, or the short invitation code from share texts (ILN-XXXXXX). */
+internal fun isEventLookupId(value: String): Boolean =
+    Regex("[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}").matches(value) ||
+        Regex("(?i)(ILN-)?[a-f0-9]{6}").matches(value)
+
 fun apiPayload(vararg fields: Pair<String, Any?>): JsonObject = JsonObject(fields.associate { it.first to jsonValue(it.second) })
 fun jsonValue(value: Any?): JsonElement = when (value) {
     null -> JsonNull; is JsonElement -> value; is String -> JsonPrimitive(value); is Boolean -> JsonPrimitive(value)
@@ -746,9 +751,10 @@ class BackendRepository(val baseUrl: String = BackendBuildConfig.BASE_URL, val m
         return request("/v1/venues/$venueId/reviews" + (after?.let { "?after=${queryValue(it)}" } ?: ""))
     }
     suspend fun exportAccount(): JsonObject = request("/v1/account/export")
-    suspend fun eventDetails(eventId: String): JsonObject {
-        require(Regex("[a-fA-F0-9-]{36}").matches(eventId))
-        return request("/v1/events/$eventId")
+    suspend fun eventDetails(eventId: String, inviteCode: String? = null): JsonObject {
+        require(isEventLookupId(eventId)) { "Geçerli bir ilan ID’si gir." }
+        val invite = inviteCode?.takeIf { Regex("[A-Fa-f0-9]{8}").matches(it) }
+        return request("/v1/events/$eventId" + if (invite != null) "?invite=$invite" else "")
     }
     suspend fun activeSessions(): JsonObject = request("/v1/account/sessions")
     suspend fun verifyPhoneOtp(challengeId: String, code: String) = requestMutex.withLock {

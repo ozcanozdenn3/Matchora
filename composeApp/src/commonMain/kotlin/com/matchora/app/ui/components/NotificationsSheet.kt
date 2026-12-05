@@ -66,7 +66,7 @@ fun AppNotification.matchesFilter(filter: NotifFilterCategory): Boolean {
         return when (filter) {
             NotifFilterCategory.ALL -> true
             NotifFilterCategory.MATCHES -> actual in setOf("matches", "emergencyFill", "weeklyDigest", "rematch")
-            NotifFilterCategory.SQUADS -> actual in setOf("challenges", "waitlist", "teams", "social")
+            NotifFilterCategory.SQUADS -> actual in setOf("challenges", "waitlist", "teams", "social", "marketing")
             NotifFilterCategory.WALLET -> actual == "wallet"
         }
     }

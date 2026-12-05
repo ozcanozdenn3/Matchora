@@ -25,18 +25,20 @@ export async function bumpChatRevision(ctx, threadId) {
   await ctx.db.run('INSERT INTO thread_revisions(thread_id,revision) VALUES(?,1) ON CONFLICT(thread_id) DO UPDATE SET revision=thread_revisions.revision+1',[threadId]);
 }
 
+const BLOCKED_SENDER=' AND NOT EXISTS(SELECT 1 FROM blocks b WHERE (b.user_id=? AND b.target_id=m.sender_id) OR (b.user_id=m.sender_id AND b.target_id=?))';
+
 export async function visibleMessage(ctx, messageId) {
   const message = await ctx.db.get('SELECT * FROM messages WHERE id=?',[messageId]);
   ensure(message,404,'NOT_FOUND','Mesaj bulunamadı.');
   await assertThread(ctx,message.thread_id);
   const state=await chatMemberState(ctx,message.thread_id), metadata=await ctx.db.get('SELECT * FROM message_metadata WHERE message_id=?',[message.id]);
-  ensure(Number(metadata.sequence)>Number(state.clear_sequence)&&!await ctx.db.get('SELECT message_id FROM message_hides WHERE message_id=? AND user_id=?',[message.id,ctx.actor.id]),404,'NOT_FOUND','Mesaj bulunamadı.');
+  ensure(Number(metadata.sequence)>Number(state.clear_sequence)&&!await ctx.db.get('SELECT message_id FROM message_hides WHERE message_id=? AND user_id=?',[message.id,ctx.actor.id])&&!await ctx.db.get('SELECT user_id FROM blocks WHERE (user_id=? AND target_id=?) OR (user_id=? AND target_id=?)',[ctx.actor.id,message.sender_id,message.sender_id,ctx.actor.id]),404,'NOT_FOUND','Mesaj bulunamadı.');
   return {...message,...metadata,id:message.id};
 }
 
 export async function chatMessageRows(ctx,threadId,{before=null,limit=100,memberState=null}={}) {
   const state=memberState ?? await chatMemberState(ctx,threadId);
-  let sql='SELECT m.*,x.sequence,x.version,x.edited_at,x.deleted_at,x.reply_to FROM messages m JOIN message_metadata x ON x.message_id=m.id WHERE m.thread_id=? AND x.sequence>? AND NOT EXISTS(SELECT 1 FROM message_hides h WHERE h.message_id=m.id AND h.user_id=?)',params=[threadId,Number(state.clear_sequence),ctx.actor.id];
+  let sql='SELECT m.*,x.sequence,x.version,x.edited_at,x.deleted_at,x.reply_to FROM messages m JOIN message_metadata x ON x.message_id=m.id WHERE m.thread_id=? AND x.sequence>? AND NOT EXISTS(SELECT 1 FROM message_hides h WHERE h.message_id=m.id AND h.user_id=?)'+BLOCKED_SENDER,params=[threadId,Number(state.clear_sequence),ctx.actor.id,ctx.actor.id,ctx.actor.id];
   if(before?.length===3){sql+=' AND x.sequence<?';params.push(before[2]);}else if(before){sql+=' AND (m.created_at<? OR (m.created_at=? AND m.id<?))';params.push(before[0],before[0],before[1]);}
   sql+=' ORDER BY x.sequence DESC LIMIT ?';params.push(limit);
   return ctx.db.all(sql,params);
@@ -44,7 +46,7 @@ export async function chatMessageRows(ctx,threadId,{before=null,limit=100,member
 
 export async function chatUnread(ctx,threadId,memberState=null) {
   const state=memberState ?? await chatMemberState(ctx,threadId);
-  return Number((await ctx.db.get('SELECT COUNT(*) AS n FROM messages m JOIN message_metadata x ON x.message_id=m.id WHERE m.thread_id=? AND x.sequence>? AND x.deleted_at IS NULL AND m.sender_id<>? AND NOT EXISTS(SELECT 1 FROM message_hides h WHERE h.message_id=m.id AND h.user_id=?)',[threadId,Math.max(Number(state.clear_sequence),Number(state.read_sequence)),ctx.actor.id,ctx.actor.id])).n);
+  return Number((await ctx.db.get('SELECT COUNT(*) AS n FROM messages m JOIN message_metadata x ON x.message_id=m.id WHERE m.thread_id=? AND x.sequence>? AND x.deleted_at IS NULL AND m.sender_id<>? AND NOT EXISTS(SELECT 1 FROM message_hides h WHERE h.message_id=m.id AND h.user_id=?)'+BLOCKED_SENDER,[threadId,Math.max(Number(state.clear_sequence),Number(state.read_sequence)),ctx.actor.id,ctx.actor.id,ctx.actor.id,ctx.actor.id])).n);
 }
 
 export async function markChatRead(ctx,threadId) {
@@ -52,6 +54,7 @@ export async function markChatRead(ctx,threadId) {
   const sequence=Number((await ctx.db.get('SELECT COALESCE(MAX(sequence),0) AS n FROM message_metadata WHERE thread_id=?',[threadId])).n);
   await ctx.db.run('UPDATE thread_member_state SET read_sequence=?,updated_at=? WHERE thread_id=? AND user_id=?',[sequence,ctx.now,threadId,ctx.actor.id]);
   await ctx.db.run('UPDATE thread_members SET read_at=? WHERE thread_id=? AND user_id=?',[ctx.now,threadId,ctx.actor.id]);
+  await ctx.db.run("UPDATE notifications SET read_at=? WHERE user_id=? AND read_at IS NULL AND dedupe LIKE 'message:%' AND payload LIKE ?",[ctx.now,ctx.actor.id,`%"targetId":"${threadId}"%`]);
   return {read:true};
 }
 
