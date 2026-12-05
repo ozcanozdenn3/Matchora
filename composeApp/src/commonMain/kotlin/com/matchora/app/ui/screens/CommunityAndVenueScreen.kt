@@ -538,7 +538,7 @@ fun CommunityAndVenueScreen(
                                     text = when {
                                         isRequested -> "Başvuru bekliyor · İptal"
                                         inviteOnlyBlocked -> "Yalnızca Davetle"
-                                        else -> "Topluluğa katıl"
+                                        else -> "Topluluğa katıl · ${entryFee()} TKN"
                                     },
                                     onClick = { detailCommunity = null; onJoinCommunity(fresh) },
                                     modifier = Modifier.weight(1f),

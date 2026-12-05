@@ -4,6 +4,7 @@ import { id, sign, secureEqual } from './auth.mjs';
 import { ensure, text, integer, choice, keys, json } from './errors.mjs';
 import { SPORTS } from './sports.mjs';
 import { canonicalTurkishCity } from './turkish-locale.mjs';
+import { FEES } from './fees.mjs';
 import { row, profile, ownedEvent, member, joinEvent, eventEligibility, assertMutableEventRoster, cancelEvent, release, hold, notify, notifyAdmins, offerWaitlist, audit, encode, ACTIVE_EVENTS, eventInviteMatches } from './model.mjs';
 export const eventHandlers = {
   'event.create': async (ctx,p) => {
@@ -29,7 +30,7 @@ export const eventHandlers = {
     const pointInput = p.approximateLocation ?? linkedVenueData?.approximateLocation ?? null;
     let lat=null,lon=null;if(pointInput){lat=pointInput.latitude;lon=pointInput.longitude;ensure(Number.isFinite(lat)&&lat>=-90&&lat<=90&&Number.isFinite(lon)&&lon>=-180&&lon<=180);lat=Math.round(lat*100)/100;lon=Math.round(lon*100)/100;}
     Object.assign(payload, await canonicalEventNetwork(ctx,payload));
-    const commitment=10;await hold(ctx,ctx.actor.id,`event:${eventId}`,commitment);
+    const commitment=FEES.join;await hold(ctx,ctx.actor.id,`event:${eventId}`,FEES.listing);
     await ctx.db.run('INSERT INTO events(id,host_id,sport,status,capacity,starts_at,ends_at,commitment,city,district,latitude,longitude,payload,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',[eventId,ctx.actor.id,sport,'PUBLISHED',capacity,starts,starts+duration*60000,commitment,payload.city,payload.area,lat,lon,encode(payload),ctx.now]);
     await ctx.db.run('INSERT INTO event_members(event_id,user_id,status,joined_at) VALUES(?,?,?,?)',[eventId,ctx.actor.id,'joined',ctx.now]);
     const threadId=id();await ctx.db.run('INSERT INTO threads(id,kind,event_id,title,created_at) VALUES(?,?,?,?,?)',[threadId,'EVENT',eventId,payload.title,ctx.now]);await ctx.db.run('INSERT INTO thread_members(thread_id,user_id) VALUES(?,?)',[threadId,ctx.actor.id]);

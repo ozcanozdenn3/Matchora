@@ -728,7 +728,7 @@ fun PlayNowModalSheet(
                                         }
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text("Yeni karşılaşma", fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, color = MColors.Ink900)
-                                            Text("Katılım güvencesi · 10 TKN", style = MaterialTheme.typography.labelSmall, color = MColors.Ink500)
+                                            Text("Katılım güvencesi · ${entryFee()} TKN", style = MaterialTheme.typography.labelSmall, color = MColors.Ink500)
                                         }
                                         Surface(
                                             shape = RoundedCornerShape(8.dp),
@@ -1321,7 +1321,7 @@ fun PlayNowModalSheet(
                                         minReliability = adMinReliability,
                                         verifiedOnly = adVerifiedOnly,
                                         pricePerPersonTry = fee!!,
-                                        commitmentTokens = 10,
+                                        commitmentTokens = ENTRY_FEE,
                                         hostId = DemoData.ME,
                                         status = if (listingIntent == ListingIntent.FIND_PLAYERS) {
                                             com.matchora.app.domain.EventStatus.FILLING

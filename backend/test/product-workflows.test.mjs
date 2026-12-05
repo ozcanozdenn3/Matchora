@@ -45,7 +45,7 @@ test('no-show cannot confirm, gain MMR, gain match credit or earn participation 
   await runJobs(f.service);
   const own = await f.service.bootstrap(f.host), absent = await f.service.bootstrap(f.guest);
   assert.equal(absent.profile.skills[0].rating, 1000); assert.equal(absent.profile.verifiedMatches, 0);
-  assert.equal(absent.profile.reliability, 90); assert.equal(absent.wallet.locked, 0); assert.equal(absent.wallet.balance, 10);
+  assert.equal(absent.profile.reliability, 90); assert.equal(absent.wallet.locked, 0); assert.equal(absent.wallet.balance, 15);
   assert.ok(absent.progression.missions.every(m => m.progress === 0));
   assert.equal(own.profile.skills[0].rating, 1000); assert.equal(own.results[0].rating.reason, 'OPPONENT_CHECKIN_REQUIRED');
 });

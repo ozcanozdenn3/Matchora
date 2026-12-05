@@ -54,6 +54,12 @@ export async function notifyAdmins(ctx, category, title, body, targetId, dedupeP
     await notify(ctx, admin.id, category, title, body, 'MODERATION', targetId, `${dedupePrefix}:${admin.id}`);
   }
 }
+/** Refunds (or consumes) every active hold of one scope, or of every scope starting with it, whoever paid. */
+export async function settleHolds(ctx, scope, { consume = false, label, prefix = false } = {}) {
+  const held = prefix ? await ctx.db.all("SELECT user_id,scope FROM holds WHERE scope LIKE ? AND status='held'", [`${scope}%`])
+    : await ctx.db.all("SELECT user_id,scope FROM holds WHERE scope=? AND status='held'", [scope]);
+  for (const entry of held) await release(ctx, entry.user_id, entry.scope, consume, label);
+}
 export async function reward(ctx, userId, key, amount) {
   const old = await ctx.db.get('SELECT reward_key FROM rewards WHERE user_id=? AND reward_key=?', [userId, key]); if (old) return false;
   await ctx.db.run('INSERT INTO rewards(user_id,reward_key,created_at) VALUES(?,?,?)', [userId, key, ctx.now]);

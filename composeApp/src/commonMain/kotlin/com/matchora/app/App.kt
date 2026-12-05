@@ -1205,9 +1205,9 @@ private fun MainAppShell(
         selectedDetailEvent = events.firstOrNull { it.id == event.id } ?: event
         val operationId = nextUniqueId("op_join")
         ledger = listOf(
-            LedgerEntry(nextUniqueId("l_hold"), LedgerType.HOLD, -10, "${if (isInvited) "Davetli Katılım" else reason} · ${event.title}", "Şimdi", idempotencyKey = operationId)
+            LedgerEntry(nextUniqueId("l_hold"), LedgerType.HOLD, -event.commitmentTokens, "${if (isInvited) "Davetli Katılım" else reason} · ${event.title}", "Şimdi", idempotencyKey = operationId)
         ) + ledger
-        showToast(if (isInvited) "Özel davet koduyla doğrudan kadroya katıldın 🎉 (10 TKN kilitlendi)" else "10 TKN kilitlendi · ${event.title} kadrosuna katıldın", "✓")
+        showToast(if (isInvited) "Özel davet koduyla doğrudan kadroya katıldın 🎉 (${event.commitmentTokens} TKN kilitlendi)" else "${event.commitmentTokens} TKN kilitlendi · ${event.title} kadrosuna katıldın", "✓")
     }
 
     fun openDirectChatWithPlayer(targetPlayer: Player) {
@@ -1335,7 +1335,7 @@ private fun MainAppShell(
         ledger = listOf(
             LedgerEntry(nextUniqueId("l_rel"), LedgerType.RELEASE, released, "Kadro başvuru iadesi", "Şimdi", idempotencyKey = "rel-${req.id}")
         ) + ledger
-        showToast("Başvurun geri çekildi · 10 TKN iade edildi", "↩️")
+        showToast("Başvurun geri çekildi · $released TKN iade edildi", "↩️")
     }
 
     fun createTeam(newTeam: TeamProfile) {

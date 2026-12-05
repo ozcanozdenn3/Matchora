@@ -311,6 +311,8 @@ fun TokenWalletSheet(
                     }
                 }
 
+                item { TokenTariffCard() }
+
                 val purchases = ledger.filter { when (historyFilter) { 1 -> it.type in setOf(LedgerType.PURCHASE, LedgerType.BONUS); 2 -> it.type in setOf(LedgerType.HOLD, LedgerType.RELEASE); else -> true } }
                 item {
                     Surface(
@@ -640,4 +642,40 @@ fun TokenWalletSheet(
         }
     }
     storeNotice?.let { notice -> AlertDialog(onDismissRequest = { storeNotice = null }, title = { Text("Mağaza hesabı") }, text = { Text(notice) }, confirmButton = { TextButton(onClick = { storeNotice = null }) { Text("Tamam") } }) }
+}
+
+/** One place that explains what tokens are used for, with the server's current schedule. */
+@Composable
+private fun TokenTariffCard() {
+    val fees = LocalBackendRepository.current?.configurations?.collectAsState()?.value?.o("fees")
+    val join = entryFee()
+    val rows = listOf(
+        Triple("Maça katılım", join, "Maça gelince iade edilir"),
+        Triple("Turnuva kaydı", join, "İptalde veya başlamadan çekilirsen iade edilir"),
+        Triple("Topluluğa katılım", join, "Katılınca tahsil edilir"),
+        Triple("Kulübe katılım", join, "Katılınca tahsil edilir"),
+        Triple("Tesis rezervasyonu", join, "İptal edilirse iade edilir"),
+        Triple("İlan yayınlama", fees?.i("listing", 10) ?: 10, "Maç sonuçlanınca iade edilir"),
+        Triple("Turnuva yayınlama", fees?.i("tournament", 20) ?: 20, "Turnuva bitince iade edilir"),
+        Triple("Kulüp kurma", fees?.i("team", TEAM_CREATION_FEE) ?: TEAM_CREATION_FEE, "Oluşturulunca tahsil edilir"),
+        Triple("Topluluk açma", fees?.i("community", COMMUNITY_CREATION_FEE) ?: COMMUNITY_CREATION_FEE, "Oluşturulunca tahsil edilir"),
+        Triple("Tesis yayınlama", fees?.i("venueApplication", VENUE_APPLICATION_FEE) ?: VENUE_APPLICATION_FEE, "Başvuru onaylanırsa tahsil edilir")
+    )
+    Surface(shape = RoundedCornerShape(16.dp), color = Color.White, border = BorderStroke(1.dp, Color(0xFFE2E8F0)), shadowElevation = 1.dp, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Icon(Icons.Rounded.Toll, null, tint = MColors.BrandDeep, modifier = Modifier.size(18.dp))
+                Text("Token tarifesi", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = MColors.Ink900)
+            }
+            rows.forEach { (label, cost, note) ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text(label, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = MColors.Ink800)
+                        Text(note, fontSize = 10.5.sp, color = MColors.Ink500)
+                    }
+                    Text("$cost TKN", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = MColors.BrandDeep)
+                }
+            }
+        }
+    }
 }

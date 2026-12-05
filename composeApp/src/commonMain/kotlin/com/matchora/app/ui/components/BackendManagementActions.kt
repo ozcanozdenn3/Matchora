@@ -179,7 +179,7 @@ fun BackendTeamActions(team: TeamProfile, players: List<Player>) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (invited) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             MPillActionButton(
-                text = "Takım davetini kabul et",
+                text = "Takım davetini kabul et · ${entryFee()} TKN",
                 icon = Icons.Rounded.CheckCircle,
                 tone = MPillTone.BRAND,
                 compact = true,
@@ -283,7 +283,7 @@ fun BackendCommunityActions(community: CommunityInfo, onArchived: () -> Unit = {
     var confirmDeclineInvite by remember { mutableStateOf(false) }
     val owned = snapshot?.a("communities")?.any { it.s("id") == community.id && it.s("ownerId") == backend.userId } == true
     if (invited) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        MPillActionButton("Topluluk davetini kabul et", { command("community.join", apiPayload("communityId" to community.id)) }, icon = Icons.Rounded.CheckCircle, tone = MPillTone.BRAND, compact = true)
+        MPillActionButton("Topluluk davetini kabul et · ${entryFee()} TKN", { command("community.join", apiPayload("communityId" to community.id)) }, icon = Icons.Rounded.CheckCircle, tone = MPillTone.BRAND, compact = true)
         MPillActionButton("Reddet", { confirmDeclineInvite = true }, icon = Icons.Rounded.Close, tone = MPillTone.DANGER, compact = true)
     }
     if (confirmDeclineInvite) AlertDialog(

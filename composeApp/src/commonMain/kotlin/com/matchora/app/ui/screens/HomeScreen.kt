@@ -1329,18 +1329,18 @@ private fun NetworkScopeIsland(selected: NetworkMode, onSelect: (NetworkMode) ->
         Row(Modifier.padding(5.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             NetworkMode.entries.forEach { mode ->
                 val active = mode == selected
-                val capsuleColor by animateColorAsState(if (active) MColors.Ink900 else Color.Transparent, tween(260), label = "network_selection")
+                val capsuleColor by animateColorAsState(if (active) MColors.Brand else Color.Transparent, tween(260), label = "network_selection")
                 Surface(onClick = { onSelect(mode) }, shape = RoundedCornerShape(17.dp),
                     color = capsuleColor,
                     shadowElevation = if (active) 3.dp else 0.dp, modifier = Modifier.weight(1f)) {
-                    Column(Modifier.background(Brush.linearGradient(if (active) listOf(Color(0xFF293951), MColors.Ink900) else listOf(Color.Transparent, Color.Transparent))).padding(vertical = 10.dp, horizontal = 2.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                    Column(Modifier.background(Brush.linearGradient(if (active) listOf(MColors.BrandLight, MColors.Brand) else listOf(Color.Transparent, Color.Transparent))).padding(vertical = 10.dp, horizontal = 2.dp), horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Icon(when (mode) {
                             NetworkMode.CITY -> Icons.Rounded.SportsSoccer
                             NetworkMode.CAMPUS -> Icons.Rounded.School
                             NetworkMode.COMPANY -> Icons.Rounded.BusinessCenter
                             NetworkMode.TRAVEL -> Icons.Rounded.FlightTakeoff
-                        }, null, tint = if (active) Color(0xFFFFB68F) else MColors.Ink400, modifier = Modifier.size(19.dp))
+                        }, null, tint = if (active) Color.White else MColors.Ink400, modifier = Modifier.size(19.dp))
                         Text(mode.label, style = MaterialTheme.typography.labelMedium,
                             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                             color = if (active) Color.White else MColors.Ink500, maxLines = 1, overflow = TextOverflow.Ellipsis)

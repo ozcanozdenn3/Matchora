@@ -1,6 +1,7 @@
 import { id } from './auth.mjs';
 import { ensure, keys, text, choice, json, integer } from './errors.mjs';
-import { row, encode, audit, release, cancelEvent, offerWaitlist, notify } from './model.mjs';
+import { row, encode, audit, release, settleHolds, cancelEvent, offerWaitlist, notify } from './model.mjs';
+import { ENTRY_LABELS } from './fees.mjs';
 import { SPORTS } from './sports.mjs';
 import { canonicalTurkishCity } from './turkish-locale.mjs';
 
@@ -17,6 +18,7 @@ export async function closeCommunityParticipation(ctx, community, userId) {
       await release(ctx, userId, `event:${event.id}`);
       await offerWaitlist(ctx, event.id);
     }
+    await release(ctx, userId, `community-join:${community.id}`, false, ENTRY_LABELS.community);
     const thread = await ctx.db.get('SELECT id FROM threads WHERE pair_key=?', [`community:${community.id}`]);
     if (thread) await ctx.db.run('DELETE FROM thread_members WHERE thread_id=? AND user_id=?', [thread.id, userId]);
 }
@@ -33,6 +35,7 @@ export const communityManagementHandlers = {
     const members=await ctx.db.all("SELECT user_id FROM community_members WHERE community_id=? AND status='joined'",[community.id]);
     await ctx.db.run('UPDATE communities SET payload=? WHERE id=?',[encode({...data,archived:true,version:(data.version??1)+1}),community.id]);
     await ctx.db.run("UPDATE community_members SET status='left' WHERE community_id=?",[community.id]);
+    await settleHolds(ctx,`community-join:${community.id}`,{label:ENTRY_LABELS.community});
     const communityThread=await ctx.db.get('SELECT id FROM threads WHERE pair_key=?',[`community:${community.id}`]);
     if(communityThread)await ctx.db.run('DELETE FROM thread_members WHERE thread_id=?',[communityThread.id]);
     for(const member of members)if(member.user_id!==ctx.actor.id)await notify(ctx,member.user_id,'social','Topluluk kapatıldı',data.name,'NETWORK',community.id,`community-archive:${community.id}:${member.user_id}`);

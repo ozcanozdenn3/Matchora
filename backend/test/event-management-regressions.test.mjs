@@ -22,7 +22,7 @@ test('direct admission consumes a pending application without letting cancellati
   assert.equal((await f.store.get('SELECT status FROM join_requests WHERE id=?', [requestId])).status, 'approved');
   await assert.rejects(f.cmd(f.guest, 'event.request.cancel', { requestId }), code('INVALID_STATE'));
   await assert.rejects(f.cmd(f.host, 'event.request.review', { requestId, approve: false }), code('INVALID_STATE'));
-  assert.deepEqual(await wallet(f, f.guest), { balance: 10, locked: 10 });
+  assert.deepEqual(await wallet(f, f.guest), { balance: 15, locked: 5 });
   assert.equal((await f.store.get('SELECT status FROM event_members WHERE event_id=? AND user_id=?', [eventId, f.guest.id])).status, 'joined');
 });
 
@@ -32,7 +32,7 @@ test('a second join at full capacity is idempotent for the already admitted athl
   const before = await version(f, eventId);
   await f.cmd(f.guest, 'event.join', { eventId });
   assert.equal(await version(f, eventId), before);
-  assert.deepEqual(await wallet(f, f.guest), { balance: 10, locked: 10 });
+  assert.deepEqual(await wallet(f, f.guest), { balance: 15, locked: 5 });
   assert.equal((await f.store.get("SELECT COUNT(*) AS n FROM wallet_entries WHERE user_id=? AND kind='HOLD' AND ref=?", [f.guest.id, `event:${eventId}`])).n, 1);
 });
 
@@ -40,12 +40,12 @@ test('voluntary leave and readmission create fresh commitment generations withou
   const f = await fixture(t), eventId = (await f.cmd(f.host, 'event.create', f.event({ startsAtEpochMillis: f.clock() + 10 * 3600000 }))).result.id;
   for (let i = 0; i < 2; i++) {
     await f.cmd(f.guest, 'event.join', { eventId });
-    assert.deepEqual(await wallet(f, f.guest), { balance: 10, locked: 10 });
+    assert.deepEqual(await wallet(f, f.guest), { balance: 15, locked: 5 });
     await f.cmd(f.guest, 'event.leave', { eventId });
     assert.deepEqual(await wallet(f, f.guest), { balance: 20, locked: 0 });
   }
   await f.cmd(f.guest, 'event.join', { eventId });
-  assert.deepEqual(await wallet(f, f.guest), { balance: 10, locked: 10 });
+  assert.deepEqual(await wallet(f, f.guest), { balance: 15, locked: 5 });
   assert.equal((await f.store.get("SELECT COUNT(*) AS n FROM wallet_entries WHERE user_id=? AND kind='HOLD' AND ref=?", [f.guest.id, `event:${eventId}`])).n, 3);
   assert.equal((await f.store.get("SELECT COUNT(*) AS n FROM wallet_entries WHERE user_id=? AND kind='RELEASE' AND ref=?", [f.guest.id, `event:${eventId}`])).n, 2);
 });
@@ -56,7 +56,7 @@ test('scheduled start closes leave even before the host or worker changes the ev
   await assert.rejects(f.cmd(f.guest, 'event.leave', { eventId }), conflict);
   await assert.rejects(f.cmd(f.other, 'event.join', { eventId }), code('EVENT_CLOSED'));
   await assert.rejects(f.cmd(f.other, 'event.request', { eventId }), code('EVENT_CLOSED'));
-  assert.deepEqual(await wallet(f, f.guest), { balance: 10, locked: 10 });
+  assert.deepEqual(await wallet(f, f.guest), { balance: 15, locked: 5 });
   assert.equal((await f.store.get('SELECT status FROM event_members WHERE event_id=? AND user_id=?', [eventId, f.guest.id])).status, 'joined');
 });
 
@@ -144,7 +144,7 @@ test('removed athletes cannot bypass readmission via join, application or waitli
   assert.deepEqual(await wallet(f, f.guest), { balance: 20, locked: 0 });
   assert.ok(!(await f.service.bootstrap(f.guest)).joinedEventIds.includes(eventId));
   await f.cmd(f.guest, 'event.join', { eventId });
-  assert.deepEqual(await wallet(f, f.guest), { balance: 10, locked: 10 });
+  assert.deepEqual(await wallet(f, f.guest), { balance: 15, locked: 5 });
   assert.ok((await f.service.bootstrap(f.guest)).joinedEventIds.includes(eventId));
 });
 
@@ -160,7 +160,7 @@ test('removal cancels legacy pending applications and waitlist entries without r
   await remove(f, eventId, f.guest.id);
   assert.notEqual((await f.store.get('SELECT status FROM join_requests WHERE id=?', [requestId])).status, 'pending');
   assert.ok(!['waiting', 'offered'].includes((await f.store.get('SELECT status FROM waitlist WHERE event_id=? AND user_id=?', [eventId, f.guest.id])).status));
-  assert.deepEqual(await wallet(f, f.guest), { balance: 10, locked: 10 });
+  assert.deepEqual(await wallet(f, f.guest), { balance: 15, locked: 5 });
   assert.equal((await f.store.get('SELECT status FROM holds WHERE user_id=? AND scope=?', [f.guest.id, `event:${otherEventId}`])).status, 'held');
 });
 

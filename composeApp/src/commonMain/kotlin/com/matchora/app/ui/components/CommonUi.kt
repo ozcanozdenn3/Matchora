@@ -693,19 +693,19 @@ fun MTopBar(
                     Surface(
                         onClick = onOpenAuth,
                         shape = RoundedCornerShape(14.dp),
-                        color = MColors.Ink900,
+                        color = MColors.Brand,
                         shadowElevation = 2.dp,
-                        border = BorderStroke(1.dp, Color(0xFFFFB68F).copy(alpha = 0.35f))
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.55f))
                     ) {
                         Row(
                             modifier = Modifier
-                                .background(Brush.linearGradient(listOf(Color(0xFF1F2D42), MColors.Ink900)))
+                                .background(MGradients.Brand)
                                 .height(38.dp)
                                 .padding(horizontal = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Icon(Icons.Rounded.PersonOutline, contentDescription = null, tint = Color(0xFFFFC599), modifier = Modifier.size(16.dp))
+                            Icon(Icons.Rounded.PersonOutline, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
                             Text("Giriş", style = MaterialTheme.typography.titleSmall, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
                         }
                     }
@@ -724,6 +724,12 @@ fun MTopBar(
 // ═══════════════════════════════════════════════════════════════════════════════
 // KEŞFET MENÜSÜ BOTTOM SHEET (Yarış & Ağ)
 // ═══════════════════════════════════════════════════════════════════════════════
+/** What joining a match, a tournament or a community costs when the server's schedule is not loaded yet. */
+internal const val ENTRY_FEE = 5
+
+@Composable
+internal fun entryFee(): Int = LocalBackendRepository.current?.configurations?.collectAsState()?.value?.o("fees")?.i("join", ENTRY_FEE) ?: ENTRY_FEE
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExploreMenuSheet(

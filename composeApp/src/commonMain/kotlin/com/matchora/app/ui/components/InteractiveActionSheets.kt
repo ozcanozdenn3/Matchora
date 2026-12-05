@@ -770,6 +770,8 @@ fun VenueBookingSheet(
 
             Text("Tesiste ödeme · toplam ₺${slot.priceLabel}. Kişi başı hesap, paylaşım önerisidir; rezervasyon toplam ücret üzerinden yapılır.", style = MaterialTheme.typography.bodySmall, color = MColors.Ink500)
 
+            TokenCostNotice(entryFee(), Int.MAX_VALUE, "Rezervasyon ücreti. Rezervasyon iptal edilirse iade edilir.")
+
             // Onay Butonu
             MButton(
                 text = "Toplam ₺${slot.priceLabel} · Yerimi ayır",

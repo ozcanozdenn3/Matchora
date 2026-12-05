@@ -1,6 +1,7 @@
 import { saveMeetingLocation } from './event-locations.mjs';
 import { ensure,keys,text,integer,choice,json } from './errors.mjs';
 import { row,ownedEvent,audit,encode,notify,release,ACTIVE_EVENTS,offerWaitlist } from './model.mjs';
+import { ENTRY_LABELS } from './fees.mjs';
 import { canonicalTurkishCity } from './turkish-locale.mjs';
 
 export const managementHandlers={
@@ -41,7 +42,7 @@ export const managementHandlers={
   await audit(ctx,'event.update',event.id);return{updated:true};
  },
  'challenge.cancel':async(ctx,p)=>{keys(p,['challengeId']);const item=await row(ctx,'challenges','id',p.challengeId),team=await row(ctx,'teams','id',item.from_team);ensure(team.captain_id===ctx.actor.id,403,'FORBIDDEN','Gönderen takım kaptanı olmalısın.');ensure(item.status==='PENDING',409,'INVALID_STATE','Yalnız bekleyen teklif geri çekilebilir.');await ctx.db.run("UPDATE challenges SET status='DECLINED' WHERE id=?",[item.id]);await release(ctx,item.created_by,`challenge:${item.id}`);await audit(ctx,'challenge.cancel',item.id);return{cancelled:true};},
- 'team.request.cancel':async(ctx,p)=>{keys(p,['requestId']);const request=await row(ctx,'join_requests','id',p.requestId);ensure(request.scope==='team'&&request.user_id===ctx.actor.id,403,'FORBIDDEN','Başvuru sana ait değil.');ensure(request.status==='pending',409,'INVALID_STATE','Başvuru beklemede değil.');await ctx.db.run("UPDATE join_requests SET status='cancelled' WHERE id=?",[request.id]);return{cancelled:true};},
+ 'team.request.cancel':async(ctx,p)=>{keys(p,['requestId']);const request=await row(ctx,'join_requests','id',p.requestId);ensure(request.scope==='team'&&request.user_id===ctx.actor.id,403,'FORBIDDEN','Başvuru sana ait değil.');ensure(request.status==='pending',409,'INVALID_STATE','Başvuru beklemede değil.');await ctx.db.run("UPDATE join_requests SET status='cancelled' WHERE id=?",[request.id]);await release(ctx,request.user_id,`team-join:${request.scope_id}`,false,ENTRY_LABELS.team);return{cancelled:true};},
  'team.update':async(ctx,p)=>{
   const fields=['name','badge','colorHex','city','area','requiredMmr','availability','description','recruitingOpen','homeVenue','networkScope','coCaptainId','substituteIds','achievements'];keys(p,['teamId','expectedVersion',...fields]);
   const team=await row(ctx,'teams','id',p.teamId),data=json(team.payload);ensure(!data.archived,409,'TEAM_ARCHIVED','Bu takım kapatıldı.');ensure(team.captain_id===ctx.actor.id,403,'FORBIDDEN','Kaptan yetkisi gerekiyor.');
