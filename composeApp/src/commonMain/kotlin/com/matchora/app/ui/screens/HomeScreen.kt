@@ -46,6 +46,7 @@ import com.matchora.app.state.*
 import com.matchora.app.data.*
 import com.matchora.app.ui.components.*
 import com.matchora.app.ui.theme.MColors
+import com.matchora.app.ui.theme.MGradients
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // REDESIGNED EXECUTIVE HOME SCREEN (Farklı Kart Tipleri, Sıfır Metin Kalabalığı)
@@ -1333,7 +1334,7 @@ private fun NetworkScopeIsland(selected: NetworkMode, onSelect: (NetworkMode) ->
                 Surface(onClick = { onSelect(mode) }, shape = RoundedCornerShape(17.dp),
                     color = capsuleColor,
                     shadowElevation = if (active) 3.dp else 0.dp, modifier = Modifier.weight(1f)) {
-                    Column(Modifier.background(Brush.linearGradient(if (active) listOf(MColors.BrandLight, MColors.Brand) else listOf(Color.Transparent, Color.Transparent))).padding(vertical = 10.dp, horizontal = 2.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                    Column(Modifier.background(if (active) MGradients.Brand else Brush.linearGradient(listOf(Color.Transparent, Color.Transparent))).padding(vertical = 10.dp, horizontal = 2.dp), horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Icon(when (mode) {
                             NetworkMode.CITY -> Icons.Rounded.SportsSoccer

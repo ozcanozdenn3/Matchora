@@ -5,6 +5,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import matchora.composeapp.generated.resources.Res
+import matchora.composeapp.generated.resources.app_icon
+import org.jetbrains.compose.resources.painterResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -354,9 +357,7 @@ private fun ProviderButton(title: String, action: () -> Unit, color: Color, ink:
 @Composable
 private fun AuthHeader(title: String, subtitle: String, onDismiss: () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Surface(shape = RoundedCornerShape(12.dp), color = MColors.BrandTint) {
-            Icon(Icons.Rounded.SportsSoccer, null, Modifier.padding(10.dp).size(23.dp), tint = MColors.BrandDeep)
-        }
+        Image(painterResource(Res.drawable.app_icon), null, Modifier.size(43.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(title, style = MaterialTheme.typography.headlineSmall, color = MColors.Ink900)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MColors.Ink500)
