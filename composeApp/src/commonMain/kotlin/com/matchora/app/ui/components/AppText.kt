@@ -111,9 +111,9 @@ fun UserText(
 
 /**
  * The app's single text sink: localizes [text] and, when the translation replaced the Turkish
- * source, lets it shrink instead of clipping, wrapping past its line limit or being ellipsized.
- * Layouts are sized for the Turkish copy, so untranslated text (Turkish UI, user content, numbers)
- * keeps the stock Material behaviour.
+ * source, lets it shrink instead of clipping, being ellipsized or wrapping onto more lines than the
+ * source needs. Layouts are sized for the Turkish copy, so a longer translation must not make a card
+ * taller; untranslated text (Turkish UI, user content, numbers) keeps the stock Material behaviour.
  */
 @Composable
 internal fun LocalizedText(
@@ -173,30 +173,57 @@ internal fun LocalizedText(
         softWrap = softWrap,
         maxLines = maxLines,
         minLines = minLines,
-        autoSize = remember(designSize) { ShrinkToFit(designSize) }
+        autoSize = remember(designSize, text) { ShrinkToFit(designSize, text) }
     )
 }
 
 private val DefaultFontSize = 14.sp
 private const val MinFontScale = 0.6f
+private const val MinParagraphScale = 0.78f
 private const val MinFontSizeSp = 7f
+private const val MaxExtraLines = 2
 
-/** Uses [designSize] whenever the text fits; otherwise the largest smaller size that does, down to [MinFontScale]. */
-private class ShrinkToFit(private val designSize: TextUnit) : TextAutoSize {
+/**
+ * Keeps a translation inside the space its Turkish [source] was designed for. The translation may use as
+ * many lines as the source needs at the same width and shrinks until it does; only when even the smallest
+ * size cannot manage that does it take one more line, and when nothing fits it stays at the smallest size.
+ * Every path ends by laying out the real text.
+ */
+private class ShrinkToFit(private val designSize: TextUnit, private val source: AnnotatedString) : TextAutoSize {
     override fun TextAutoSizeLayoutScope.getFontSize(constraints: Constraints, text: AnnotatedString): TextUnit {
-        if (!performLayout(constraints, text, designSize).overflows()) return designSize
-        var fits = minOf(designSize.value, maxOf(designSize.value * MinFontScale, MinFontSizeSp))
-        var tooBig = designSize.value
-        if (performLayout(constraints, text, fits.sp).overflows()) return designSize
-        repeat(4) {
-            val candidate = (fits + tooBig) / 2f
-            if (performLayout(constraints, text, candidate.sp).overflows()) tooBig = candidate else fits = candidate
+        val design = designSize.value
+        val atDesign = performLayout(constraints, text, designSize)
+        val clipped = atDesign.overflows()
+        if (!clipped && atDesign.lineCount <= 1) return designSize
+        val budget = if (atDesign.lineCount <= 1) 1 else performLayout(constraints, source, designSize).lineCount.coerceAtLeast(1)
+        fun fits(size: Float, lines: Int): Boolean =
+            performLayout(constraints, text, size.sp).let { !it.overflows() && it.lineCount <= lines }
+        if (!clipped && atDesign.lineCount <= budget) {
+            performLayout(constraints, text, designSize)
+            return designSize
         }
-        return fits.sp
+        val scale = if (budget == 1) MinFontScale else MinParagraphScale
+        val floor = minOf(design, maxOf(design * scale, MinFontSizeSp))
+        for (extra in 0..MaxExtraLines) {
+            val lines = budget + extra
+            if (extra > 0 && fits(design, lines)) return designSize
+            if (!fits(floor, lines)) continue
+            var ok = floor
+            var tooBig = design
+            repeat(4) {
+                val candidate = (ok + tooBig) / 2f
+                if (fits(candidate, lines)) ok = candidate else tooBig = candidate
+            }
+            performLayout(constraints, text, ok.sp)
+            return ok.sp
+        }
+        // Nothing fits: the smallest size shows the most of it before the caller's overflow rule applies.
+        performLayout(constraints, text, floor.sp)
+        return floor.sp
     }
 
-    override fun equals(other: Any?): Boolean = other is ShrinkToFit && other.designSize == designSize
-    override fun hashCode(): Int = designSize.hashCode()
+    override fun equals(other: Any?): Boolean = other is ShrinkToFit && other.designSize == designSize && other.source == source
+    override fun hashCode(): Int = 31 * designSize.hashCode() + source.hashCode()
 }
 
 private fun TextLayoutResult.overflows(): Boolean =

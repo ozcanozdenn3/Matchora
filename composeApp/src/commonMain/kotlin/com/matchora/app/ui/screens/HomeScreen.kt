@@ -642,6 +642,7 @@ fun HomeScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Row(
+                                    modifier = Modifier.weight(1f).padding(end = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
@@ -663,7 +664,10 @@ fun HomeScreen(
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.ExtraBold,
                                         letterSpacing = 0.4.sp,
-                                        color = Color(0xFFF4F7F8)
+                                        color = Color(0xFFF4F7F8),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
                                     )
                                 }
                                 Row(
@@ -704,13 +708,17 @@ fun HomeScreen(
                                     text = if (backendMode) myTeamSummary?.let { "${it.i("rating")} MMR" } ?: "Takım ağı" else "1.640 MMR",
                                     fontSize = 10.5.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFFFFBE91)
+                                    color = Color(0xFFFFBE91),
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                                 Text("•", fontSize = 10.sp, color = MColors.Ink300)
                                 Text(
                                     text = if (backendMode) "$pendingOffers Açık Teklif" else "1 Açık Teklif",
                                     fontSize = 10.5.sp,
-                                    color = Color(0xFFBCCBD2)
+                                    color = Color(0xFFBCCBD2),
+                                    maxLines = 1,
+                                    modifier = Modifier.weight(1f, fill = false)
                                 )
                             }
 
@@ -739,7 +747,9 @@ fun HomeScreen(
                                         text = "Rakip Bul",
                                         fontSize = 10.5.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = Color(0xFFFFBE91)
+                                        color = Color(0xFFFFBE91),
+                                        maxLines = 1,
+                                        modifier = Modifier.weight(1f)
                                     )
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
@@ -773,6 +783,7 @@ fun HomeScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Row(
+                                    modifier = Modifier.weight(1f).padding(end = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
@@ -795,7 +806,10 @@ fun HomeScreen(
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.ExtraBold,
                                         letterSpacing = 0.4.sp,
-                                        color = Color(0xFF493A27)
+                                        color = Color(0xFF493A27),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
                                     )
                                 }
                                 Surface(
@@ -810,6 +824,8 @@ fun HomeScreen(
                                         fontSize = 9.sp,
                                         fontWeight = FontWeight.ExtraBold,
                                         color = Color(0xFFB45309),
+                                        maxLines = 1,
+                                        softWrap = false,
                                         modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
                                     )
                                 }
@@ -834,14 +850,18 @@ fun HomeScreen(
                                     text = if (backendMode) user.skills.firstOrNull()?.let { "${it.rating} MMR" } ?: "— MMR" else "1.820 MMR",
                                     fontSize = 10.5.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF795B30)
+                                    color = Color(0xFF795B30),
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                                 Text("•", fontSize = 10.sp, color = MColors.Ink300)
                                 Text(
                                     text = if (backendMode) "${myRanking?.i("delta") ?: 0} Puan" else "+18 Puan",
                                     fontSize = 10.5.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = MColors.Mint
+                                    color = MColors.Mint,
+                                    maxLines = 1,
+                                    modifier = Modifier.weight(1f, fill = false)
                                 )
                             }
 
@@ -870,7 +890,9 @@ fun HomeScreen(
                                         text = "Tabloyu Gör",
                                         fontSize = 10.5.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = Color(0xFFFFD99B)
+                                        color = Color(0xFFFFD99B),
+                                        maxLines = 1,
+                                        modifier = Modifier.weight(1f)
                                     )
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Rounded.ArrowForward,

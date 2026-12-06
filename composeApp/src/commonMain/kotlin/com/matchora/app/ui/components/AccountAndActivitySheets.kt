@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -168,34 +169,21 @@ fun AccountSettingsSheet(privacy: PrivacyPrefs, onPrivacy: (PrivacyPrefs) -> Uni
                 }
             }
         }
-        HorizontalDivider(color = MColors.Line)
-        SettingsGroup("Bilgiler ve bağlantılar") {
-            AppLegalLinks()
-            LegalReviewButton()
-            AppLinkButton(AppLink.GUIDELINES)
-            AppLinkButton(AppLink.DELETION)
-            AppLinkButton(AppLink.SUPPORT)
-        }
-        if (snapshot?.s("role") in listOf("admin", "venue_owner")) {
-            MPremiumMenuRow(
-                text = "Tesis yönetimi",
-                subtitle = "Saha saatleri, rezervasyonlar ve tesis bilgileri",
-                icon = Icons.Rounded.Stadium,
-                onClick = { showVenueOperator = true }
-            )
-        }
-        OutlinedButton(onClick = { confirmLogout = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) { Text("Oturumu kapat", color = MColors.Rose, fontWeight = FontWeight.Bold) }
-        if (repository?.enabled == true) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MPillActionButton(
+        SettingsGroup("Hesap") {
+            if (snapshot?.s("role") in listOf("admin", "venue_owner")) {
+                MPremiumMenuRow(
+                    text = "Tesis yönetimi",
+                    subtitle = "Saha saatleri, rezervasyonlar ve tesis bilgileri",
+                    icon = Icons.Rounded.Stadium,
+                    onClick = { showVenueOperator = true }
+                )
+            }
+            if (repository?.enabled == true) {
+                MPremiumMenuRow(
                     text = if (exporting) "Hazırlanıyor…" else "Verilerimi dışa aktar",
                     icon = Icons.Rounded.Download,
-                    tone = MPillTone.NEUTRAL,
-                    compact = true,
-                    enabled = !exporting,
-                    modifier = Modifier.weight(1f),
                     onClick = {
-                        deletionScope.launch {
+                        if (!exporting) deletionScope.launch {
                             exporting = true
                             try {
                                 shareAccountExport(repository.exportAccount().toString())
@@ -211,12 +199,9 @@ fun AccountSettingsSheet(privacy: PrivacyPrefs, onPrivacy: (PrivacyPrefs) -> Uni
                         }
                     }
                 )
-                MPillActionButton(
+                MPremiumMenuRow(
                     text = "Açık oturumlarım",
                     icon = Icons.Rounded.Devices,
-                    tone = MPillTone.NEUTRAL,
-                    compact = true,
-                    modifier = Modifier.weight(1f),
                     onClick = {
                         deletionScope.launch {
                             runCatching { repository.activeSessions().a("items") }
@@ -230,17 +215,28 @@ fun AccountSettingsSheet(privacy: PrivacyPrefs, onPrivacy: (PrivacyPrefs) -> Uni
                     }
                 )
             }
+            MPremiumMenuRow(
+                text = "Oturumu kapat",
+                icon = Icons.AutoMirrored.Rounded.Logout,
+                onClick = { confirmLogout = true }
+            )
+            val deletionLocked = if (repository?.enabled == true) pendingDeletion else deletionRequested
+            MPremiumMenuRow(
+                text = if (deletionLocked) "Hesap silme talebi kaydedildi" else "Hesabımı silmek istiyorum",
+                icon = Icons.Rounded.DeleteOutline,
+                onClick = { if (!deletionLocked) confirmDelete = true },
+                destructive = true
+            )
+            if (pendingDeletion) TextButton(onClick = { deletionScope.launch {
+                runCatching { repository?.command("account.delete.cancel", com.matchora.app.data.apiPayload(), repository.requestKey("cancel-deletion")) }
+                    .onSuccess { toastNotifier?.invoke("Hesap silme talebi geri çekildi", "↩️") }
+                    .onFailure {
+                        val msg = (it as? BackendFailure)?.message ?: "Silme talebi geri çekilemedi."
+                        deletionError = msg
+                        toastNotifier?.invoke(msg, "⚠️")
+                    }
+            } }, modifier = Modifier.fillMaxWidth()) { Text("Silme talebini geri çek") }
         }
-        TextButton(onClick = { confirmDelete = true }, modifier = Modifier.fillMaxWidth(), enabled = if (repository?.enabled == true) !pendingDeletion else !deletionRequested) { Text(if (pendingDeletion || (repository?.enabled != true && deletionRequested)) "Hesap silme talebi kaydedildi" else "Hesabımı silmek istiyorum", color = MColors.Rose) }
-        if (pendingDeletion) TextButton(onClick = { deletionScope.launch {
-            runCatching { repository?.command("account.delete.cancel", com.matchora.app.data.apiPayload(), repository.requestKey("cancel-deletion")) }
-                .onSuccess { toastNotifier?.invoke("Hesap silme talebi geri çekildi", "↩️") }
-                .onFailure {
-                    val msg = (it as? BackendFailure)?.message ?: "Silme talebi geri çekilemedi."
-                    deletionError = msg
-                    toastNotifier?.invoke(msg, "⚠️")
-                }
-        } }) { Text("Silme talebini geri çek") }
     }
     if (showModeration) ModerationSheet { showModeration = false }
     if (showVenueOperator) VenueOperatorSheet { showVenueOperator = false }
