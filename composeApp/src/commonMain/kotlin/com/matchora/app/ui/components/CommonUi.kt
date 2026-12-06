@@ -724,11 +724,43 @@ fun MTopBar(
 // ═══════════════════════════════════════════════════════════════════════════════
 // KEŞFET MENÜSÜ BOTTOM SHEET (Yarış & Ağ)
 // ═══════════════════════════════════════════════════════════════════════════════
-/** What joining a match, a tournament or a community costs when the server's schedule is not loaded yet. */
-internal const val ENTRY_FEE = 5
+/** Entries are free unless the server's schedule says otherwise: tournament registration, club admission and venue booking. */
+internal const val ENTRY_FEE = 0
+/** Joining a match or a community is free unless the server's schedule says otherwise. */
+internal const val EVENT_JOIN_FEE = 0
+/** What the emergency player call adds to a listing when the server's schedule is not loaded yet. */
+internal const val EMERGENCY_CALL_FEE = 20
 
 @Composable
-internal fun entryFee(): Int = LocalBackendRepository.current?.configurations?.collectAsState()?.value?.o("fees")?.i("join", ENTRY_FEE) ?: ENTRY_FEE
+private fun serverFee(key: String, fallback: Int): Int = LocalBackendRepository.current?.configurations?.collectAsState()?.value?.o("fees")?.i(key, fallback) ?: fallback
+
+/** What this athlete's next club or community costs: the server charges `firstTeam`/`firstCommunity` for the first one. */
+@Composable
+private fun myFee(key: String, fallback: Int): Int {
+    val base = serverFee(key, fallback)
+    return LocalBackendRepository.current?.snapshots?.collectAsState()?.value?.o("myFees")?.i(key, base) ?: base
+}
+
+@Composable
+internal fun eventJoinFee(): Int = serverFee("eventJoin", EVENT_JOIN_FEE)
+
+@Composable
+internal fun communityJoinFee(): Int = serverFee("communityJoin", 0)
+
+@Composable
+internal fun entryFee(): Int = serverFee("join", ENTRY_FEE)
+
+@Composable
+internal fun emergencyCallFee(): Int = serverFee("emergency", EMERGENCY_CALL_FEE)
+
+@Composable
+internal fun teamCreationFee(): Int = myFee("team", TEAM_CREATION_FEE)
+
+@Composable
+internal fun communityCreationFee(): Int = myFee("community", COMMUNITY_CREATION_FEE)
+
+@Composable
+internal fun venueApplicationFee(): Int = serverFee("venueApplication", VENUE_APPLICATION_FEE)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -738,9 +770,9 @@ fun ExploreMenuSheet(
     onSelectTab: (Int) -> Unit
 ) {
     val fees = LocalBackendRepository.current?.configurations?.collectAsState()?.value?.o("fees")
-    val teamFee = fees?.i("team", TEAM_CREATION_FEE) ?: TEAM_CREATION_FEE
-    val venueFee = fees?.i("venueApplication", VENUE_APPLICATION_FEE) ?: VENUE_APPLICATION_FEE
-    val communityFee = fees?.i("community", COMMUNITY_CREATION_FEE) ?: COMMUNITY_CREATION_FEE
+    val teamFee = teamCreationFee()
+    val venueFee = venueApplicationFee()
+    val communityFee = communityCreationFee()
     val tournamentFee = fees?.i("tournament", 20) ?: 20
     ModalBottomSheet(
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
@@ -776,7 +808,7 @@ fun ExploreMenuSheet(
                     title = "Yarış",
                     description = "Sıralamalar, turnuvalar ve takımlar",
                     icon = Icons.Rounded.EmojiEvents,
-                    tags = listOf("Kulüp kur · $teamFee", "Turnuva kur · $tournamentFee"),
+                    tags = listOf(if (teamFee > 0) "Kulüp kur · $teamFee" else "Kulüp kur · Ücretsiz", "Turnuva kur · $tournamentFee"),
                     onClick = {
                         onDismiss()
                         onSelectTab(2)
@@ -789,7 +821,7 @@ fun ExploreMenuSheet(
                     title = "Ağ",
                     description = "Topluluklar, kulüpler ve tesisler",
                     icon = Icons.Rounded.Groups,
-                    tags = listOf("Tesis kur · $venueFee", "Topluluk aç · $communityFee"),
+                    tags = listOf(if (venueFee > 0) "Tesis kur · $venueFee" else "Tesis kur · Ücretsiz", if (communityFee > 0) "Topluluk aç · $communityFee" else "Topluluk aç · Ücretsiz"),
                     onClick = {
                         onDismiss()
                         onSelectTab(3)

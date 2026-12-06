@@ -145,7 +145,7 @@ fun ApplyToTeamSheet(
 
             // Gönder Butonu
             item {
-                TokenCostNotice(entryFee(), Int.MAX_VALUE, "Kulüp katılım ücreti. Başvurun reddedilirse veya geri çekersen iade edilir.")
+                entryFee().let { fee -> if (fee > 0) TokenCostNotice(fee, Int.MAX_VALUE, "Kulüp katılım ücreti. Başvurun reddedilirse veya geri çekersen iade edilir.") }
                 MButton(
                     text = "Başvuruyu İlet 👥",
                     onClick = {

@@ -2,6 +2,7 @@ import { id, sign } from './auth.mjs';
 import { ensure, fail, json, text, integer, choice, keys } from './errors.mjs';
 import { SPORTS } from './sports.mjs';
 import { eventNetworkMembership } from './event-network.mjs';
+import { feesOf, EMERGENCY_LABEL } from './fees.mjs';
 export const encode = JSON.stringify;
 /** Secret the organizer shares to let invited athletes skip approval. Null when the server has no signing secret. */
 export const eventInviteCode = (ctx, eventId) => ctx.config?.secret ? sign(ctx.config.secret, `event-invite:${eventId}`).slice(0, 8).toUpperCase() : null;
@@ -41,6 +42,11 @@ export async function release(ctx, userId, scope, consume = false, label = 'Kat�
   const old = await ctx.db.get("SELECT * FROM holds WHERE user_id=? AND scope=? AND status='held'", [userId, scope]); if (!old) return 0;
   await ledger(ctx, userId, consume ? 'SPEND' : 'RELEASE', consume ? 0 : old.amount, -old.amount, scope, `release:${old.id}`, consume ? `${label} kullanıldı` : `${label} iadesi`);
   await ctx.db.run('UPDATE holds SET status=? WHERE id=?', [consume ? 'consumed' : 'released', old.id]); return old.amount;
+}
+/** The one-off charge for an emergency player call, taken once per listing however often the flag is switched. */
+export async function chargeEmergency(ctx, eventId, hostId) {
+  const fee = feesOf(ctx).emergency;
+  if (fee) await ledger(ctx, hostId, 'SPEND', -fee, 0, `emergency:${eventId}`, `fee:emergency:${eventId}`, EMERGENCY_LABEL);
 }
 export async function notify(ctx, userId, category, title, body, destination, targetId, dedupe, extra = {}) {
   const exists = await ctx.db.get('SELECT id FROM notifications WHERE dedupe=?', [dedupe]); if (exists) return;

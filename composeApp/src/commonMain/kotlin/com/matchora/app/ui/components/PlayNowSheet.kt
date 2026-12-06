@@ -728,7 +728,7 @@ fun PlayNowModalSheet(
                                         }
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text("Yeni karşılaşma", fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, color = MColors.Ink900)
-                                            Text("Katılım güvencesi · ${entryFee()} TKN", style = MaterialTheme.typography.labelSmall, color = MColors.Ink500)
+                                            Text(eventJoinFee().let { if (it > 0) "Katılım güvencesi · $it TKN" else "Katılım ücretsiz" }, style = MaterialTheme.typography.labelSmall, color = MColors.Ink500)
                                         }
                                         Surface(
                                             shape = RoundedCornerShape(8.dp),
@@ -1154,14 +1154,16 @@ fun PlayNowModalSheet(
 
                             if (showStep3Advanced) {
                                 if (listingIntent == ListingIntent.FIND_PLAYERS) {
+                                    val emergencyFee = emergencyCallFee()
                                     MFloatingDropdownBox(
                                         label = "Çağrı Önceliği",
                                         selectedValue = urgentPlayerFill,
                                         options = listOf(false, true),
-                                        optionLabel = { if (it) "Acil Oyuncu Çağrısı" else "Standart Çağrı" },
+                                        optionLabel = { if (!it) "Standart Çağrı" else if (emergencyFee > 0) "Acil Oyuncu Çağrısı · $emergencyFee TKN" else "Acil Oyuncu Çağrısı" },
                                         onSelect = { urgentPlayerFill = it },
                                         icon = Icons.Rounded.NotificationsActive
                                     )
+                                    if (urgentPlayerFill && emergencyFee > 0) TokenCostNotice(emergencyFee, LocalTokenBalance.current, "Acil çağrı ücreti. İlan yayınlanınca tahsil edilir, iade edilmez.")
                                 }
 
                                 MFloatingDropdownBox(
@@ -1321,7 +1323,7 @@ fun PlayNowModalSheet(
                                         minReliability = adMinReliability,
                                         verifiedOnly = adVerifiedOnly,
                                         pricePerPersonTry = fee!!,
-                                        commitmentTokens = ENTRY_FEE,
+                                        commitmentTokens = EVENT_JOIN_FEE,
                                         hostId = DemoData.ME,
                                         status = if (listingIntent == ListingIntent.FIND_PLAYERS) {
                                             com.matchora.app.domain.EventStatus.FILLING

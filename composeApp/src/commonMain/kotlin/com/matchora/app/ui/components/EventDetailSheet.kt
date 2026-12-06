@@ -160,9 +160,9 @@ fun EventDetailSheet(
                     when (action) {
                         "cancel_request" -> "Katılım başvurun iptal edilir ve kilitli taahhüdün varsa iade edilir."
                         "leave_event" -> if (!backendMode || (event.startsInMin ?: 0) >= 180) {
-                            "Kadrodan ayrılacaksın ve taahhüdün iade edilecek."
+                            if (event.commitmentTokens > 0) "Kadrodan ayrılacaksın ve taahhüdün iade edilecek." else "Kadrodan ayrılacaksın."
                         } else {
-                            "Başlangıca 3 saatten az kaldığı için geç iptal sayılır ve taahhüt iade edilmez."
+                            if (event.commitmentTokens > 0) "Başlangıca 3 saatten az kaldığı için geç iptal sayılır ve taahhüt iade edilmez." else "Başlangıca 3 saatten az kaldığı için geç iptal sayılır."
                         }
                         else -> "Bekleme sıranı bırakacaksın; yer açılırsa tekrar sıraya girmen gerekir."
                     }
@@ -628,7 +628,7 @@ fun EventDetailSheet(
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Column {
                                     Text("Sen · ${currentPlayer.name}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MColors.Ink900, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text("${event.commitmentTokens} TKN taahhüt kilitlendi", style = MaterialTheme.typography.bodySmall, fontSize = 11.sp, color = MColors.Ink600)
+                                    Text(if (event.commitmentTokens > 0) "${event.commitmentTokens} TKN taahhüt kilitlendi" else "Ücretsiz katılım", style = MaterialTheme.typography.bodySmall, fontSize = 11.sp, color = MColors.Ink600)
                                 }
                             }
                             MBadge(
@@ -660,7 +660,7 @@ fun EventDetailSheet(
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Column {
                                     Text("Başvurun bekliyor", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MColors.Brand)
-                                    Text("Rol: ${pendingRequest.requestedPosition ?: "Oyuncu"} · ${event.commitmentTokens} TKN kilitte", fontSize = 10.sp, color = MColors.Ink600)
+                                    Text(if (event.commitmentTokens > 0) "Rol: ${pendingRequest.requestedPosition ?: "Oyuncu"} · ${event.commitmentTokens} TKN kilitte" else "Rol: ${pendingRequest.requestedPosition ?: "Oyuncu"}", fontSize = 10.sp, color = MColors.Ink600)
                                 }
                             }
                             TextButton(onClick = { confirmMemberAction = "cancel_request" }) {
@@ -702,7 +702,7 @@ fun EventDetailSheet(
 
                         if (canManageRoster && !isCheckedIn) MButton(
                             text = if (!backendMode || (event.startsInMin ?: 0) >= 180) {
-                                "Maç kadrosundan ayrıl · taahhüt iade"
+                                if (event.commitmentTokens > 0) "Maç kadrosundan ayrıl · taahhüt iade" else "Maç kadrosundan ayrıl"
                             } else {
                                 "Maç kadrosundan ayrıl · geç iptal"
                             },
@@ -724,7 +724,7 @@ fun EventDetailSheet(
                     } else if (isOnWaitlist) {
                         if (waitlistOfferUntil != null && waitlistOfferUntil > now) {
                             Text("Bekleme sırasında yer açıldı. Teklif süresi dolmadan yanıtla.", style = MaterialTheme.typography.bodySmall, color = MColors.Ink600)
-                            MButton(text = if (event.approvalRequired) "Kadro başvurusu gönder · organizatör onayı gerekir" else "Açılan yeri kabul et (${event.commitmentTokens} TKN kilit)", onClick = onAcceptWaitlistOffer)
+                            MButton(text = if (event.approvalRequired) "Kadro başvurusu gönder · organizatör onayı gerekir" else if (event.commitmentTokens > 0) "Açılan yeri kabul et (${event.commitmentTokens} TKN kilit)" else "Açılan yeri kabul et", onClick = onAcceptWaitlistOffer)
                         }
                         MButton(text = "Bekleme listesinden ayrıl", onClick = { confirmMemberAction = "leave_waitlist" }, isPrimary = false)
                     } else if (event.status == EventStatus.FULL || displayedFreeSpots == 0) {
@@ -756,13 +756,13 @@ fun EventDetailSheet(
                                 }
                             }
                             MButton(
-                                text = "⚡ Doğrudan Kadroya Katıl (${event.commitmentTokens} TKN kilit)",
+                                text = if (event.commitmentTokens > 0) "⚡ Doğrudan Kadroya Katıl (${event.commitmentTokens} TKN kilit)" else "⚡ Doğrudan Kadroya Katıl",
                                 onClick = onRequestJoin,
                                 isPrimary = true
                             )
                         } else {
                             MButton(
-                                text = if (event.approvalRequired) "Kadroya başvur (${event.commitmentTokens} TKN kilit)" else "Kadroya katıl (${event.commitmentTokens} TKN kilit)",
+                                text = if (event.commitmentTokens > 0) { if (event.approvalRequired) "Kadroya başvur (${event.commitmentTokens} TKN kilit)" else "Kadroya katıl (${event.commitmentTokens} TKN kilit)" } else if (event.approvalRequired) "Kadroya başvur" else "Kadroya katıl",
                                 onClick = onRequestJoin,
                                 isPrimary = true
                             )

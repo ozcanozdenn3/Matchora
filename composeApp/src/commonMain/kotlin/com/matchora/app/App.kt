@@ -1204,10 +1204,15 @@ private fun MainAppShell(
         }
         selectedDetailEvent = events.firstOrNull { it.id == event.id } ?: event
         val operationId = nextUniqueId("op_join")
-        ledger = listOf(
+        if (event.commitmentTokens > 0) ledger = listOf(
             LedgerEntry(nextUniqueId("l_hold"), LedgerType.HOLD, -event.commitmentTokens, "${if (isInvited) "Davetli Katılım" else reason} · ${event.title}", "Şimdi", idempotencyKey = operationId)
         ) + ledger
-        showToast(if (isInvited) "Özel davet koduyla doğrudan kadroya katıldın 🎉 (${event.commitmentTokens} TKN kilitlendi)" else "${event.commitmentTokens} TKN kilitlendi · ${event.title} kadrosuna katıldın", "✓")
+        showToast(when {
+            isInvited && event.commitmentTokens > 0 -> "Özel davet koduyla doğrudan kadroya katıldın 🎉 (${event.commitmentTokens} TKN kilitlendi)"
+            isInvited -> "Özel davet koduyla doğrudan kadroya katıldın 🎉"
+            event.commitmentTokens > 0 -> "${event.commitmentTokens} TKN kilitlendi · ${event.title} kadrosuna katıldın"
+            else -> "${event.title} kadrosuna katıldın"
+        }, "✓")
     }
 
     fun openDirectChatWithPlayer(targetPlayer: Player) {
@@ -1332,10 +1337,10 @@ private fun MainAppShell(
         if (joinRequests.none { it.id == req.id && it.status == JoinRequestStatus.PENDING }) return
         joinRequests = joinRequests.filter { it.id != req.id }
         val released = releaseEventTokens(req.eventId)
-        ledger = listOf(
+        if (released > 0) ledger = listOf(
             LedgerEntry(nextUniqueId("l_rel"), LedgerType.RELEASE, released, "Kadro başvuru iadesi", "Şimdi", idempotencyKey = "rel-${req.id}")
         ) + ledger
-        showToast("Başvurun geri çekildi · $released TKN iade edildi", "↩️")
+        showToast(if (released > 0) "Başvurun geri çekildi · $released TKN iade edildi" else "Başvurun geri çekildi", "↩️")
     }
 
     fun createTeam(newTeam: TeamProfile) {
@@ -2138,10 +2143,10 @@ private fun MainAppShell(
                             )
                         }
                         selectedDetailEvent = events.firstOrNull { it.id == ev.id } ?: ev
-                        ledger = listOf(
+                        if (released > 0) ledger = listOf(
                             LedgerEntry(nextUniqueId("l_rel"), LedgerType.RELEASE, released, "Kadro iadesi · ${ev.title}", "Şimdi", idempotencyKey = nextUniqueId("op_leave"))
                         ) + ledger
-                        showToast("Kadrodan ayrıldın · $released TKN iade edildi", "↩️")
+                        showToast(if (released > 0) "Kadrodan ayrıldın · $released TKN iade edildi" else "Kadrodan ayrıldın", "↩️")
                     }
                 } else {
                     joinEventImmediately(ev, "Taahhüt")
@@ -2207,10 +2212,10 @@ private fun MainAppShell(
                     checkedInEventIds = checkedInEventIds + ev.id
                     profile = profile.copy(reliability = (profile.reliability + 2).coerceAtMost(100))
                     val released = releaseEventTokens(ev.id)
-                    ledger = listOf(
+                    if (released > 0) ledger = listOf(
                         LedgerEntry(nextUniqueId("l_rel"), LedgerType.RELEASE, released, "Check-in katılım iadesi · ${ev.title}", "Şimdi", idempotencyKey = nextUniqueId("op_checkin"))
                     ) + ledger
-                    showToast("Check-in tamamlandı · $released TKN iade edildi", "📍")
+                    showToast(if (released > 0) "Check-in tamamlandı · $released TKN iade edildi" else "Check-in tamamlandı", "📍")
                 }
             } },
             onOpenChat = { requireAccount {

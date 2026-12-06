@@ -42,7 +42,7 @@ export const identityHandlers = {
       skills: fields.skills.map(skill => ({ ...skill, rating: archive[skill.sport]?.rating ?? 1000,
         wonMatches: archive[skill.sport]?.wonMatches ?? 0, verifiedMatches: archive[skill.sport]?.verifiedMatches ?? 0, winRate: archive[skill.sport]?.winRate ?? 0, localRank: null })) };
     await ctx.db.run('INSERT INTO profiles(user_id,payload,version,updated_at) VALUES(?,?,1,?) ON CONFLICT(user_id) DO UPDATE SET payload=?,version=profiles.version+1,updated_at=?', [ctx.actor.id, encode(next), ctx.now, encode(next), ctx.now]);
-    await reward(ctx, ctx.actor.id, 'welcome', ctx.config?.welcomeTokens ?? 80);
+    await reward(ctx, ctx.actor.id, 'welcome', ctx.config?.welcomeTokens ?? 200);
     if (fields.bio && fields.availability.length && fields.dominantSide) await reward(ctx, ctx.actor.id, 'passport_complete', 20);
     await audit(ctx, 'profile.save', ctx.actor.id); return { profile: next, version: old ? old.version + 1 : 1 };
   },

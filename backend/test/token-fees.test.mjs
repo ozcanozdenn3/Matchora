@@ -1,16 +1,71 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fixture } from './helpers.mjs';
+import { fixture, PAID_FEES } from './helpers.mjs';
 import { wallet, settleHolds } from '../src/model.mjs';
-import { FEES } from '../src/fees.mjs';
+import { FEES as DEFAULT_FEES, feeSchedule } from '../src/fees.mjs';
+import { configFromEnv } from '../src/config.mjs';
 
+// Most tests below run under the paid schedule the fixture pins.
+const FEES = feeSchedule(PAID_FEES);
 const balance = (f, actor) => f.store.read(db => wallet({ db }, actor.id));
 const venue = { name: 'Ücret test tesisi', city: 'İstanbul', area: 'Kadıköy', address: 'Moda Caddesi 20 Kadıköy', sports: ['TENNIS'], courts: 2 };
 
-test('public configuration publishes the token fee schedule', async t => {
+test('public configuration publishes the schedule in force', async t => {
   const f = await fixture(t);
   assert.deepEqual((await f.service.configuration()).fees, FEES);
-  assert.deepEqual({ ...FEES }, { team: 50, community: 50, venueApplication: 50, tournament: 20, listing: 10, join: 5 });
+  assert.deepEqual({ ...DEFAULT_FEES }, { team: 50, community: 50, firstTeam: 0, firstCommunity: 0, venueApplication: 0, tournament: 20, listing: 10, emergency: 20, join: 0, eventJoin: 0, communityJoin: 0 });
+  assert.deepEqual(configFromEnv({}).fees, DEFAULT_FEES);
+  assert.deepEqual(feeSchedule('{"join":7,"emergency":-1,"unknown":3,"team":"x"}'), { ...DEFAULT_FEES, join: 7 });
+  assert.deepEqual(feeSchedule('not json'), DEFAULT_FEES);
+});
+
+test('launch schedule: entries are free, a first club and community are free, an emergency call costs 20 TKN once', async t => {
+  const f = await fixture(t); f.autoFees.enabled = false;
+  for (const user of [f.host, f.guest, f.other]) await f.grant(user, 300);
+  // Applications made while entries were still paid.
+  const gated = (await f.cmd(f.host, 'community.create', { name: 'Eski başvurulu topluluk', area: 'Kadıköy', access: 'APPROVAL' })).result.id;
+  const teamId = (await f.cmd(f.host, 'team.create', { name: 'Eski Kulüp', sport: 'FOOTBALL', area: 'Kadıköy', recruitingOpen: true })).result.id;
+  await f.cmd(f.other, 'community.join', { communityId: gated });
+  const requestId = (await f.cmd(f.other, 'team.request', { teamId })).result.id;
+  const held = await balance(f, f.other);
+  f.config.fees = feeSchedule();
+  assert.deepEqual((await f.service.configuration()).fees, DEFAULT_FEES);
+
+  const start = await balance(f, f.guest);
+  const eventId = (await f.cmd(f.host, 'event.create', f.event())).result.id;
+  const open = (await f.cmd(f.host, 'community.create', { name: 'Ücretsiz topluluk', area: 'Kadıköy' })).result.id;
+  await f.cmd(f.guest, 'event.join', { eventId });
+  await f.cmd(f.guest, 'community.join', { communityId: open });
+  const freeRequest = (await f.cmd(f.guest, 'team.request', { teamId })).result.id;
+  assert.deepEqual(await balance(f, f.guest), start);
+  assert.equal((await f.store.get('SELECT COUNT(*) AS n FROM wallet_entries WHERE user_id=? AND ref IN (?,?,?)', [f.guest.id, `event:${eventId}`, `community-join:${open}`, `team-join:${teamId}`])).n, 0);
+  await f.cmd(f.guest, 'team.request.cancel', { requestId: freeRequest });
+
+  // What was held under the paid schedule is returned on admission instead of being charged.
+  await f.cmd(f.host, 'community.review', { communityId: gated, userId: f.other.id, approve: true });
+  await f.cmd(f.host, 'team.request.review', { requestId, approve: true });
+  assert.deepEqual(await balance(f, f.other), { balance: held.balance + 10, locked: held.locked - 10 });
+
+  assert.deepEqual((await f.service.bootstrap(f.guest)).myFees, { team: 0, community: 0 });
+  await f.cmd(f.guest, 'team.create', { name: 'İlk Kulüp', sport: 'FOOTBALL', area: 'Kadıköy' });
+  await f.cmd(f.guest, 'community.create', { name: 'İlk topluluk', area: 'Kadıköy' });
+  assert.deepEqual(await balance(f, f.guest), start);
+  assert.deepEqual((await f.service.bootstrap(f.guest)).myFees, { team: 50, community: 50 });
+  await f.cmd(f.guest, 'team.create', { name: 'İkinci Kulüp', sport: 'BASKETBALL', area: 'Kadıköy' });
+  await f.cmd(f.guest, 'community.create', { name: 'İkinci topluluk', area: 'Kadıköy' });
+  assert.deepEqual(await balance(f, f.guest), { balance: start.balance - 100, locked: start.locked });
+
+  // The call is charged on top of the refundable listing deposit, once per listing however often it is switched.
+  const host = await balance(f, f.host);
+  await f.cmd(f.host, 'event.create', f.event({ emergency: true, startsAtEpochMillis: f.clock() + 30 * 3600000 }));
+  assert.deepEqual(await balance(f, f.host), { balance: host.balance - 30, locked: host.locked + 10 });
+  const version = async () => (await f.store.get('SELECT version FROM events WHERE id=?', [eventId])).version;
+  for (const emergency of [true, false, true]) await f.cmd(f.host, 'event.update', { eventId, expectedVersion: await version(), emergency });
+  assert.equal((await f.store.get('SELECT COUNT(*) AS n FROM wallet_entries WHERE user_id=? AND ref=?', [f.host.id, `emergency:${eventId}`])).n, 1);
+  assert.deepEqual(await balance(f, f.host), { balance: host.balance - 50, locked: host.locked + 10 });
+  f.config.fees = feeSchedule('{"emergency":900}');
+  await assert.rejects(() => f.cmd(f.host, 'event.create', f.event({ emergency: true, startsAtEpochMillis: f.clock() + 50 * 3600000 })), e => e.code === 'INSUFFICIENT_TOKENS');
+  assert.deepEqual(await balance(f, f.host), { balance: host.balance - 50, locked: host.locked + 10 });
 });
 
 test('creating a club spends 50 TKN and is rejected without enough balance', async t => {

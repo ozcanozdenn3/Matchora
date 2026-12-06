@@ -96,9 +96,10 @@ fun CreateCommunitySheet(city: String, district: String, onDismiss: () -> Unit, 
         CreationFormNotice(form)
         val tokenBalance = LocalTokenBalance.current
         val requestTokens = LocalRequestTokens.current
-        val needsTokens = tokenBalance < COMMUNITY_CREATION_FEE && !form.hasAttempt
-        TokenCostNotice(COMMUNITY_CREATION_FEE, tokenBalance, "Topluluk açma ücreti. Topluluk oluşturulduğunda tahsil edilir.")
-        MButton(if (form.busy) "Topluluğun kaydediliyor…" else if (needsTokens) "Token yükle · $COMMUNITY_CREATION_FEE TKN gerekli" else "Topluluğu aç · $COMMUNITY_CREATION_FEE TKN", {
+        val communityFee = communityCreationFee()
+        val needsTokens = tokenBalance < communityFee && !form.hasAttempt
+        if (communityFee > 0) TokenCostNotice(communityFee, tokenBalance, "Topluluk açma ücreti. Topluluk oluşturulduğunda tahsil edilir.")
+        MButton(if (form.busy) "Topluluğun kaydediliyor…" else if (needsTokens) "Token yükle · $communityFee TKN gerekli" else if (communityFee > 0) "Topluluğu aç · $communityFee TKN" else "Topluluğu aç", {
             if (needsTokens) { requestTokens(); return@MButton }
             val district = selectedDistrict.trim().ifBlank { "Merkez" }
             val community = CommunityInfo("community_${Clock.System.now().toEpochMilliseconds()}", name.trim(), type, district, 1,

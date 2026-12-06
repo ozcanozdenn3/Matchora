@@ -1,6 +1,6 @@
 import { saveMeetingLocation } from './event-locations.mjs';
 import { ensure,keys,text,integer,choice,json } from './errors.mjs';
-import { row,ownedEvent,audit,encode,notify,release,ACTIVE_EVENTS,offerWaitlist } from './model.mjs';
+import { row,ownedEvent,audit,encode,notify,release,chargeEmergency,ACTIVE_EVENTS,offerWaitlist } from './model.mjs';
 import { ENTRY_LABELS } from './fees.mjs';
 import { canonicalTurkishCity } from './turkish-locale.mjs';
 
@@ -33,6 +33,7 @@ export const managementHandlers={
    ...(p.voiceChannel!==undefined?{voiceChannel:p.voiceChannel===null?'':text(p.voiceChannel,'Ses kanalı',0,200)}:{}),
    ...(p.hostGameTag!==undefined?{hostGameTag:p.hostGameTag===null?'':text(p.hostGameTag,'Oyuncu etiketi',0,80)}:{})
   };
+  if(next.emergency&&!data.emergency)await chargeEmergency(ctx,event.id,event.host_id);
   await ctx.db.run('UPDATE events SET payload=?,capacity=?,starts_at=?,ends_at=?,status=?,version=version+1 WHERE id=?',[encode(next),capacity,start,start+duration*60000,count.n>=capacity?'FULL':'FILLING',event.id]);
   if(next.title!==data.title)await ctx.db.run('UPDATE threads SET title=? WHERE event_id=?',[next.title,event.id]);
   if(p.approximateLocation!=null){await saveMeetingLocation(ctx,event.id,p.approximateLocation);await ctx.db.run('UPDATE events SET latitude=?,longitude=? WHERE id=?',[Math.round(p.approximateLocation.latitude*100)/100,Math.round(p.approximateLocation.longitude*100)/100,event.id]);}

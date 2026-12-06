@@ -129,13 +129,13 @@ fun SubmitJoinRequestSheet(
                     Spacer(modifier = Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "${event.commitmentTokens} TKN Taahhüt Kilidi",
+                            text = if (event.commitmentTokens > 0) "${event.commitmentTokens} TKN Taahhüt Kilidi" else "Ücretsiz katılım",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             color = MColors.Ink900
                         )
                         Text(
-                            text = "Maça gidip check-in yaptığında token hesabına iade edilir ve +2 Güven puanı kazanırsın.",
+                            text = if (event.commitmentTokens > 0) "Maça gidip check-in yaptığında token hesabına iade edilir ve +2 Güven puanı kazanırsın." else "Maça gidip check-in yaptığında +2 Güven puanı kazanırsın.",
                             fontSize = 10.5.sp,
                             color = MColors.Ink600,
                             lineHeight = 14.sp
@@ -170,7 +170,7 @@ fun SubmitJoinRequestSheet(
             }
 
             MButton(
-                text = if (hasEnoughTokens) "Katılım İsteğini Gönder (${event.commitmentTokens} TKN Kilitlensin)" else "Önce Token Yükle",
+                text = if (!hasEnoughTokens) "Önce Token Yükle" else if (event.commitmentTokens > 0) "Katılım İsteğini Gönder (${event.commitmentTokens} TKN Kilitlensin)" else "Katılım İsteğini Gönder",
                 onClick = {
                     if (hasEnoughTokens) {
                         onSubmitRequest(selectedPosition, applicantNote)

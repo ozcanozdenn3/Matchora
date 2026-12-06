@@ -8,10 +8,12 @@ import { Auth } from '../src/auth.mjs';
 import { MatchoraService } from '../src/service.mjs';
 import { LocalMediaStore } from '../src/media.mjs';
 import { ledger } from '../src/model.mjs';
+/** The schedule most tests run under: every entry and creation is paid, so hold, refund and insufficient-balance paths stay covered. */
+export const PAID_FEES=JSON.stringify({join:5,eventJoin:5,communityJoin:5,venueApplication:50,firstTeam:50,firstCommunity:50,emergency:0});
 export async function fixture(t,{file=false}={}){
  const directory=await mkdtemp(join(tmpdir(),'matchora-test-'));const path=file?join(directory,'test.sqlite'):':memory:';const store=await SqliteStore.open(path);await migrate(store);
  let now=Date.UTC(2026,10,3,9);const clock=()=>now;
- const config={...configFromEnv({MATCHORA_ENV:'development',DEV_AUTH_ENABLED:'true',WELCOME_TOKENS:'20',CHECKIN_SECRET:'test-secret-012345678901234567890',BILLING_WEBHOOK_SECRET:'billing-test-secret-0123456789012345'}),admins:new Set(['dev:admin']),deletionDelay:1000};
+ const config={...configFromEnv({MATCHORA_ENV:'development',DEV_AUTH_ENABLED:'true',WELCOME_TOKENS:'20',TOKEN_FEES:PAID_FEES,CHECKIN_SECRET:'test-secret-012345678901234567890',BILLING_WEBHOOK_SECRET:'billing-test-secret-0123456789012345'}),admins:new Set(['dev:admin']),deletionDelay:1000};
  const auth=new Auth(store,config,clock),media=new LocalMediaStore(join(directory,'uploads')),service=new MatchoraService(store,config,media,clock);
  const sessions={};async function user(name){const session=await auth.devLogin({identity:name});sessions[name]=session;return auth.actor(session.accessToken);}
  const host=await user('host'),guest=await user('guest'),other=await user('other'),admin=await user('admin');

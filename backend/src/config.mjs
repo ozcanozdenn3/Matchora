@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { ensure, ApiError } from './errors.mjs';
+import { feeSchedule } from './fees.mjs';
 function parseJsonMap(raw, key) {
   if (!raw) return {};
   let parsed;
@@ -31,7 +32,8 @@ export function configFromEnv(env = globalThis.process?.env ?? globalThis.Deno?.
     revenueCatAuthorization: env.REVENUECAT_WEBHOOK_AUTHORIZATION,
     revenueCatProducts: parseJsonMap(env.REVENUECAT_PRODUCT_MAP,'REVENUECAT_PRODUCT_MAP'),
     // Tokens credited once when an athlete creates their passport.
-    welcomeTokens: /^\d{1,5}$/.test(env.WELCOME_TOKENS ?? '') ? Number(env.WELCOME_TOKENS) : 80,
+    welcomeTokens: /^\d{1,5}$/.test(env.WELCOME_TOKENS ?? '') ? Number(env.WELCOME_TOKENS) : 200,
+    fees: feeSchedule(env.TOKEN_FEES),
     devAuth: !production && env.DEV_AUTH_ENABLED === 'true',
     admins: new Set((env.ADMIN_SUBJECTS ?? '').split(',').map(s => s.trim()).filter(Boolean)),
     corsOrigins: new Set((env.CORS_ORIGINS ?? '').split(',').map(s => s.trim()).filter(Boolean)),

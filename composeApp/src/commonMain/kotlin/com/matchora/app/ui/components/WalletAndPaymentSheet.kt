@@ -649,17 +649,23 @@ fun TokenWalletSheet(
 private fun TokenTariffCard() {
     val fees = LocalBackendRepository.current?.configurations?.collectAsState()?.value?.o("fees")
     val join = entryFee()
+    val eventJoin = eventJoinFee()
+    val communityJoin = communityJoinFee()
+    val venue = venueApplicationFee()
+    val firstTeamFree = (fees?.i("firstTeam", 0) ?: 0) == 0
+    val firstCommunityFree = (fees?.i("firstCommunity", 0) ?: 0) == 0
     val rows = listOf(
-        Triple("Maça katılım", join, "Maça gelince iade edilir"),
-        Triple("Turnuva kaydı", join, "İptalde veya başlamadan çekilirsen iade edilir"),
-        Triple("Topluluğa katılım", join, "Katılınca tahsil edilir"),
-        Triple("Kulübe katılım", join, "Katılınca tahsil edilir"),
-        Triple("Tesis rezervasyonu", join, "İptal edilirse iade edilir"),
+        Triple("Maça katılım", eventJoin, if (eventJoin > 0) "Maça gelince iade edilir" else "Token gerekmez"),
+        Triple("Topluluğa katılım", communityJoin, if (communityJoin > 0) "Katılınca tahsil edilir" else "Token gerekmez"),
+        Triple("Kulübe katılım", join, if (join > 0) "Katılınca tahsil edilir" else "Token gerekmez"),
+        Triple("Turnuva kaydı", join, if (join > 0) "İptalde veya başlamadan çekilirsen iade edilir" else "Token gerekmez"),
+        Triple("Tesis rezervasyonu", join, if (join > 0) "İptal edilirse iade edilir" else "Token gerekmez"),
+        Triple("Tesis yayınlama", venue, if (venue > 0) "Başvuru onaylanırsa tahsil edilir" else "Token gerekmez"),
         Triple("İlan yayınlama", fees?.i("listing", 10) ?: 10, "Maç sonuçlanınca iade edilir"),
+        Triple("Acil Oyuncu Çağrısı", emergencyCallFee(), "Oluşturulunca tahsil edilir"),
         Triple("Turnuva yayınlama", fees?.i("tournament", 20) ?: 20, "Turnuva bitince iade edilir"),
-        Triple("Kulüp kurma", fees?.i("team", TEAM_CREATION_FEE) ?: TEAM_CREATION_FEE, "Oluşturulunca tahsil edilir"),
-        Triple("Topluluk açma", fees?.i("community", COMMUNITY_CREATION_FEE) ?: COMMUNITY_CREATION_FEE, "Oluşturulunca tahsil edilir"),
-        Triple("Tesis yayınlama", fees?.i("venueApplication", VENUE_APPLICATION_FEE) ?: VENUE_APPLICATION_FEE, "Başvuru onaylanırsa tahsil edilir")
+        Triple("Kulüp kurma", fees?.i("team", TEAM_CREATION_FEE) ?: TEAM_CREATION_FEE, if (firstTeamFree) "İlki ücretsiz" else "Oluşturulunca tahsil edilir"),
+        Triple("Topluluk açma", fees?.i("community", COMMUNITY_CREATION_FEE) ?: COMMUNITY_CREATION_FEE, if (firstCommunityFree) "İlki ücretsiz" else "Oluşturulunca tahsil edilir")
     )
     Surface(shape = RoundedCornerShape(16.dp), color = Color.White, border = BorderStroke(1.dp, Color(0xFFE2E8F0)), shadowElevation = 1.dp, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -673,7 +679,7 @@ private fun TokenTariffCard() {
                         Text(label, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = MColors.Ink800)
                         Text(note, fontSize = 10.5.sp, color = MColors.Ink500)
                     }
-                    Text("$cost TKN", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = MColors.BrandDeep)
+                    Text(if (cost > 0) "$cost TKN" else "Ücretsiz", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = MColors.BrandDeep)
                 }
             }
         }

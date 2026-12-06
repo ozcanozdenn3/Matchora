@@ -19,6 +19,7 @@ import { eventNetworkMembership } from './event-network.mjs';
 import { canonicalTurkishCity, sameTurkishPlace } from './turkish-locale.mjs';
 import { sealCursor, openCursor } from './opaque-cursor.mjs';
 import { assertThread, profile, wallet, row, eventInviteCode } from './model.mjs';
+import { creationFee } from './fees.mjs';
 export const dateLabel = stamp => dayFormat.format(Number(stamp));
 export const timeLabel = stamp => timeFormat.format(Number(stamp));
 function projectPublicPlayer(userId, row) {
@@ -215,7 +216,7 @@ export async function snapshot(ctx){
  if(!ctx.actor)return result;
  const legal=await legalConfiguration(ctx);
  result.legalAcceptanceRequired=ctx.config.production&&!await ctx.db.get('SELECT id FROM legal_acceptances WHERE user_id=? AND terms_version=? AND privacy_version=?',[ctx.actor.id,legal.documents.terms.version??'',legal.documents.privacy.version??'']);
- const userId=ctx.actor.id,profileRow=ctx.ownProfileRow;result.userId=userId;result.role=ctx.actor.role;result.profile=profileRow?{...json(profileRow.payload),version:profileRow.version}:null;if(result.profile)result.profile.skills=result.profile.skills.map(skill=>({...skill,localRank:localRanks.get(skill.sport)??null}));result.wallet=await wallet(ctx);result.privacy=json(prefs.privacy);result.notificationPrefs=json(prefs.notifications);
+ const userId=ctx.actor.id,profileRow=ctx.ownProfileRow;result.userId=userId;result.role=ctx.actor.role;result.profile=profileRow?{...json(profileRow.payload),version:profileRow.version}:null;if(result.profile)result.profile.skills=result.profile.skills.map(skill=>({...skill,localRank:localRanks.get(skill.sport)??null}));result.wallet=await wallet(ctx);result.myFees={team:await creationFee(ctx,'team'),community:await creationFee(ctx,'community')};result.privacy=json(prefs.privacy);result.notificationPrefs=json(prefs.notifications);
  result.removedEventIds=(await ctx.db.all("SELECT event_id FROM event_members WHERE user_id=? AND status='removed'",[userId])).map(r=>r.event_id);
  result.removedEventMembers=await ctx.db.all("SELECT m.event_id,m.user_id FROM event_members m JOIN events e ON e.id=m.event_id WHERE e.host_id=? AND m.status='removed' AND e.starts_at>?",[userId,ctx.now]);
  result.removedTeamMembers=await ctx.db.all("SELECT m.team_id,m.user_id FROM team_members m JOIN teams t ON t.id=m.team_id WHERE t.captain_id=? AND m.status='removed'",[userId]);

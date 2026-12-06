@@ -267,10 +267,11 @@ fun CreateTeamSheet(
                 CreationFormNotice(form)
                 val tokenBalance = LocalTokenBalance.current
                 val requestTokens = LocalRequestTokens.current
-                val needsTokens = tokenBalance < TEAM_CREATION_FEE && !form.hasAttempt
-                TokenCostNotice(TEAM_CREATION_FEE, tokenBalance, "Kulüp kurma ücreti. Kulüp kurulduğunda tahsil edilir.", Modifier.padding(bottom = 10.dp))
+                val teamFee = teamCreationFee()
+                val needsTokens = tokenBalance < teamFee && !form.hasAttempt
+                if (teamFee > 0) TokenCostNotice(teamFee, tokenBalance, "Kulüp kurma ücreti. Kulüp kurulduğunda tahsil edilir.", Modifier.padding(bottom = 10.dp))
                 MButton(
-                    text = if (form.busy) "Kulübün kaydediliyor…" else if (needsTokens) "Token yükle · $TEAM_CREATION_FEE TKN gerekli" else "Kulübü kur · $TEAM_CREATION_FEE TKN",
+                    text = if (form.busy) "Kulübün kaydediliyor…" else if (needsTokens) "Token yükle · $teamFee TKN gerekli" else if (teamFee > 0) "Kulübü kur · $teamFee TKN" else "Kulübü kur",
                     onClick = {
                         if (needsTokens) { requestTokens(); return@MButton }
                         if (teamName.isNotBlank()) {

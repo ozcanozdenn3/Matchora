@@ -8,13 +8,14 @@ import { MatchoraService } from '../src/service.mjs';
 import { configFromEnv } from '../src/config.mjs';
 import { notify,ledger } from '../src/model.mjs';
 import { runJobs } from '../src/jobs.mjs';
+import { PAID_FEES } from './helpers.mjs';
 
 test('PostgreSQL engine applies migrations repeatedly, isolates mobile roles, and executes real domain commands',async t=>{
  const pg=new PGlite();t.after(()=>pg.close());
  await pg.exec('CREATE ROLE anon; CREATE ROLE authenticated;');
  for(let n=0;n<2;n++)for(const name of ['001_core.sql','003_integrations.sql','005_product_workflows.sql','006_push_delivery.sql','007_social_completion.sql','008_venue_applications.sql','009_multi_court_slots.sql','010_private_event_locations.sql','011_indexes_and_sync.sql','012_discovery_history.sql','013_upload_receipts.sql','014_identity_cleanup_history.sql','015_admin_system.sql','016_push_device_locale.sql','002_postgres_security.sql'])await pg.exec(await readFile(new URL(`../migrations/${name}`,import.meta.url),'utf8'));
  const pool={query:async(sql,params)=>{const result=await pg.query(sql,params);return{rows:result.rows,rowCount:result.affectedRows};},connect:async()=>({query:async(sql,params)=>{const result=await pg.query(sql,params);return{rows:result.rows,rowCount:result.affectedRows};},release(){}})};
- const store=new PostgresStore(pool),config=configFromEnv({DEV_AUTH_ENABLED:'true',WELCOME_TOKENS:'20',CHECKIN_SECRET:'x'.repeat(32)}),auth=new Auth(store,config),service=new MatchoraService(store,config,null);
+ const store=new PostgresStore(pool),config=configFromEnv({DEV_AUTH_ENABLED:'true',WELCOME_TOKENS:'20',TOKEN_FEES:PAID_FEES,CHECKIN_SECRET:'x'.repeat(32)}),auth=new Auth(store,config),service=new MatchoraService(store,config,null);
  const session=await auth.devLogin({identity:'postgres-user'}),actor=await auth.actor(session.accessToken);
  const passport={name:'Postgres Sporcu',city:'İstanbul',area:'Kadıköy',birthYear:1995,skills:[{sport:'TENNIS',level:'BEGINNER',position:''}]};
  await service.command(actor,'profile.save',passport,'postgres-profile-1');

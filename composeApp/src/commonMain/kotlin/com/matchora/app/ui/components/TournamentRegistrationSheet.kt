@@ -120,7 +120,7 @@ fun TournamentRegistrationSheet(
                     isDestructive = true
                 )
             } else {
-                TokenCostNotice(entryFee(), Int.MAX_VALUE, "Turnuva giriş ücreti. Turnuva iptal olursa veya başlamadan çekilirsen iade edilir.")
+                entryFee().let { fee -> if (fee > 0) TokenCostNotice(fee, Int.MAX_VALUE, "Turnuva giriş ücreti. Turnuva iptal olursa veya başlamadan çekilirsen iade edilir.") }
                 MButton(
                     text = "Kadroyla turnuvaya kaydol",
                     onClick = { onSubmit(team, roster.toList()) },

@@ -314,7 +314,7 @@ data class SportEvent(
     val minReliability: Int,
     val verifiedOnly: Boolean,
     val pricePerPersonTry: Int,
-    val commitmentTokens: Int = 5,
+    val commitmentTokens: Int = 0,
     val hostId: String,
     val status: EventStatus,
     val score: ScoreBreakdown,

@@ -364,7 +364,7 @@ private fun ModerationVenueApplicationPhotos(uploadIds: List<String>) {
     }
 }
 
-internal const val VENUE_APPLICATION_FEE = 50
+internal const val VENUE_APPLICATION_FEE = 0
 
 @Composable
 fun CreateVenueSheet(venue: JsonObject? = null, application: Boolean = false, onDismiss: () -> Unit) {
@@ -465,13 +465,15 @@ fun CreateVenueSheet(venue: JsonObject? = null, application: Boolean = false, on
         errorMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MColors.Rose) }
         val tokenBalance = LocalTokenBalance.current
         val requestTokens = LocalRequestTokens.current
-        val needsTokens = application && tokenBalance < VENUE_APPLICATION_FEE
-        if (application) TokenCostNotice(VENUE_APPLICATION_FEE, tokenBalance, "Başvuru sırasında bloke edilir; onaylanırsa kullanılır, reddedilir veya geri çekilirse iade edilir.")
+        val venueFee = venueApplicationFee()
+        val needsTokens = application && tokenBalance < venueFee
+        if (application && venueFee > 0) TokenCostNotice(venueFee, tokenBalance, "Başvuru sırasında bloke edilir; onaylanırsa kullanılır, reddedilir veya geri çekilirse iade edilir.")
         MButton(
             text = when {
                 saving -> "Kaydediliyor…"
-                needsTokens -> "Token yükle · $VENUE_APPLICATION_FEE TKN gerekli"
-                application -> "Başvuruyu gönder · $VENUE_APPLICATION_FEE TKN"
+                needsTokens -> "Token yükle · $venueFee TKN gerekli"
+                application && venueFee > 0 -> "Başvuruyu gönder · $venueFee TKN"
+                application -> "Başvuruyu gönder"
                 else -> "Tesisi kaydet"
             },
             onClick = {

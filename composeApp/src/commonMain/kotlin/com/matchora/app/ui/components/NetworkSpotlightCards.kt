@@ -200,8 +200,8 @@ fun CommunitySpotlightCard(
                     isOwner -> "Topluluğu yönet"
                     joined -> "Katıldın · Ayrıl"
                     requested -> "Başvuru bekliyor · İptal"
-                    community.access == CommunityAccess.OPEN -> "Topluluğa katıl · ${entryFee()} TKN"
-                    community.access == CommunityAccess.APPROVAL -> "Katılım başvurusu · ${entryFee()} TKN"
+                    community.access == CommunityAccess.OPEN -> communityJoinFee().let { if (it > 0) "Topluluğa katıl · $it TKN" else "Topluluğa katıl" }
+                    community.access == CommunityAccess.APPROVAL -> communityJoinFee().let { if (it > 0) "Katılım başvurusu · $it TKN" else "Katılım başvurusu" }
                     else -> "Davet gerekli"
                 }, if (isOwner) ({ onCardClick?.invoke(); Unit }) else onJoin, Modifier.weight(1f), enabled = isOwner || joined || requested || community.access != CommunityAccess.INVITE, isPrimary = !joined && !requested && !isOwner, isDestructive = !isOwner && (joined || requested), height = 38.dp)
                 if (onShare != null) {

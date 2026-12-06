@@ -198,16 +198,16 @@ test('a block keeps the two people out of each other\'s matches and group chat m
   await f.cmd(f.guest, 'event.join', { eventId: hosted });
 });
 
-test('a new athlete starts with 80 tokens, once, unless the operator configured another amount', async t => {
+test('a new athlete starts with 200 tokens, once, unless the operator configured another amount', async t => {
   const f = await fixture(t);
-  assert.equal(configFromEnv({}).welcomeTokens, 80);
+  assert.equal(configFromEnv({}).welcomeTokens, 200);
   assert.equal(configFromEnv({ WELCOME_TOKENS: '120' }).welcomeTokens, 120);
-  assert.equal(configFromEnv({ WELCOME_TOKENS: '-5' }).welcomeTokens, 80);
+  assert.equal(configFromEnv({ WELCOME_TOKENS: '-5' }).welcomeTokens, 200);
   f.config.welcomeTokens = configFromEnv({}).welcomeTokens;
   const rookie = await f.user('rookie');
   const balance = async () => Number((await f.store.get('SELECT COALESCE(SUM(amount),0) AS n FROM wallet_entries WHERE user_id=?', [rookie.id])).n);
   const saved = await f.cmd(rookie, 'profile.save', f.passport('Yeni sporcu'));
-  assert.equal(await balance(), 80);
+  assert.equal(await balance(), 200);
   await f.cmd(rookie, 'profile.save', { ...f.passport('Yeni sporcu'), expectedVersion: saved.result.version });
-  assert.equal(await balance(), 80);
+  assert.equal(await balance(), 200);
 });
