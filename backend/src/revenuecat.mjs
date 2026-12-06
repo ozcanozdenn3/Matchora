@@ -8,7 +8,7 @@ export async function revenueCatWebhook(ctx,raw,headers){
  let payload;try{payload=JSON.parse(raw);}catch{ensure(false);}
  const e=payload.event;ensure(e&&typeof e.id==='string'&&typeof e.type==='string',400,'INVALID_WEBHOOK','Olay bilgisi eksik.');
  if(e.type==='TEST')return{test:true};
- ensure(!ctx.config.production||e.environment==='PRODUCTION',400,'SANDBOX_EVENT','Üretimde sandbox olayı kabul edilmez.');
+ ensure(!ctx.config.production||ctx.config.allowSandboxPurchases||e.environment==='PRODUCTION',400,'SANDBOX_EVENT','Üretimde sandbox olayı kabul edilmez.');
  const seen=await ctx.db.get('SELECT payload_hash FROM webhook_events WHERE id=?',[`revenuecat:${e.id}`]);
  const hash=digest(raw);if(seen){ensure(seen.payload_hash===hash,409,'IDEMPOTENCY_CONFLICT','Olay farklı içerikle tekrarlandı.');return{duplicate:true};}
  if(e.type==='TRANSFER'){const targets=Array.isArray(e.transferred_to)?e.transferred_to:[];for(const userId of targets){const user=await ctx.db.get('SELECT id FROM users WHERE id=?',[userId]);if(!user)continue;await ctx.db.run('INSERT INTO support_requests(id,user_id,category,subject,message,status,created_at) VALUES(?,?,?,?,?,?,?)',[`rc-transfer:${e.id}:${userId}`,userId,'Ödeme','Mağaza hesabı transferi incelemesi',JSON.stringify({from:e.transferred_from??[],to:targets}),'open',ctx.now]);}await ctx.db.run('INSERT INTO webhook_events(id,payload_hash,created_at) VALUES(?,?,?)',[`revenuecat:${e.id}`,hash,ctx.now]);return{processed:true,reconciliationRequired:true};}

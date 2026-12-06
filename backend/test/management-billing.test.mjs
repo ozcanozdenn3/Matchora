@@ -116,3 +116,20 @@ test('optional null fields clear on update and billing accepts minor clock skew'
  const raw=Buffer.from(JSON.stringify({eventId:'skew-1',type:'purchase',userId:f.host.id,transactionId:'skew-tx',originalTransactionId:'skew-orig',productId:'pro_monthly',platform:'apple',purchasedAt:f.clock()+30000,expiresAt:f.clock()+28*86400000}));
  await f.service.webhook(raw,{'x-matchora-timestamp':String(f.clock()),'x-matchora-signature':sign(f.config.billingSecret,`${f.clock()}.${raw}`)});
 });
+test('production ignores sandbox purchases unless STORE_ALLOW_SANDBOX is on, because App Review buys in the sandbox',async t=>{
+ const f=await fixture(t);f.config.revenueCatSecretKey='sk_test';f.config.revenueCatAuthorization='Bearer private-test-delivery-authorization';
+ const {configFromEnv}=await import('../src/config.mjs');
+ assert.equal(configFromEnv({MATCHORA_ENV:'development'}).allowSandboxPurchases,false);assert.equal(configFromEnv({MATCHORA_ENV:'development',STORE_ALLOW_SANDBOX:'true'}).allowSandboxPurchases,true);
+ const balance=async()=>{f.config.production=false;const b=(await f.service.bootstrap(f.host)).wallet.balance;f.config.production=true;return b;};
+ const start=await balance();
+ const subscriber={original_app_user_id:f.host.id,subscriptions:{},non_subscriptions:{tkn_50:[{store_transaction_id:'sandbox-sync-tx-1',store:'app_store',is_sandbox:true,purchase_date:new Date(f.clock()).toISOString()}]}};
+ const request=async()=>Response.json({subscriber});const sync=()=>f.store.transaction(db=>synchronizeStore({db,actor:f.host,config:f.config,now:f.clock()},request));
+ const event=id=>Buffer.from(JSON.stringify({api_version:'1.0',event:{id,type:'NON_RENEWING_PURCHASE',app_user_id:f.host.id,product_id:'tkn_120',transaction_id:`tx-${id}`,store:'APP_STORE',environment:'SANDBOX'}}));
+ const headers={authorization:f.config.revenueCatAuthorization};
+ await sync();await assert.rejects(f.service.revenuecat(event('rc-sandbox-1'),headers),e=>e.code==='SANDBOX_EVENT');
+ assert.equal(await balance(),start);
+ f.config.allowSandboxPurchases=true;
+ await sync();await f.service.revenuecat(event('rc-sandbox-2'),headers);
+ assert.equal(await balance(),start+50+130);
+ f.config.production=false;
+});

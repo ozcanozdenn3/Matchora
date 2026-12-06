@@ -26,6 +26,9 @@ export function configFromEnv(env = globalThis.process?.env ?? globalThis.Deno?.
     fcmProjectId:env.FCM_PROJECT_ID,fcmClientEmail:env.FCM_CLIENT_EMAIL,fcmPrivateKey:env.FCM_PRIVATE_KEY,
     secret: env.CHECKIN_SECRET ?? (production ? '' : randomBytes(32).toString('hex')),
     billingSecret: env.BILLING_WEBHOOK_SECRET,
+    // App Review and TestFlight buy in the store sandbox. Off by default so sandbox purchases never mint tokens in
+    // production; switch on only while a build is in review.
+    allowSandboxPurchases: env.STORE_ALLOW_SANDBOX === 'true',
     revenueCatAppleKey:env.REVENUECAT_APPLE_PUBLIC_KEY,revenueCatGoogleKey:env.REVENUECAT_GOOGLE_PUBLIC_KEY,revenueCatSecretKey:env.REVENUECAT_SECRET_KEY,
     revenueCatAppleProducts:parseJsonMap(env.REVENUECAT_APPLE_PRODUCT_IDS,'REVENUECAT_APPLE_PRODUCT_IDS'),
     revenueCatGoogleProducts:parseJsonMap(env.REVENUECAT_GOOGLE_PRODUCT_IDS,'REVENUECAT_GOOGLE_PRODUCT_IDS'),

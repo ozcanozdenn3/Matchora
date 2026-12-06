@@ -16,13 +16,13 @@ export async function synchronizeStore(ctx,request=fetch){
  const normalized=[];
  for(const [storeId,entries]of Object.entries(subscriber.non_subscriptions??{}))for(const purchase of entries){
   const productId=ctx.config.revenueCatProducts?.[storeId]??storeId,product=PRODUCTS[productId];if(!product||product.subscription)continue;
-  const transaction=String(purchase.store_transaction_id??'');if(!transaction||purchase.is_sandbox&&ctx.config.production)continue;
+  const transaction=String(purchase.store_transaction_id??'');if(!transaction||purchase.is_sandbox&&ctx.config.production&&!ctx.config.allowSandboxPurchases)continue;
   normalized.push({type:purchase.refunded_at?'refund':'purchase',transactionId:transaction,productId,platform:purchase.store==='app_store'?'apple':purchase.store==='play_store'?'google':'unsupported'});
  }
  let active=false;
  for(const [storeId,purchase]of Object.entries(subscriber.subscriptions??{})){
   const productId=ctx.config.revenueCatProducts?.[storeId]??storeId,product=PRODUCTS[productId],expiresAt=Date.parse(purchase.expires_date),purchasedAt=Date.parse(purchase.purchase_date??purchase.original_purchase_date);
-  if(!product?.subscription||!Number.isSafeInteger(expiresAt)||expiresAt<=ctx.now||purchase.is_sandbox&&ctx.config.production)continue;
+  if(!product?.subscription||!Number.isSafeInteger(expiresAt)||expiresAt<=ctx.now||purchase.is_sandbox&&ctx.config.production&&!ctx.config.allowSandboxPurchases)continue;
   const transaction=String(purchase.store_transaction_id??'');if(!transaction)continue;active=true;
   normalized.push({type:'purchase',transactionId:transaction,originalTransactionId:purchase.original_transaction_id??transaction,productId,platform:purchase.store==='app_store'?'apple':purchase.store==='play_store'?'google':'unsupported',expiresAt,purchasedAt:Number.isSafeInteger(purchasedAt)?purchasedAt:ctx.now});
  }
