@@ -100,7 +100,7 @@ export async function settleResult(ctx, result) {
     await ctx.db.run('UPDATE profiles SET payload=?,version=version+1,updated_at=? WHERE user_id=?', [encode(next), ctx.now, userId]);
     await ctx.db.run('INSERT INTO rating_history(id,user_id,event_id,sport,delta,rating,created_at) VALUES(?,?,?,?,?,?,?)', [id(), userId, event.id, event.sport, delta, after, ctx.now]);
     await ctx.db.run('INSERT INTO reliability_history(id,user_id,event_id,delta,reason,created_at) VALUES(?,?,?,?,?,?)', [id(), userId, event.id, reliability - previousReliability, attended ? 'Doğrulanmış katılım' : 'Check-in kaydı yok', ctx.now]);
-    await release(ctx, userId, `event:${event.id}`, !attended);
+    await release(ctx, userId, `event:${event.id}`, true);
     if (next.verifiedMatches >= 10) await reward(ctx, userId, 'ten_verified_matches', 20);
     changes.push({ userId, before, after, delta, reason: reason ?? 'VERIFIED' });
     await notify(ctx, userId, 'matches', 'Maç sonucu doğrulandı', `${json(event.payload).title} · ${delta > 0 ? '+' : ''}${delta} MMR`, 'EVENT', event.id, `verified:${event.id}:${userId}`);

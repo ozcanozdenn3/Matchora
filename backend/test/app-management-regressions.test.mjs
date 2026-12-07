@@ -95,12 +95,12 @@ test('knockout draws cannot consume the result record and block tournament progr
   await f.cmd(f.host,'result.submit',{eventId:event.id,homeScore:2,awayScore:1});
 });
 
-test('leaving a private community releases participation and leaving cannot undo moderator removal',async t=>{
+test('leaving a private community ends participation without a refund and leaving cannot undo moderator removal',async t=>{
   const f=await fixture(t),id=await community(f);await f.cmd(f.guest,'community.join',{communityId:id});
   const event=(await f.cmd(f.host,'event.create',f.event({networkScope:'CAMPUS',communityId:id}))).result.id;
   await f.cmd(f.guest,'event.join',{eventId:event});
   await f.cmd(f.guest,'community.leave',{communityId:id});
-  assert.deepEqual((await f.service.bootstrap(f.guest)).wallet,{balance:15,locked:0});
+  assert.deepEqual((await f.service.bootstrap(f.guest)).wallet,{balance:10,locked:0});
   assert.equal((await f.store.get('SELECT status FROM event_members WHERE event_id=? AND user_id=?',[event,f.guest.id])).status,'left');
   await f.cmd(f.guest,'community.join',{communityId:id});
   await f.cmd(f.host,'community.member.remove',{communityId:id,userId:f.guest.id});
@@ -110,7 +110,7 @@ test('leaving a private community releases participation and leaving cannot undo
   await f.cmd(f.guest,'community.join',{communityId:id});
 });
 
-test('community invitations explicitly approve membership and closing refunds future private events',async t=>{
+test('community invitations explicitly approve membership and closing cancels future private events without refunds',async t=>{
   const f=await fixture(t),id=await community(f,{access:'APPROVAL'});
   await f.cmd(f.host,'community.invite',{communityId:id,userId:f.guest.id});
   assert.equal((await f.cmd(f.guest,'community.join',{communityId:id})).result.status,'joined');
@@ -118,7 +118,7 @@ test('community invitations explicitly approve membership and closing refunds fu
   await f.cmd(f.guest,'event.join',{eventId:event});
   await f.cmd(f.host,'community.archive',{communityId:id});
   assert.equal((await f.store.get('SELECT status FROM events WHERE id=?',[event])).status,'CANCELLED');
-  assert.deepEqual((await f.service.bootstrap(f.guest)).wallet,{balance:15,locked:0});
+  assert.deepEqual((await f.service.bootstrap(f.guest)).wallet,{balance:10,locked:0});
   await assert.rejects(f.cmd(f.guest,'community.join',{communityId:id}),fails('COMMUNITY_ARCHIVED'));
   await assert.rejects(f.cmd(f.host,'community.invite',{communityId:id,userId:f.guest.id}),fails('COMMUNITY_ARCHIVED'));
 });

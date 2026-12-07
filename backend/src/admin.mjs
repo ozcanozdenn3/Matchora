@@ -1,6 +1,7 @@
 import { id } from './auth.mjs';
 import { ensure, text, choice, keys, json } from './errors.mjs';
-import { adminRequired, row, profile, audit, encode, notify, release, cancelEvent, ledger, wallet, ACTIVE_EVENTS } from './model.mjs';
+import { adminRequired, row, profile, audit, encode, notify, release, settleHolds, cancelEvent, ledger, wallet, ACTIVE_EVENTS } from './model.mjs';
+import { ENTRY_LABELS } from './fees.mjs';
 import { ensureChatMetadata, bumpChatRevision } from './chat-state.mjs';
 import { settleResult } from './rating.mjs';
 import { processDeletions } from './jobs.mjs';
@@ -169,6 +170,7 @@ export const adminHandlers = {
             await ctx.db.run("UPDATE team_members SET status='left' WHERE team_id=?", [t.id]);
             await ctx.db.run("UPDATE team_invites SET status='declined' WHERE team_id=? AND status='pending'", [t.id]);
             await ctx.db.run("UPDATE join_requests SET status='cancelled' WHERE scope='team' AND scope_id=? AND status='pending'", [t.id]);
+            await settleHolds(ctx, `team-join:${t.id}`, { label: ENTRY_LABELS.team });
         } else if (report.target_type === 'venue') {
             const v = await row(ctx, 'venues', 'id', report.target_id);
             targetOwnerId = v.owner_id; destination = 'ACCOUNT'; removedTitle = 'Tesis kaydın moderasyon tarafından yayından kaldırıldı';

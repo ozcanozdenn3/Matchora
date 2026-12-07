@@ -1,9 +1,11 @@
 // Token fees (TKN). Single source of truth for the backend and the public /v1/config response.
-// Launch schedule: the core loop is free. Tokens are taken as refundable deposits against abandoned listings and
-// tournaments, for a second club or community, and for the emergency player call.
-// `join` covers tournament registration, club admission and venue booking; `eventJoin` and `communityJoin` cover matches
-// and communities. A booking's price itself is never taken in tokens: it is paid at the venue.
-export const FEES = Object.freeze({ team: 50, community: 50, firstTeam: 0, firstCommunity: 0, venueApplication: 0, tournament: 20, listing: 10, emergency: 20, join: 0, eventJoin: 0, communityJoin: 0 });
+// Schedule: tokens are spent to join a match, a club or a community, to publish a listing or a tournament, to open a
+// second club or community, and for the emergency player call. A spend is final; the one exception is the fee of an
+// application that ends before it is accepted, which goes back to the applicant (see `hold` and `release` in model.mjs).
+// `join` is club admission, `eventJoin` and `communityJoin` cover matches and communities, `tournamentEntry` is a team's
+// tournament registration. Booking a venue slot (`booking`) is free; a booking's price itself is never taken in tokens:
+// it is paid at the venue.
+export const FEES = Object.freeze({ team: 50, community: 50, firstTeam: 0, firstCommunity: 0, venueApplication: 0, tournament: 20, listing: 10, emergency: 20, join: 5, eventJoin: 5, communityJoin: 5, tournamentEntry: 5, booking: 0 });
 export const ENTRY_LABELS = Object.freeze({ tournament: 'Turnuva katılım ücreti', community: 'Topluluk katılım ücreti', team: 'Kulüp katılım ücreti', booking: 'Rezervasyon ücreti' });
 export const EMERGENCY_LABEL = 'Acil oyuncu çağrısı ücreti';
 

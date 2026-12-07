@@ -467,7 +467,7 @@ fun CreateVenueSheet(venue: JsonObject? = null, application: Boolean = false, on
         val requestTokens = LocalRequestTokens.current
         val venueFee = venueApplicationFee()
         val needsTokens = application && tokenBalance < venueFee
-        if (application && venueFee > 0) TokenCostNotice(venueFee, tokenBalance, "Başvuru sırasında bloke edilir; onaylanırsa kullanılır, reddedilir veya geri çekilirse iade edilir.")
+        if (application && venueFee > 0) TokenCostNotice(venueFee, tokenBalance, "Başvurun reddedilirse veya geri çekersen iade edilir.")
         MButton(
             text = when {
                 saving -> "Kaydediliyor…"

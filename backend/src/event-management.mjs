@@ -23,7 +23,7 @@ export const eventManagementHandlers = {
     await release(ctx, p.userId, `event:${event.id}`);
     await ctx.db.run("UPDATE events SET status='FILLING',version=version+1 WHERE id=?", [event.id]);
     await offerWaitlist(ctx, event.id);
-    await notify(ctx, p.userId, 'matches', 'Maç kadron güncellendi', `${json(event.payload).title} · Organizatör katılımını sonlandırdı. Varsa taahhüdün iade edildi.`, 'EVENT', event.id, `event-remove:${event.id}:${p.userId}:${ctx.requestKey}`);
+    await notify(ctx, p.userId, 'matches', 'Maç kadron güncellendi', `${json(event.payload).title} · Organizatör katılımını sonlandırdı.`, 'EVENT', event.id, `event-remove:${event.id}:${p.userId}:${ctx.requestKey}`);
     await audit(ctx, 'event.member.remove', event.id, { userId: p.userId });
     return { removed: true };
   },

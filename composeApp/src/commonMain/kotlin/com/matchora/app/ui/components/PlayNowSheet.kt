@@ -728,20 +728,7 @@ fun PlayNowModalSheet(
                                         }
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text("Yeni karşılaşma", fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, color = MColors.Ink900)
-                                            Text(eventJoinFee().let { if (it > 0) "Katılım güvencesi · $it TKN" else "Katılım ücretsiz" }, style = MaterialTheme.typography.labelSmall, color = MColors.Ink500)
-                                        }
-                                        Surface(
-                                            shape = RoundedCornerShape(8.dp),
-                                            color = Color(0xFFECFDF5),
-                                            border = BorderStroke(1.dp, MColors.Mint.copy(alpha = 0.35f))
-                                        ) {
-                                            Text(
-                                                text = "Güvenceli",
-                                                fontSize = 10.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MColors.Mint,
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                            )
+                                            Text(eventJoinFee().let { if (it > 0) "Maça katılım · $it TKN" else "Katılım ücretsiz" }, style = MaterialTheme.typography.labelSmall, color = MColors.Ink500)
                                         }
                                     }
 
@@ -1263,7 +1250,7 @@ fun PlayNowModalSheet(
                 // A previous publication can be checked from every draft step, even with an expired date.
                 item {
                     MButton(
-                        text = if (publishing) "Yayın durumu kontrol ediliyor…" else if (draftStore.hasPublicationAttempt && backend != null) "Yayın durumunu kontrol et" else if (tokenBalance < 10) "Token yükle · 10 TKN gerekli" else "İlanı yayınla · 10 TKN kilitle",
+                        text = if (publishing) "Yayın durumu kontrol ediliyor…" else if (draftStore.hasPublicationAttempt && backend != null) "Yayın durumunu kontrol et" else if (tokenBalance < 10) "Token yükle · 10 TKN gerekli" else "İlanı yayınla · 10 TKN",
                         enabled = !publishing,
                         onClick = {
                             if (publishing) return@MButton

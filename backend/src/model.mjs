@@ -30,18 +30,41 @@ export async function ledger(ctx, userId, kind, amount, lockedDelta, ref, dedupe
   ensure(current.balance + amount >= 0 && current.locked + lockedDelta >= 0, 409, 'INSUFFICIENT_TOKENS', 'Yeterli token bakiyesi yok.');
   await ctx.db.run('INSERT INTO wallet_entries(id,user_id,kind,amount,locked_delta,ref,dedupe,description,created_at) VALUES(?,?,?,?,?,?,?,?,?)', [id(), userId, kind, amount, lockedDelta, ref, dedupe, description, ctx.now]);
 }
-export async function hold(ctx, userId, scope, amount, label = 'Katılım taahhüdü') {
-  integer(amount, 'Taahhüt', 0, 1000); if (!amount) return;
+/**
+ * Token spends are final, with one exception: the fee of an application that ends before it is accepted.
+ * A fee is taken the moment the action is made. One scope is paid for once: leaving and coming back does not charge again.
+ * `pending` marks the fee of an application that still waits for an answer (`applied`). It goes back to the applicant when
+ * the application is declined, withdrawn or closed unanswered (see `release`); once the applicant is admitted it stays spent.
+ * (The `holds` table keeps its name; a row records a payment. `held` rows predate this rule.)
+ */
+export async function hold(ctx, userId, scope, amount, label = 'Katılım ücreti', pending = false) {
+  integer(amount, 'Ücret', 0, 1000);
   const old = await ctx.db.get('SELECT * FROM holds WHERE user_id=? AND scope=?', [userId, scope]);
-  if (old?.status === 'held') return;
-  const generation = id();
-  await ledger(ctx, userId, 'HOLD', -amount, amount, scope, `hold:${generation}`, label);
-  await ctx.db.run('INSERT INTO holds(id,user_id,scope,amount,status) VALUES(?,?,?,?,?) ON CONFLICT(user_id,scope) DO UPDATE SET id=?,amount=?,status=?', [generation, userId, scope, amount, 'held', generation, amount, 'held']);
+  if (old && old.status !== 'released') {
+    // Admission settles the fee the application paid.
+    if (old.status === 'applied' && !pending) await ctx.db.run("UPDATE holds SET status='consumed' WHERE id=?", [old.id]);
+    return;
+  }
+  if (!amount) return;
+  const generation = id(), status = pending ? 'applied' : 'consumed';
+  await ledger(ctx, userId, 'SPEND', -amount, 0, scope, `hold:${generation}`, label);
+  await ctx.db.run('INSERT INTO holds(id,user_id,scope,amount,status) VALUES(?,?,?,?,?) ON CONFLICT(user_id,scope) DO UPDATE SET id=?,amount=?,status=?', [generation, userId, scope, amount, status, generation, amount, status]);
 }
-export async function release(ctx, userId, scope, consume = false, label = 'Katılım taahhüdü') {
-  const old = await ctx.db.get("SELECT * FROM holds WHERE user_id=? AND scope=? AND status='held'", [userId, scope]); if (!old) return 0;
-  await ledger(ctx, userId, consume ? 'SPEND' : 'RELEASE', consume ? 0 : old.amount, -old.amount, scope, `release:${old.id}`, consume ? `${label} kullanıldı` : `${label} iadesi`);
-  await ctx.db.run('UPDATE holds SET status=? WHERE id=?', [consume ? 'consumed' : 'released', old.id]); return old.amount;
+/**
+ * Closes the payment of a scope. The fee of an application that was not accepted goes back to the applicant; every other
+ * payment stays spent (a hold locked before spends were taken at once is turned into a spend). Returns what stays paid for
+ * the scope (0 when nothing does), so a caller does not charge it twice.
+ */
+export async function release(ctx, userId, scope, accepted = false, label = 'Katılım ücreti') {
+  const old = await ctx.db.get("SELECT * FROM holds WHERE user_id=? AND scope=? AND status IN ('held','applied','consumed')", [userId, scope]); if (!old) return 0;
+  if (old.status === 'applied' && !accepted) {
+    await ledger(ctx, userId, 'REFUND', Number(old.amount), 0, scope, `hold-refund:${old.id}`, `${label} iadesi`);
+    await ctx.db.run("UPDATE holds SET status='released' WHERE id=?", [old.id]);
+    return 0;
+  }
+  if (old.status === 'held') await ledger(ctx, userId, 'SPEND', 0, -old.amount, scope, `release:${old.id}`, `${label} kullanıldı`);
+  if (old.status !== 'consumed') await ctx.db.run("UPDATE holds SET status='consumed' WHERE id=?", [old.id]);
+  return Number(old.amount);
 }
 /** The one-off charge for an emergency player call, taken once per listing however often the flag is switched. */
 export async function chargeEmergency(ctx, eventId, hostId) {
@@ -60,11 +83,11 @@ export async function notifyAdmins(ctx, category, title, body, targetId, dedupeP
     await notify(ctx, admin.id, category, title, body, 'MODERATION', targetId, `${dedupePrefix}:${admin.id}`);
   }
 }
-/** Refunds (or consumes) every active hold of one scope, or of every scope starting with it, whoever paid. */
-export async function settleHolds(ctx, scope, { consume = false, label, prefix = false } = {}) {
-  const held = prefix ? await ctx.db.all("SELECT user_id,scope FROM holds WHERE scope LIKE ? AND status='held'", [`${scope}%`])
-    : await ctx.db.all("SELECT user_id,scope FROM holds WHERE scope=? AND status='held'", [scope]);
-  for (const entry of held) await release(ctx, entry.user_id, entry.scope, consume, label);
+/** Closes every open payment of one scope, or of every scope starting with it: unanswered applications get their fee back, holds locked before spends were taken at once become spends. */
+export async function settleHolds(ctx, scope, { label, prefix = false } = {}) {
+  const open = prefix ? await ctx.db.all("SELECT user_id,scope FROM holds WHERE scope LIKE ? AND status IN ('held','applied')", [`${scope}%`])
+    : await ctx.db.all("SELECT user_id,scope FROM holds WHERE scope=? AND status IN ('held','applied')", [scope]);
+  for (const entry of open) await release(ctx, entry.user_id, entry.scope, false, label);
 }
 export async function reward(ctx, userId, key, amount) {
   const old = await ctx.db.get('SELECT reward_key FROM rewards WHERE user_id=? AND reward_key=?', [userId, key]); if (old) return false;
@@ -122,8 +145,10 @@ export async function offerWaitlist(ctx, eventId) {
 }
 export async function cancelEvent(ctx, event) {
   await ctx.db.run("UPDATE events SET status='CANCELLED',version=version+1 WHERE id=?", [event.id]);
+  // Applications still waiting for an answer get their fee back; what admitted athletes and the host paid stays spent.
+  for (const request of await ctx.db.all("SELECT user_id FROM join_requests WHERE scope='event' AND scope_id=? AND status='pending'", [event.id])) await release(ctx, request.user_id, `event:${event.id}`);
   const held = await ctx.db.all("SELECT user_id FROM holds WHERE scope=? AND status='held'", [`event:${event.id}`]);
-  for (const entry of held) await release(ctx, entry.user_id, `event:${event.id}`);
+  for (const entry of held) await release(ctx, entry.user_id, `event:${event.id}`, true);
   await ctx.db.run("UPDATE join_requests SET status='rejected' WHERE scope='event' AND scope_id=? AND status='pending'", [event.id]);
   await ctx.db.run("UPDATE waitlist SET status='cancelled' WHERE event_id=?", [event.id]);
   const members = await ctx.db.all("SELECT user_id FROM event_members WHERE event_id=? AND status='joined'", [event.id]);

@@ -44,7 +44,7 @@ test('a lost listing acknowledgement is recoverable after its time passes and fr
   assert.deepEqual(replay.result,first.result);
   assert.equal(replay.replayed,true);
   assert.equal(replay.snapshot.wallet.balance,0);
-  assert.equal(replay.snapshot.wallet.locked,20);
+  assert.equal(replay.snapshot.wallet.locked,0);
   assert.equal((await f.store.get('SELECT COUNT(*) AS n FROM events WHERE host_id=?',[f.host.id])).n,2);
   await assert.rejects(receipt(f,f.host,'event.create',{...payload,title:'Değişen ilan'},key),error => error.code === 'IDEMPOTENCY_CONFLICT');
   assert.deepEqual(await receipt(f,f.guest,'event.create',payload,key),{found:false});

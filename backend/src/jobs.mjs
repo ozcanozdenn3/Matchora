@@ -30,7 +30,7 @@ export async function expireRecords(ctx){
  }
 
  for(const entry of await ctx.db.all("SELECT * FROM waitlist WHERE status='offered' AND offered_until<=?",[ctx.now])){await ctx.db.run("UPDATE waitlist SET status='expired' WHERE event_id=? AND user_id=?",[entry.event_id,entry.user_id]);await offerWaitlist(ctx,entry.event_id);}
- for(const c of await ctx.db.all("SELECT * FROM challenges WHERE status='PENDING'")){if(json(c.payload).startsAtEpochMillis<=ctx.now){await release(ctx,c.created_by,`challenge:${c.id}`);await ctx.db.run("UPDATE challenges SET status='DECLINED' WHERE id=?",[c.id]);await notify(ctx,c.created_by,'challenges','Meydan okuma teklifinin süresi doldu','Rakip takım teklifi zamanında yanıtlamadı. Varsa taahhüdün iade edildi.','CHALLENGES',c.from_team,`challenge-expired:${c.id}`);}}
+ for(const c of await ctx.db.all("SELECT * FROM challenges WHERE status='PENDING'")){if(json(c.payload).startsAtEpochMillis<=ctx.now){await release(ctx,c.created_by,`challenge:${c.id}`);await ctx.db.run("UPDATE challenges SET status='DECLINED' WHERE id=?",[c.id]);await notify(ctx,c.created_by,'challenges','Meydan okuma teklifinin süresi doldu','Rakip takım teklifi zamanında yanıtlamadı.','CHALLENGES',c.from_team,`challenge-expired:${c.id}`);}}
  await ctx.db.run("UPDATE subscriptions SET status='expired' WHERE expires_at<=? AND status='active'",[ctx.now]);
  await ctx.db.run('DELETE FROM rate_limits WHERE resets_at<?',[ctx.now-86400000]);
  await ctx.db.run('DELETE FROM oauth_flows WHERE expires_at<?',[ctx.now-86400000]);

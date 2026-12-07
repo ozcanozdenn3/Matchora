@@ -248,5 +248,5 @@ fun BackendChallengeActions(challenge: ChallengeOffer) {
         compact = true,
         onClick = { confirm = true }
     )
-    if (confirm) AlertDialog(onDismissRequest = { confirm = false }, title = { Text("Meydan okumayı geri çek") }, text = { Text("Teklif kapatılacak ve kilitli taahhüt iade edilecek.") }, confirmButton = { TextButton(onClick = { confirm = false; command("challenge.cancel", apiPayload("challengeId" to challenge.id)) }) { Text("Geri çek", color = MColors.Rose) } }, dismissButton = { TextButton(onClick = { confirm = false }) { Text("Vazgeç") } })
+    if (confirm) AlertDialog(onDismissRequest = { confirm = false }, title = { Text("Meydan okumayı geri çek") }, text = { Text("Teklif kapatılacak.") }, confirmButton = { TextButton(onClick = { confirm = false; command("challenge.cancel", apiPayload("challengeId" to challenge.id)) }) { Text("Geri çek", color = MColors.Rose) } }, dismissButton = { TextButton(onClick = { confirm = false }) { Text("Vazgeç") } })
 }

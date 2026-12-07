@@ -770,7 +770,7 @@ fun VenueBookingSheet(
 
             Text("Tesiste ödeme · toplam ₺${slot.priceLabel}. Kişi başı hesap, paylaşım önerisidir; rezervasyon toplam ücret üzerinden yapılır.", style = MaterialTheme.typography.bodySmall, color = MColors.Ink500)
 
-            entryFee().let { fee -> if (fee > 0) TokenCostNotice(fee, Int.MAX_VALUE, "Rezervasyon ücreti. Rezervasyon iptal edilirse iade edilir.") }
+            bookingFee().let { fee -> if (fee > 0) TokenCostNotice(fee, Int.MAX_VALUE, "Rezervasyon ücreti. Harcanan token iade edilmez.") }
 
             // Onay Butonu
             MButton(
@@ -963,7 +963,7 @@ fun TournamentDetailSheet(
                                     Text("👑", fontSize = 18.sp)
                                     Column {
                                         Text("Turnuva Yönetim Paneli", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF92400E))
-                                        Text("Organizatörsün · ${tournament.registrations.size} kayıtlı takım · ${tournament.organizerLockTokens} TKN güvence kilitli.", fontSize = 11.sp, color = Color(0xFFB45309))
+                                        Text("Organizatörsün · ${tournament.registrations.size} kayıtlı takım", fontSize = 11.sp, color = Color(0xFFB45309))
                                     }
                                 }
                             }
@@ -977,7 +977,7 @@ fun TournamentDetailSheet(
                         ) {
                             Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 Text("ÜCRET & ÖDÜL", fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.7.sp, color = MColors.Brand)
-                                Text(tournament.feeNote, fontSize = 12.sp, lineHeight = 16.sp, color = MColors.Ink700)
+                                Text(tournamentFeeNote(tournament.feeNote, tournamentEntryFee()), fontSize = 12.sp, lineHeight = 16.sp, color = MColors.Ink700)
                             }
                         }
                     }
@@ -1184,7 +1184,7 @@ fun TournamentDetailSheet(
                                 Text("Format · ${appText(tournament.format)}", fontSize = 11.sp, color = MColors.Ink700, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 Text("Tarih · ${tournament.dates}", fontSize = 11.sp, color = MColors.Ink700)
                                 Text("Katılım · ${tournament.requirement}", fontSize = 11.sp, color = MColors.Ink700, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                                Text("Bilgi · ${tournament.feeNote}", fontSize = 11.sp, color = MColors.Ink700, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                                Text("Bilgi · ${tournamentFeeNote(tournament.feeNote, tournamentEntryFee())}", fontSize = 11.sp, color = MColors.Ink700, maxLines = 3, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
@@ -1222,7 +1222,7 @@ fun TournamentDetailSheet(
                             BackendTournamentActions(tournament)
                             if (canCancelTournament) {
                                 MButton(
-                                    text = "Turnuvayı iptal et · ${tournament.organizerLockTokens} TKN iade",
+                                    text = "Turnuvayı iptal et",
                                     onClick = { showCancelConfirmation = true },
                                     isPrimary = false,
                                     isDestructive = true,
@@ -1276,7 +1276,7 @@ fun TournamentDetailSheet(
 
                 onDismissRequest = { showCancelConfirmation = false },
                 title = { Text("Turnuva iptal edilsin mi?") },
-                text = { Text("Turnuva yayından kaldırılacak ve ${tournament.organizerLockTokens} TKN kilidi bakiyene dönecek.") },
+                text = { Text("Harcanan token iade edilmez.") },
                 confirmButton = {
                     TextButton(onClick = {
                         showCancelConfirmation = false

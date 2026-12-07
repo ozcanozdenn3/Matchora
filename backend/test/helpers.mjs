@@ -9,7 +9,7 @@ import { MatchoraService } from '../src/service.mjs';
 import { LocalMediaStore } from '../src/media.mjs';
 import { ledger } from '../src/model.mjs';
 /** The schedule most tests run under: every entry and creation is paid, so hold, refund and insufficient-balance paths stay covered. */
-export const PAID_FEES=JSON.stringify({join:5,eventJoin:5,communityJoin:5,venueApplication:50,firstTeam:50,firstCommunity:50,emergency:0});
+export const PAID_FEES=JSON.stringify({join:5,eventJoin:5,communityJoin:5,tournamentEntry:5,booking:5,venueApplication:50,firstTeam:50,firstCommunity:50,emergency:0});
 export async function fixture(t,{file=false}={}){
  const directory=await mkdtemp(join(tmpdir(),'matchora-test-'));const path=file?join(directory,'test.sqlite'):':memory:';const store=await SqliteStore.open(path);await migrate(store);
  let now=Date.UTC(2026,10,3,9);const clock=()=>now;

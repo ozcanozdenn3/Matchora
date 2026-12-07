@@ -153,7 +153,7 @@ fun SendTeamChallengeSheet(
                 }
             }
 
-            // Maç Zamanı, Saha ve Kasa Kilidi (Yüzen Gölgeli Açılır Menüler)
+            // Maç Zamanı ve Saha (Yüzen Gölgeli Açılır Menüler)
             item {
                 MCard(Modifier.fillMaxWidth(), cornerRadius = 22.dp, elevation = 6.dp) {
                     Column(
@@ -165,18 +165,6 @@ fun SendTeamChallengeSheet(
                         }
 
                         VenueChoiceField("Önerilen Saha / Tesis", selectedVenue, { selectedVenue = it }, venueOptions, myTeam.city.ifBlank { targetTeam.city })
-
-                        MFloatingDropdownBox(
-                            label = "Maç Türü ve Kasa Kilidi",
-                            selectedValue = stakeTokens,
-                            options = listOf(0, 50),
-                            optionLabel = { stake ->
-                                if (stake == 0) "Dostluk Maçı · 0 TKN" else "Taahhütlü Maç · 50 TKN"
-                            },
-                            onSelect = { stakeTokens = it },
-                            icon = Icons.Rounded.Toll
-                        )
-                        if (stakeTokens > 0) TokenCostNotice(stakeTokens, tokenBalance, "Teklif yanıtlanana kadar bloke edilir; yanıtlanınca iade edilir.")
                     }
                 }
             }
@@ -328,11 +316,6 @@ fun MatchChallengeDetailSheet(
                             Icon(Icons.Rounded.LocationOn, null, tint = MColors.Brand, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(8.dp))
                             Text("Tesis / Saha: ${challenge.venue}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MColors.Ink800)
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.Shield, null, tint = MColors.Mint, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("${challenge.stakeTokens} TKN teklif taahhüdü · Yanıtlandığında iade edilir", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MColors.Mint)
                         }
                     }
                 }

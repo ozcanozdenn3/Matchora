@@ -67,7 +67,7 @@ fun RatingStatusCard(eventId: String) {
                     val delta = rating.i("delta")
                     Text("Bu maç: ${if (delta > 0) "+" else ""}$delta MMR", color = MColors.BrandDeep)
                 } else if (rating.s("status") == "rejected") {
-                    Text("Operatör kararıyla geçersiz sayıldı · taahhütler serbest", style = MaterialTheme.typography.bodySmall, color = MColors.Rose)
+                    Text("Operatör kararıyla geçersiz sayıldı", style = MaterialTheme.typography.bodySmall, color = MColors.Rose)
                 } else {
                     Text("Rakip onayı ${rating.i("confirmed")}/${rating.i("required", 1)} · ${if (rating.s("status") == "disputed") "operatör incelemesi" else "24 saatlik itiraz süresi"}", style = MaterialTheme.typography.bodySmall)
                 }

@@ -153,28 +153,6 @@ fun ManageJoinRequestsSheet(
                 }
             }
 
-            // Token Güvence Kartı
-            item {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = Color(0xFFFFFBEB),
-                    border = BorderStroke(1.dp, Color(0xFFFDE68A)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Text("💎", fontSize = 20.sp)
-                        Column {
-                            Text("10 TKN İlan Teminatı Kilitli", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF92400E))
-                            Text("Maç tamamlandığında veya check-in yapıldığında kilitli token cüzdanına iade edilir.", fontSize = 11.sp, color = Color(0xFFB45309))
-                        }
-                    }
-                }
-            }
-
             // Bekleyen Başvurular Başlığı
             item {
                 Text(

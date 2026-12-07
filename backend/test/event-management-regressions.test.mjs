@@ -15,39 +15,39 @@ async function restore(f, eventId, userId, actor = f.host) {
   return f.cmd(actor, 'event.member.restore', { eventId, userId, expectedVersion: await version(f, eventId) });
 }
 
-test('direct admission consumes a pending application without letting cancellation or rejection release the roster hold', async t => {
+test('direct admission consumes a pending application and charges the entry once', async t => {
   const f = await fixture(t), eventId = (await f.cmd(f.host, 'event.create', f.event())).result.id;
   const requestId = (await f.cmd(f.guest, 'event.request', { eventId, position: 'Kaleci' })).result.id;
   await f.cmd(f.guest, 'event.join', { eventId });
   assert.equal((await f.store.get('SELECT status FROM join_requests WHERE id=?', [requestId])).status, 'approved');
   await assert.rejects(f.cmd(f.guest, 'event.request.cancel', { requestId }), code('INVALID_STATE'));
   await assert.rejects(f.cmd(f.host, 'event.request.review', { requestId, approve: false }), code('INVALID_STATE'));
-  assert.deepEqual(await wallet(f, f.guest), { balance: 15, locked: 5 });
+  assert.deepEqual(await wallet(f, f.guest), { balance: 15, locked: 0 });
   assert.equal((await f.store.get('SELECT status FROM event_members WHERE event_id=? AND user_id=?', [eventId, f.guest.id])).status, 'joined');
 });
 
-test('a second join at full capacity is idempotent for the already admitted athlete and keeps a single hold', async t => {
+test('a second join at full capacity is idempotent for the already admitted athlete and keeps a single charge', async t => {
   const f = await fixture(t), eventId = (await f.cmd(f.host, 'event.create', f.event({ capacity: 2 }))).result.id;
   await f.cmd(f.guest, 'event.join', { eventId });
   const before = await version(f, eventId);
   await f.cmd(f.guest, 'event.join', { eventId });
   assert.equal(await version(f, eventId), before);
-  assert.deepEqual(await wallet(f, f.guest), { balance: 15, locked: 5 });
-  assert.equal((await f.store.get("SELECT COUNT(*) AS n FROM wallet_entries WHERE user_id=? AND kind='HOLD' AND ref=?", [f.guest.id, `event:${eventId}`])).n, 1);
+  assert.deepEqual(await wallet(f, f.guest), { balance: 15, locked: 0 });
+  assert.equal((await f.store.get("SELECT COUNT(*) AS n FROM wallet_entries WHERE user_id=? AND kind='SPEND' AND ref=?", [f.guest.id, `event:${eventId}`])).n, 1);
 });
 
-test('voluntary leave and readmission create fresh commitment generations without duplicate refunds', async t => {
+test('voluntary leave and readmission charge the entry once and refund nothing', async t => {
   const f = await fixture(t), eventId = (await f.cmd(f.host, 'event.create', f.event({ startsAtEpochMillis: f.clock() + 10 * 3600000 }))).result.id;
   for (let i = 0; i < 2; i++) {
     await f.cmd(f.guest, 'event.join', { eventId });
-    assert.deepEqual(await wallet(f, f.guest), { balance: 15, locked: 5 });
+    assert.deepEqual(await wallet(f, f.guest), { balance: 15, locked: 0 });
     await f.cmd(f.guest, 'event.leave', { eventId });
-    assert.deepEqual(await wallet(f, f.guest), { balance: 20, locked: 0 });
+    assert.deepEqual(await wallet(f, f.guest), { balance: 15, locked: 0 });
   }
   await f.cmd(f.guest, 'event.join', { eventId });
-  assert.deepEqual(await wallet(f, f.guest), { balance: 15, locked: 5 });
-  assert.equal((await f.store.get("SELECT COUNT(*) AS n FROM wallet_entries WHERE user_id=? AND kind='HOLD' AND ref=?", [f.guest.id, `event:${eventId}`])).n, 3);
-  assert.equal((await f.store.get("SELECT COUNT(*) AS n FROM wallet_entries WHERE user_id=? AND kind='RELEASE' AND ref=?", [f.guest.id, `event:${eventId}`])).n, 2);
+  assert.deepEqual(await wallet(f, f.guest), { balance: 15, locked: 0 });
+  assert.equal((await f.store.get("SELECT COUNT(*) AS n FROM wallet_entries WHERE user_id=? AND kind='SPEND' AND ref=?", [f.guest.id, `event:${eventId}`])).n, 1);
+  assert.equal((await f.store.get("SELECT COUNT(*) AS n FROM wallet_entries WHERE user_id=? AND kind='RELEASE'", [f.guest.id])).n, 0);
 });
 
 test('scheduled start closes leave even before the host or worker changes the event status', async t => {
@@ -56,7 +56,7 @@ test('scheduled start closes leave even before the host or worker changes the ev
   await assert.rejects(f.cmd(f.guest, 'event.leave', { eventId }), conflict);
   await assert.rejects(f.cmd(f.other, 'event.join', { eventId }), code('EVENT_CLOSED'));
   await assert.rejects(f.cmd(f.other, 'event.request', { eventId }), code('EVENT_CLOSED'));
-  assert.deepEqual(await wallet(f, f.guest), { balance: 15, locked: 5 });
+  assert.deepEqual(await wallet(f, f.guest), { balance: 15, locked: 0 });
   assert.equal((await f.store.get('SELECT status FROM event_members WHERE event_id=? AND user_id=?', [eventId, f.guest.id])).status, 'joined');
 });
 
@@ -91,7 +91,7 @@ test('a no-show cannot consume the only score report and never gains attendance 
   assert.ok(absent.progression.missions.every(mission => mission.progress === 0));
 });
 
-test('organizer removal refunds a late commitment, revokes chat and participation, and offers the freed place', async t => {
+test('organizer removal refunds nothing, revokes chat and participation, and offers the freed place', async t => {
   const f = await fixture(t), eventId = (await f.cmd(f.host, 'event.create', f.event({ capacity: 2 }))).result.id;
   await f.cmd(f.guest, 'event.join', { eventId });
   const threadId = (await f.store.get('SELECT id FROM threads WHERE event_id=?', [eventId])).id;
@@ -102,7 +102,7 @@ test('organizer removal refunds a late commitment, revokes chat and participatio
   await f.cmd(f.host, 'event.member.remove', payload, key);
   assert.equal((await f.cmd(f.host, 'event.member.remove', payload, key)).replayed, true);
   const removed = await f.service.bootstrap(f.guest);
-  assert.deepEqual(removed.wallet, { balance: 20, locked: 0 });
+  assert.deepEqual(removed.wallet, { balance: 15, locked: 0 });
   assert.equal(removed.profile.reliability, 100);
   assert.ok(!removed.joinedEventIds.includes(eventId));
   assert.ok(!removed.checkedInEventIds.includes(eventId));
@@ -129,7 +129,7 @@ test('removal and restoration require the organizer role, current version and a 
   await assert.rejects(restore(f, eventId, f.guest.id, f.other), code('FORBIDDEN'));
   await assert.rejects(f.cmd(f.host, 'event.member.restore', { eventId, userId: f.guest.id, expectedVersion }), code('VERSION_CONFLICT'));
   await restore(f, eventId, f.guest.id, f.admin);
-  assert.deepEqual(await wallet(f, f.guest), { balance: 20, locked: 0 });
+  assert.deepEqual(await wallet(f, f.guest), { balance: 15, locked: 0 });
   assert.ok(!(await f.service.bootstrap(f.guest)).joinedEventIds.includes(eventId));
 });
 
@@ -141,14 +141,14 @@ test('removed athletes cannot bypass readmission via join, application or waitli
   await assert.rejects(f.cmd(f.guest, 'event.waitlist', { eventId, action: 'join' }), conflict);
   await assert.rejects(f.cmd(f.guest, 'event.waitlist', { eventId, action: 'accept' }), conflict);
   await restore(f, eventId, f.guest.id);
-  assert.deepEqual(await wallet(f, f.guest), { balance: 20, locked: 0 });
+  assert.deepEqual(await wallet(f, f.guest), { balance: 15, locked: 0 });
   assert.ok(!(await f.service.bootstrap(f.guest)).joinedEventIds.includes(eventId));
   await f.cmd(f.guest, 'event.join', { eventId });
-  assert.deepEqual(await wallet(f, f.guest), { balance: 15, locked: 5 });
+  assert.deepEqual(await wallet(f, f.guest), { balance: 15, locked: 0 });
   assert.ok((await f.service.bootstrap(f.guest)).joinedEventIds.includes(eventId));
 });
 
-test('removal cancels legacy pending applications and waitlist entries without refunding another event hold', async t => {
+test('removal cancels legacy pending applications and waitlist entries without touching another event payment', async t => {
   const f = await fixture(t); await f.grant(f.host);
   const eventId = (await f.cmd(f.host, 'event.create', f.event())).result.id;
   const otherEventId = (await f.cmd(f.host, 'event.create', f.event())).result.id;
@@ -160,8 +160,8 @@ test('removal cancels legacy pending applications and waitlist entries without r
   await remove(f, eventId, f.guest.id);
   assert.notEqual((await f.store.get('SELECT status FROM join_requests WHERE id=?', [requestId])).status, 'pending');
   assert.ok(!['waiting', 'offered'].includes((await f.store.get('SELECT status FROM waitlist WHERE event_id=? AND user_id=?', [eventId, f.guest.id])).status));
-  assert.deepEqual(await wallet(f, f.guest), { balance: 15, locked: 5 });
-  assert.equal((await f.store.get('SELECT status FROM holds WHERE user_id=? AND scope=?', [f.guest.id, `event:${otherEventId}`])).status, 'held');
+  assert.deepEqual(await wallet(f, f.guest), { balance: 10, locked: 0 });
+  assert.equal((await f.store.get('SELECT status FROM holds WHERE user_id=? AND scope=?', [f.guest.id, `event:${otherEventId}`])).status, 'consumed');
 });
 
 for (const kind of ['challenge', 'tournament']) test(`organizer removal cannot alter a frozen ${kind} fixture roster`, async t => {

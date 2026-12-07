@@ -143,7 +143,7 @@ fun MatchoraWalletCard(holder: String, balance: Int = 0, locked: Int = 0, card: 
                     }
                     Column(horizontalAlignment = Alignment.End) {
                         Text(
-                            text = if (card == null) "$locked TKN kilitli" else card.expiry,
+                            text = if (card != null) card.expiry else if (locked > 0) "$locked TKN kilitli" else "",
                             color = MColors.BrandDeep,
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.Bold

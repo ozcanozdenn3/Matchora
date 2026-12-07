@@ -216,7 +216,7 @@ export function termsHtml(config = {}) {
     <p>Spor aktiviteleri fiziksel efor gerektirir ve sakatlanma riski taşır. Matchora sporcuları bir araya getiren bir platform olup, etkinlikler sırasında meydana gelebilecek fiziksel sakatlıklardan, sağlık sorunlarından veya kaza durumlarından sorumlu tutulamaz. Spor yapmaya uygun olduğunuzdan emin olunuz.</p>
 
     <h2>5. İptal ve İade Politikası</h2>
-    <p>Saha rezervasyonları ve turnuva katılımlarında belirlenen iptal sürelerine uyulmalıdır. Organizatör tarafından iptal edilen maçlarda katılımcıların hakları iade edilir.</p>
+    <p>Saha rezervasyonları ve turnuva katılımlarında belirlenen iptal sürelerine uyulmalıdır. Uygulama içinde harcanan tokenlar (ilan veya turnuva yayınlama, katılım, turnuva kaydı, acil çağrı gibi) nihaidir ve etkinlik iptal edilse bile iade edilmez. Tek istisna, kabul edilmeden reddedilen, geri çekilen veya yanıtsız kapanan katılım başvurularıdır: bu başvuruların ücreti iade edilir. Mağaza üzerinden yapılan satın alımların iadesi App Store ve Google Play kurallarına tabidir.</p>
 
     <h2>6. İletişim</h2>
     <p>Kullanım koşulları hakkında sorularınız için: <a href="mailto:${email}">${email}</a></p>

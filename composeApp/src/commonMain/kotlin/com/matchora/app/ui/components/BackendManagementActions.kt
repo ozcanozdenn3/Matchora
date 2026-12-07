@@ -251,7 +251,7 @@ fun BackendTeamActions(team: TeamProfile, players: List<Player>) {
     removeMember?.let { player -> AlertDialog(onDismissRequest = { removeMember = null }, title = { Text("Sporcu çıkarılsın mı?") }, text = { Text("${player.name} takım kadrosundan ve sohbetinden çıkarılacak. Resmi maç/turnuva taahhüdü varsa önce sonuçlandırılmalıdır.") },
         confirmButton = { TextButton(onClick = { command("team.member.remove", apiPayload("teamId" to team.id, "userId" to backend.serverUserId(player.id))); removeMember = null }) { Text("Takımdan çıkar", color = MColors.Rose) } },
         dismissButton = { TextButton(onClick = { removeMember = null }) { Text("Vazgeç") } }) }
-    if (archive) AlertDialog(onDismissRequest = { archive = false }, title = { Text("Takım kapatılsın mı?") }, text = { Text("İlan, başvurular, davetler ve takım üyelikleri kapanacak. Bekleyen challenge taahhütleri iade edilir. Resmi kadro taahhüdü varsa işlem engellenir.") },
+    if (archive) AlertDialog(onDismissRequest = { archive = false }, title = { Text("Takım kapatılsın mı?") }, text = { Text("İlan, başvurular, davetler ve takım üyelikleri kapanacak. Resmi kadro taahhüdü varsa işlem engellenir.") },
         confirmButton = { TextButton(onClick = { command("team.archive", apiPayload("teamId" to team.id)); archive = false; manageMembers = false }) { Text("Takımı kapat", color = MColors.Rose) } },
         dismissButton = { TextButton(onClick = { archive = false }) { Text("Vazgeç") } })
     if (confirmLeave) AlertDialog(onDismissRequest = { confirmLeave = false }, title = { Text("Takımdan ayrıl") }, text = { Text("Takım üyeliğin ve takım sohbetine erişimin kapanacak.") },
@@ -298,7 +298,7 @@ fun BackendCommunityActions(community: CommunityInfo, onArchived: () -> Unit = {
         },
         dismissButton = { TextButton(onClick = { confirmDeclineInvite = false }) { Text("Vazgeç") } }
     )
-    if (archiveCommunity) AlertDialog(onDismissRequest = { archiveCommunity = false }, title = { Text("Topluluk kapatılsın mı?") }, text = { Text("Üyelikler ve başvurular kapanacak. Gelecekteki özel maçlar iptal edilip taahhütler iade edilir. Devam eden özel maç varsa önce sonuçlandırmalısın.") },
+    if (archiveCommunity) AlertDialog(onDismissRequest = { archiveCommunity = false }, title = { Text("Topluluk kapatılsın mı?") }, text = { Text("Üyelikler ve başvurular kapanacak. Gelecekteki özel maçlar iptal edilir. Devam eden özel maç varsa önce sonuçlandırmalısın.") },
         confirmButton = { TextButton(onClick = { command("community.archive", apiPayload("communityId" to community.id)); archiveCommunity = false; onArchived() }) { Text("Topluluğu kapat", color = MColors.Rose) } },
         dismissButton = { TextButton(onClick = { archiveCommunity = false }) { Text("Vazgeç") } })
     if (owned) MSubCard(backgroundColor = Color.White, borderColor = Color(0xFFE2E8F0)) {
@@ -355,7 +355,7 @@ fun BackendCommunityActions(community: CommunityInfo, onArchived: () -> Unit = {
             }
         } }, confirmButton = { TextButton(onClick = { remove = false }) { Text("Kapat") } })
     }
-    removalTarget?.let { id -> AlertDialog(onDismissRequest = { removalTarget = null }, title = { Text("Üye çıkarılsın mı?") }, text = { Text("Üyelik ve gelecekteki özel maçlara katılımı kapanacak; ilgili taahhütler iade edilecek.") }, confirmButton = { TextButton(onClick = { command("community.member.remove", apiPayload("communityId" to community.id, "userId" to id)); removalTarget = null }) { Text("Üyeyi çıkar", color = MColors.Rose) } }, dismissButton = { TextButton(onClick = { removalTarget = null }) { Text("Vazgeç") } }) }
+    removalTarget?.let { id -> AlertDialog(onDismissRequest = { removalTarget = null }, title = { Text("Üye çıkarılsın mı?") }, text = { Text("Üyelik ve gelecekteki özel maçlara katılımı kapanacak.") }, confirmButton = { TextButton(onClick = { command("community.member.remove", apiPayload("communityId" to community.id, "userId" to id)); removalTarget = null }) { Text("Üyeyi çıkar", color = MColors.Rose) } }, dismissButton = { TextButton(onClick = { removalTarget = null }) { Text("Vazgeç") } }) }
     var transferTarget by remember { mutableStateOf<JsonObject?>(null) }
     var memberQuery by remember(transfer, invite) { mutableStateOf("") }
     var directoryMatches by remember(invite) { mutableStateOf<List<JsonObject>>(emptyList()) }

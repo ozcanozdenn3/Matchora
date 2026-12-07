@@ -222,48 +222,72 @@ fun TokenWalletSheet(
                                         borderColor = if (isSelected) MColors.BrandDeep else MColors.Line,
                                         onClick = { selectedPack = pack }
                                     ) {
+                                        // Same anatomy as the Plus plan cards: label and selection on top, amount, then price.
+                                        val (tagIcon, tagColor) = when (pack.tag) {
+                                            "En popüler" -> Icons.Rounded.Star to MColors.BrandDeep
+                                            "En avantajlı" -> Icons.Rounded.AutoAwesome to Color(0xFFB45309)
+                                            "Organizatör" -> Icons.Rounded.Groups to Color(0xFF334155)
+                                            else -> Icons.Rounded.Toll to MColors.Ink400
+                                        }
+                                        val priceLoaded = !remoteStorePending || catalog.any { it.sku == pack.sku }
                                         Column(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .background(if (isSelected) Color(0xFFFFF9F5) else Color.White)
-                                                .padding(horizontal = 10.dp, vertical = 14.dp),
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
-                                            if (pack.tag != null) {
-                                                Surface(
-                                                    shape = RoundedCornerShape(6.dp),
-                                                    color = Color(0xFFFFB37B).copy(alpha = 0.25f)
-                                                ) {
-                                                    Text(
-                                                        text = pack.tag,
-                                                        fontSize = 9.sp,
-                                                        fontWeight = FontWeight.Bold,
-                                                        color = MColors.BrandDeep,
-                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                                    )
-                                                }
-                                            } else {
-                                                Spacer(Modifier.height(14.dp))
+                                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                                Icon(tagIcon, null, tint = tagColor, modifier = Modifier.size(13.dp))
+                                                Spacer(Modifier.width(5.dp))
+                                                Text(
+                                                    text = pack.tag ?: "Standart",
+                                                    fontSize = 10.5.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    letterSpacing = 0.2.sp,
+                                                    color = tagColor,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f).padding(end = 6.dp)
+                                                )
+                                                Icon(
+                                                    imageVector = if (isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                                                    contentDescription = null,
+                                                    tint = if (isSelected) MColors.BrandDeep else MColors.Ink300,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
                                             }
-
-                                            Text(
-                                                text = "${pack.tokens} TKN",
-                                                style = MaterialTheme.typography.titleMedium,
-                                                fontWeight = FontWeight.ExtraBold,
-                                                color = MColors.Ink900
-                                            )
-                                            Text(
-                                                text = if (pack.bonus > 0) "+${pack.bonus} bonus" else "Standart",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = if (pack.bonus > 0) Color(0xFF16A34A) else MColors.Ink500,
-                                                fontWeight = if (pack.bonus > 0) FontWeight.Bold else FontWeight.Normal
-                                            )
+                                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                                Text(
+                                                    text = "${pack.tokens} TKN",
+                                                    fontSize = 19.sp,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    color = MColors.Ink900,
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                    modifier = Modifier.weight(1f).padding(end = 6.dp)
+                                                )
+                                                if (pack.bonus > 0) {
+                                                    Surface(shape = RoundedCornerShape(6.dp), color = Color(0xFFDCFCE7)) {
+                                                        Text(
+                                                            text = "+${pack.bonus} bonus",
+                                                            fontSize = 9.5.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = Color(0xFF15803D),
+                                                            maxLines = 1,
+                                                            softWrap = false,
+                                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
                                             Text(
                                                 text = price(pack.sku, pack.priceLabel),
-                                                style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MColors.BrandDeep
+                                                fontSize = if (priceLoaded) 15.sp else 12.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = if (isSelected) MColors.BrandDeep else MColors.Ink900,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
                                             )
                                         }
                                     }
@@ -311,9 +335,7 @@ fun TokenWalletSheet(
                     }
                 }
 
-                item { TokenTariffCard() }
-
-                val purchases = ledger.filter { when (historyFilter) { 1 -> it.type in setOf(LedgerType.PURCHASE, LedgerType.BONUS); 2 -> it.type in setOf(LedgerType.HOLD, LedgerType.RELEASE); else -> true } }
+                val purchases = ledger.filter { when (historyFilter) { 1 -> it.type in setOf(LedgerType.PURCHASE, LedgerType.BONUS); 2 -> it.type in setOf(LedgerType.SPEND, LedgerType.HOLD, LedgerType.RELEASE, LedgerType.REFUND); else -> true } }
                 item {
                     Surface(
                         onClick = { showHistorySection = !showHistorySection },
@@ -364,7 +386,7 @@ fun TokenWalletSheet(
                 }
                 if (showHistorySection) {
                     if (ledger.isNotEmpty()) {
-                        item { MSegmentedControl(listOf("Tümü", "Yükleme", "Kilitler"), historyFilter, { historyFilter = it }) }
+                        item { MSegmentedControl(listOf("Tümü", "Yükleme", "Harcama"), historyFilter, { historyFilter = it }) }
                         if (purchases.isEmpty()) {
                             item {
                                 MCard(Modifier.fillMaxWidth()) {
@@ -623,7 +645,7 @@ fun TokenWalletSheet(
 
                 item {
                     Text(
-                        text = "Abonelik otomatik yenilenir; App Store / Google Play hesap ayarlarından istediğin an iptal edebilirsin.",
+                        text = if (storePlatform == "ios") "Abonelik otomatik yenilenir; App Store hesap ayarlarından istediğin an iptal edebilirsin." else "Abonelik otomatik yenilenir; Google Play hesap ayarlarından istediğin an iptal edebilirsin.",
                         fontSize = 10.5.sp,
                         color = MColors.Ink400,
                         textAlign = TextAlign.Center,
@@ -642,46 +664,4 @@ fun TokenWalletSheet(
         }
     }
     storeNotice?.let { notice -> AlertDialog(onDismissRequest = { storeNotice = null }, title = { Text("Mağaza hesabı") }, text = { Text(notice) }, confirmButton = { TextButton(onClick = { storeNotice = null }) { Text("Tamam") } }) }
-}
-
-/** One place that explains what tokens are used for, with the server's current schedule. */
-@Composable
-private fun TokenTariffCard() {
-    val fees = LocalBackendRepository.current?.configurations?.collectAsState()?.value?.o("fees")
-    val join = entryFee()
-    val eventJoin = eventJoinFee()
-    val communityJoin = communityJoinFee()
-    val venue = venueApplicationFee()
-    val firstTeamFree = (fees?.i("firstTeam", 0) ?: 0) == 0
-    val firstCommunityFree = (fees?.i("firstCommunity", 0) ?: 0) == 0
-    val rows = listOf(
-        Triple("Maça katılım", eventJoin, if (eventJoin > 0) "Maça gelince iade edilir" else "Token gerekmez"),
-        Triple("Topluluğa katılım", communityJoin, if (communityJoin > 0) "Katılınca tahsil edilir" else "Token gerekmez"),
-        Triple("Kulübe katılım", join, if (join > 0) "Katılınca tahsil edilir" else "Token gerekmez"),
-        Triple("Turnuva kaydı", join, if (join > 0) "İptalde veya başlamadan çekilirsen iade edilir" else "Token gerekmez"),
-        Triple("Tesis rezervasyonu", join, if (join > 0) "İptal edilirse iade edilir" else "Token gerekmez"),
-        Triple("Tesis yayınlama", venue, if (venue > 0) "Başvuru onaylanırsa tahsil edilir" else "Token gerekmez"),
-        Triple("İlan yayınlama", fees?.i("listing", 10) ?: 10, "Maç sonuçlanınca iade edilir"),
-        Triple("Acil Oyuncu Çağrısı", emergencyCallFee(), "Oluşturulunca tahsil edilir"),
-        Triple("Turnuva yayınlama", fees?.i("tournament", 20) ?: 20, "Turnuva bitince iade edilir"),
-        Triple("Kulüp kurma", fees?.i("team", TEAM_CREATION_FEE) ?: TEAM_CREATION_FEE, if (firstTeamFree) "İlki ücretsiz" else "Oluşturulunca tahsil edilir"),
-        Triple("Topluluk açma", fees?.i("community", COMMUNITY_CREATION_FEE) ?: COMMUNITY_CREATION_FEE, if (firstCommunityFree) "İlki ücretsiz" else "Oluşturulunca tahsil edilir")
-    )
-    Surface(shape = RoundedCornerShape(16.dp), color = Color.White, border = BorderStroke(1.dp, Color(0xFFE2E8F0)), shadowElevation = 1.dp, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Icon(Icons.Rounded.Toll, null, tint = MColors.BrandDeep, modifier = Modifier.size(18.dp))
-                Text("Token tarifesi", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = MColors.Ink900)
-            }
-            rows.forEach { (label, cost, note) ->
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Column(Modifier.weight(1f)) {
-                        Text(label, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = MColors.Ink800)
-                        Text(note, fontSize = 10.5.sp, color = MColors.Ink500)
-                    }
-                    Text(if (cost > 0) "$cost TKN" else "Ücretsiz", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = MColors.BrandDeep)
-                }
-            }
-        }
-    }
 }

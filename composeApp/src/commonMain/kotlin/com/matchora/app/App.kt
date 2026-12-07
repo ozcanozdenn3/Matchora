@@ -1208,9 +1208,7 @@ private fun MainAppShell(
             LedgerEntry(nextUniqueId("l_hold"), LedgerType.HOLD, -event.commitmentTokens, "${if (isInvited) "Davetli Katılım" else reason} · ${event.title}", "Şimdi", idempotencyKey = operationId)
         ) + ledger
         showToast(when {
-            isInvited && event.commitmentTokens > 0 -> "Özel davet koduyla doğrudan kadroya katıldın 🎉 (${event.commitmentTokens} TKN kilitlendi)"
             isInvited -> "Özel davet koduyla doğrudan kadroya katıldın 🎉"
-            event.commitmentTokens > 0 -> "${event.commitmentTokens} TKN kilitlendi · ${event.title} kadrosuna katıldın"
             else -> "${event.title} kadrosuna katıldın"
         }, "✓")
     }

@@ -54,7 +54,7 @@ test('Sunday matches verified on Monday grant their original weekly rewards exac
   const rewards = await f.store.all("SELECT reward_key FROM rewards WHERE user_id=? AND reward_key LIKE 'weekly:%'", [f.host.id]);
   assert.deepEqual(rewards.map(r => r.reward_key).sort(), [`weekly:${matchWeek}:checkin`, `weekly:${matchWeek}:rematch`].sort());
   const own = await f.service.bootstrap(f.host);
-  assert.equal(own.wallet.balance, 40);
+  assert.equal(own.wallet.balance, 20);
   assert.ok(own.progression.missions.every(m => m.progress === 0 && m.claimed === false));
 });
 

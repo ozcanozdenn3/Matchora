@@ -724,10 +724,10 @@ fun MTopBar(
 // ═══════════════════════════════════════════════════════════════════════════════
 // KEŞFET MENÜSÜ BOTTOM SHEET (Yarış & Ağ)
 // ═══════════════════════════════════════════════════════════════════════════════
-/** Entries are free unless the server's schedule says otherwise: tournament registration, club admission and venue booking. */
-internal const val ENTRY_FEE = 0
-/** Joining a match or a community is free unless the server's schedule says otherwise. */
-internal const val EVENT_JOIN_FEE = 0
+/** What club admission or a team's tournament registration costs when the server's schedule is not loaded yet. */
+internal const val ENTRY_FEE = 5
+/** What joining a match or a community costs when the server's schedule is not loaded yet. */
+internal const val EVENT_JOIN_FEE = 5
 /** What the emergency player call adds to a listing when the server's schedule is not loaded yet. */
 internal const val EMERGENCY_CALL_FEE = 20
 
@@ -745,10 +745,20 @@ private fun myFee(key: String, fallback: Int): Int {
 internal fun eventJoinFee(): Int = serverFee("eventJoin", EVENT_JOIN_FEE)
 
 @Composable
-internal fun communityJoinFee(): Int = serverFee("communityJoin", 0)
+internal fun communityJoinFee(): Int = serverFee("communityJoin", EVENT_JOIN_FEE)
 
 @Composable
 internal fun entryFee(): Int = serverFee("join", ENTRY_FEE)
+
+@Composable
+internal fun tournamentEntryFee(): Int = serverFee("tournamentEntry", ENTRY_FEE)
+
+/** Booking a venue slot is free unless the server's schedule says otherwise. */
+@Composable
+internal fun bookingFee(): Int = serverFee("booking", 0)
+
+/** Tournaments published while registration was free carry "entry is free" in their note; it is dropped once registration costs tokens. */
+internal fun tournamentFeeNote(note: String, registrationFee: Int): String = if (registrationFee > 0) note.removePrefix("Katılım ücretsiz · ") else note
 
 @Composable
 internal fun emergencyCallFee(): Int = serverFee("emergency", EMERGENCY_CALL_FEE)

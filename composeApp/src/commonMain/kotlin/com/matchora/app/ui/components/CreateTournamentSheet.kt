@@ -54,6 +54,7 @@ fun CreateTournamentSheet(
     val liveMode = backend?.enabled == true
     val config = backend?.configurations?.collectAsState()?.value
     val lockAmount = if (liveMode) config?.o("fees")?.i("tournament", 20) ?: 20 else 20
+    val registrationFee = if (liveMode) tournamentEntryFee() else 0
     var formatCode by remember(form) { mutableStateOf(draft.s("formatCode", "KNOCKOUT")) }
     var liveCapacity by remember(form) { mutableIntStateOf(draft.i("liveCapacity", 16)) }
     var minRating by remember(form) { mutableIntStateOf(draft.i("minRating", 0)) }
@@ -431,9 +432,9 @@ fun CreateTournamentSheet(
                         modifier = Modifier.padding(bottom = 8.dp)
                     )
                 }
-                if (liveMode && tokenBalance != Int.MAX_VALUE) TokenCostNotice(lockAmount, tokenBalance, "Turnuva tamamlanınca veya iptal edilince iade edilir.")
+                if (liveMode && tokenBalance != Int.MAX_VALUE) TokenCostNotice(lockAmount, tokenBalance, "Harcanan token iade edilmez.")
                 MButton(
-                    text = if (form.busy) "Turnuvan yayınlanıyor…" else if (tokenBalance < lockAmount && !form.hasAttempt) "Token yükle · $lockAmount TKN gerekli" else "Turnuvayı yayınla · $lockAmount TKN kilitle",
+                    text = if (form.busy) "Turnuvan yayınlanıyor…" else if (tokenBalance < lockAmount && !form.hasAttempt) "Token yükle · $lockAmount TKN gerekli" else "Turnuvayı yayınla · $lockAmount TKN",
                     onClick = {
                         val validationError = when {
                             title.trim().length < 3 -> "Turnuva adı en az 3 karakter olmalı."
@@ -463,7 +464,7 @@ fun CreateTournamentSheet(
                             organizer = organizer.trim(),
                             requirement = requirement,
                             status = "Kayıtlar Açık",
-                            feeNote = if (liveMode && prizeToken.isBlank() && prizeCash.isBlank()) "Katılım ücretsiz · Ödül tanımlanmadı" else "Katılım ücretsiz · Organizatörün ödül notu: ${prizeToken.ifBlank { "—" }} + ${prizeCash.ifBlank { "—" }}",
+                            feeNote = tournamentFeeNote(if (liveMode && prizeToken.isBlank() && prizeCash.isBlank()) "Katılım ücretsiz · Ödül tanımlanmadı" else "Katılım ücretsiz · Organizatörün ödül notu: ${prizeToken.ifBlank { "—" }} + ${prizeCash.ifBlank { "—" }}", registrationFee),
                             bracket = emptyList(),
                             standings = emptyList(),
                             isLeague = formatCode == "ROUND_ROBIN",
