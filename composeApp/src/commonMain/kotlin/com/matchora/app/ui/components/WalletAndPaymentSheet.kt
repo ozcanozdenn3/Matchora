@@ -258,15 +258,28 @@ fun TokenWalletSheet(
                                                 )
                                             }
                                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                                Text(
-                                                    text = "${pack.tokens} TKN",
-                                                    fontSize = 19.sp,
-                                                    fontWeight = FontWeight.ExtraBold,
-                                                    color = MColors.Ink900,
-                                                    maxLines = 1,
-                                                    softWrap = false,
-                                                    modifier = Modifier.weight(1f).padding(end = 6.dp)
-                                                )
+                                                // The amount is large and its unit small, like the balance above; this also leaves room for the widest bonus label.
+                                                Row(Modifier.weight(1f).padding(end = 6.dp)) {
+                                                    Text(
+                                                        text = "${pack.tokens}",
+                                                        fontSize = 19.sp,
+                                                        fontWeight = FontWeight.ExtraBold,
+                                                        color = MColors.Ink900,
+                                                        maxLines = 1,
+                                                        softWrap = false,
+                                                        modifier = Modifier.alignByBaseline()
+                                                    )
+                                                    Spacer(Modifier.width(3.dp))
+                                                    Text(
+                                                        text = "TKN",
+                                                        fontSize = 11.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = MColors.Ink500,
+                                                        maxLines = 1,
+                                                        softWrap = false,
+                                                        modifier = Modifier.alignByBaseline()
+                                                    )
+                                                }
                                                 if (pack.bonus > 0) {
                                                     Surface(shape = RoundedCornerShape(6.dp), color = Color(0xFFDCFCE7)) {
                                                         Text(
@@ -574,15 +587,19 @@ fun TokenWalletSheet(
                                         }
                                         if (plan.note != null) {
                                             Surface(shape = RoundedCornerShape(6.dp), color = Color(0xFFDCFCE7)) {
-                                                Text(
-                                                    text = plan.note,
-                                                    fontSize = 9.5.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = Color(0xFF15803D),
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                                )
+                                                // One line per part, so the saving and the free trial are both shown in full.
+                                                Column(Modifier.padding(horizontal = 6.dp, vertical = 2.dp)) {
+                                                    plan.note.split(" · ").forEach { part ->
+                                                        Text(
+                                                            text = part,
+                                                            fontSize = 9.5.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = Color(0xFF15803D),
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    }
+                                                }
                                             }
                                         } else {
                                             Text("İstediğin zaman iptal", fontSize = 10.sp, color = MColors.Ink400, maxLines = 1, overflow = TextOverflow.Ellipsis)
