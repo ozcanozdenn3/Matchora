@@ -1,6 +1,6 @@
 import { ensure,keys } from './errors.mjs';
 import { rateLimit,sign,digest } from './auth.mjs';
-import { PRODUCTS,billingWebhook } from './billing.mjs';
+import { PRODUCTS,billingWebhook,storeProductId } from './billing.mjs';
 
 export function storeConfiguration(config){
  const keys={ios:config.revenueCatAppleKey,android:config.revenueCatGoogleKey};
@@ -21,7 +21,7 @@ export async function synchronizeStore(ctx,request=fetch){
  }
  let active=false;
  for(const [storeId,purchase]of Object.entries(subscriber.subscriptions??{})){
-  const productId=ctx.config.revenueCatProducts?.[storeId]??storeId,product=PRODUCTS[productId],expiresAt=Date.parse(purchase.expires_date),purchasedAt=Date.parse(purchase.purchase_date??purchase.original_purchase_date);
+  const id=storeProductId(purchase.store,storeId),productId=ctx.config.revenueCatProducts?.[id]??id,product=PRODUCTS[productId],expiresAt=Date.parse(purchase.expires_date),purchasedAt=Date.parse(purchase.purchase_date??purchase.original_purchase_date);
   if(!product?.subscription||!Number.isSafeInteger(expiresAt)||expiresAt<=ctx.now||purchase.is_sandbox&&ctx.config.production&&!ctx.config.allowSandboxPurchases)continue;
   const transaction=String(purchase.store_transaction_id??'');if(!transaction)continue;active=true;
   normalized.push({type:'purchase',transactionId:transaction,originalTransactionId:purchase.original_transaction_id??transaction,productId,platform:purchase.store==='app_store'?'apple':purchase.store==='play_store'?'google':'unsupported',expiresAt,purchasedAt:Number.isSafeInteger(purchasedAt)?purchasedAt:ctx.now});

@@ -133,3 +133,15 @@ test('production ignores sandbox purchases unless STORE_ALLOW_SANDBOX is on, bec
  assert.equal(await balance(),start+50+130);
  f.config.production=false;
 });
+test('a Google Play subscription named "product:basePlan" reaches the same Plus product by webhook and by sync',async t=>{
+ const f=await fixture(t);f.config.revenueCatSecretKey='sk_test';f.config.revenueCatAuthorization='Bearer private-test-delivery-authorization';
+ const headers={authorization:f.config.revenueCatAuthorization},expires=f.clock()+30*86400000;
+ const event=(id,store,user)=>Buffer.from(JSON.stringify({event:{id,type:'INITIAL_PURCHASE',app_user_id:user.id,product_id:'pro_monthly:monthly',transaction_id:`tx-${id}`,original_transaction_id:`tx-${id}`,expiration_at_ms:expires,store,environment:'SANDBOX'}}));
+ await f.service.revenuecat(event('rc-play-sub-1','PLAY_STORE',f.host),headers);
+ assert.equal((await f.service.bootstrap(f.host)).subscription.status,'active');
+ // Only Google names products this way; the same text from the App Store stays an unknown product.
+ await assert.rejects(f.service.revenuecat(event('rc-apple-colon-1','APP_STORE',f.other),headers),e=>e.code==='UNKNOWN_PRODUCT');
+ const subscriber={original_app_user_id:f.guest.id,non_subscriptions:{},subscriptions:{'pro_yearly:yearly':{store_transaction_id:'play-sync-tx-1',original_transaction_id:'play-sync-tx-1',store:'play_store',is_sandbox:true,expires_date:new Date(expires).toISOString(),purchase_date:new Date(f.clock()).toISOString()}}};
+ await f.store.transaction(db=>synchronizeStore({db,actor:f.guest,config:f.config,now:f.clock()},async()=>Response.json({subscriber})));
+ assert.equal((await f.service.bootstrap(f.guest)).subscription.status,'active');
+});

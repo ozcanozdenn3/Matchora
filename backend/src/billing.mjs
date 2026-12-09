@@ -2,6 +2,8 @@ import { id,digest,sign,secureEqual } from './auth.mjs';
 import { ensure,keys,text,integer,choice } from './errors.mjs';
 import { row,wallet,ledger,audit,notify,reward } from './model.mjs';
 export const PRODUCTS={tkn_50:{tokens:50},tkn_120:{tokens:130},tkn_300:{tokens:345},tkn_700:{tokens:840},pro_monthly:{tokens:100,subscription:true},pro_yearly:{tokens:100,subscription:true}};
+// Google Play names a subscription "product:basePlan"; the catalogue knows it by the product part. Other stores' ids are left as they are.
+export const storeProductId=(store,id)=>typeof id==='string'&&/^play_store$/i.test(store??'')?id.split(':')[0]:id;
 /** Only a trusted receipt-validation gateway calls this endpoint; clients cannot grant a product. */
 export async function billingWebhook(ctx,raw,headers){
  ensure(ctx.config.billingSecret,503,'BILLING_NOT_CONFIGURED','Mağaza doğrulaması bağlı değil.');const timestamp=Number(headers['x-matchora-timestamp']);ensure(Number.isSafeInteger(timestamp)&&Math.abs(ctx.now-timestamp)<5*60000,401,'WEBHOOK_EXPIRED','Webhook süresi geçersiz.');ensure(secureEqual(headers['x-matchora-signature'],sign(ctx.config.billingSecret,`${timestamp}.${raw.toString('utf8')}`)),401,'WEBHOOK_UNAUTHENTICATED','Webhook imzası geçersiz.');let p;try{p=JSON.parse(raw);}catch{ensure(false);}keys(p,['eventId','type','userId','transactionId','originalTransactionId','productId','platform','expiresAt','purchasedAt']);text(p.eventId,'Olay ID',3,200);const hash=digest(raw);const exists=await ctx.db.get('SELECT * FROM webhook_events WHERE id=?',[p.eventId]);if(exists){ensure(exists.payload_hash===hash,409,'IDEMPOTENCY_CONFLICT','Webhook farklı içerikle tekrarlandı.');return{duplicate:true};}

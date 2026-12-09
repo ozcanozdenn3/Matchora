@@ -1,6 +1,6 @@
 import { digest,secureEqual,sign } from './auth.mjs';
 import { ensure } from './errors.mjs';
-import { PRODUCTS,billingWebhook } from './billing.mjs';
+import { PRODUCTS,billingWebhook,storeProductId } from './billing.mjs';
 import { audit } from './model.mjs';
 /** RevenueCat authenticates the delivery using the configured private Authorization header. */
 export async function revenueCatWebhook(ctx,raw,headers){
@@ -12,7 +12,7 @@ export async function revenueCatWebhook(ctx,raw,headers){
  const seen=await ctx.db.get('SELECT payload_hash FROM webhook_events WHERE id=?',[`revenuecat:${e.id}`]);
  const hash=digest(raw);if(seen){ensure(seen.payload_hash===hash,409,'IDEMPOTENCY_CONFLICT','Olay farklı içerikle tekrarlandı.');return{duplicate:true};}
  if(e.type==='TRANSFER'){const targets=Array.isArray(e.transferred_to)?e.transferred_to:[];for(const userId of targets){const user=await ctx.db.get('SELECT id FROM users WHERE id=?',[userId]);if(!user)continue;await ctx.db.run('INSERT INTO support_requests(id,user_id,category,subject,message,status,created_at) VALUES(?,?,?,?,?,?,?)',[`rc-transfer:${e.id}:${userId}`,userId,'Ödeme','Mağaza hesabı transferi incelemesi',JSON.stringify({from:e.transferred_from??[],to:targets}),'open',ctx.now]);}await ctx.db.run('INSERT INTO webhook_events(id,payload_hash,created_at) VALUES(?,?,?)',[`revenuecat:${e.id}`,hash,ctx.now]);return{processed:true,reconciliationRequired:true};}
- const productId=ctx.config.revenueCatProducts?.[e.product_id]??e.product_id,product=PRODUCTS[productId];
+ const storeId=storeProductId(e.store,e.product_id),productId=ctx.config.revenueCatProducts?.[storeId]??storeId,product=PRODUCTS[productId];
  ensure(product,400,'UNKNOWN_PRODUCT','Ürün eşlemesi bulunamadı.');
  const userId=e.app_user_id;ensure(typeof userId==='string'&&!userId.startsWith('$RCAnonymousID'),400,'ACCOUNT_REQUIRED','Mağaza satın alımı Matchora kullanıcı ID ile yapılmalı.');
  let type=null;

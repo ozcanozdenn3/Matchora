@@ -12,6 +12,8 @@ import kotlin.coroutines.suspendCoroutine
 
 expect val storePlatform: String
 data class StoreListing(val sku: String, val price: String)
+/** Google Play lists a subscription as "product:basePlan" but can only be asked for the product part; App Store ids have no such part. */
+internal fun storeQueryIds(ids: List<String>): List<String> = ids.map { it.substringBefore(':') }.distinct()
 
 /** The SDK opens the native store. Only the authenticated API can change wallet/Plus state. */
 object StoreBilling {
@@ -35,7 +37,7 @@ object StoreBilling {
         val ids = mapping.values.mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }.distinct()
         if (ids.isEmpty()) throw BackendFailure("STORE_PRODUCTS_PENDING", "Mağaza ürünleri henüz tanımlanmadı.")
         val listings = suspendCoroutine<List<StoreProduct>> { continuation ->
-            Purchases.sharedInstance.getProducts(ids, onError = { continuation.resumeWithException(BackendFailure("STORE_PRODUCTS", "Mağaza ürün bilgileri alınamadı. Bağlantını kontrol et.")) }, onSuccess = { continuation.resume(it) })
+            Purchases.sharedInstance.getProducts(storeQueryIds(ids), onError = { continuation.resumeWithException(BackendFailure("STORE_PRODUCTS", "Mağaza ürün bilgileri alınamadı. Bağlantını kontrol et.")) }, onSuccess = { continuation.resume(it) })
         }
         products.clear()
         for ((sku, value) in mapping) listings.find { it.id == (value as? kotlinx.serialization.json.JsonPrimitive)?.content }?.let { products[sku] = it }
