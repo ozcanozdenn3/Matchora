@@ -5,9 +5,51 @@ import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 
-data class DeviceLocation(val latitude: Double, val longitude: Double, val city: String?, val district: String?, val capturedAt: Long = kotlinx.datetime.Clock.System.now().toEpochMilliseconds())
+data class DeviceLocation(
+    val latitude: Double,
+    val longitude: Double,
+    val city: String?,
+    val district: String?,
+    val capturedAt: Long = kotlinx.datetime.Clock.System.now().toEpochMilliseconds(),
+    /** ISO country code of the place, when the geocoder reported one. */
+    val countryCode: String? = null
+)
 object DeviceLocationState {
     val current = kotlinx.coroutines.flow.MutableStateFlow<DeviceLocation?>(null)
+}
+
+/**
+ * The country whose provinces the region pickers list. It follows the located country, then the
+ * country of the saved region, then the device's own region.
+ */
+object RegionCountryState {
+    val current = kotlinx.coroutines.flow.MutableStateFlow(initialRegionCountry())
+
+    fun select(countryCode: String?) {
+        val code = com.matchora.app.state.normalizedCountryCode(countryCode) ?: return
+        if (current.value == code) return
+        current.value = code
+        savePersistedRegionCountry(code)
+    }
+}
+
+private fun initialRegionCountry(): String {
+    com.matchora.app.state.normalizedCountryCode(loadPersistedRegionCountry())?.let { return it }
+    val device = com.matchora.app.state.normalizedCountryCode(deviceRegionCountryCode())
+    // An install from before countries were tracked has only its saved city to go by.
+    loadPersistedRegionSelection()?.let { saved -> com.matchora.app.state.countryOfProvince(saved.city, device)?.let { return it } }
+    return device ?: com.matchora.app.state.HomeCountryCode
+}
+
+/** Address to geocode for a chosen region; the country keeps "Paris" out of Texas. */
+internal fun regionGeocodingQuery(city: String, district: String): String {
+    val home = RegionCountryState.current.value
+    val code = com.matchora.app.state.countryOfProvince(city, home) ?: home
+    val isHome = code == com.matchora.app.state.HomeCountryCode
+    val countryName = if (isHome) "Türkiye" else localizedCountryName(code, "en")
+    // "Merkez" stands for "no district chosen" and only means something to a Turkish address.
+    val cleanDistrict = district.takeUnless { !isHome && com.matchora.app.state.matchesTurkishPlace(it, "Merkez") }.orEmpty()
+    return listOf(cleanDistrict, city, countryName).filter { it.isNotBlank() }.joinToString(", ")
 }
 
 internal fun freshLocationFix(latitude: Double, longitude: Double, ageMillis: Double, accuracyMeters: Double): Boolean =
@@ -26,7 +68,8 @@ fun approximateDistanceKm(from: DeviceLocation, latitude: Double, longitude: Dou
     val dLat = (latitude - from.latitude) * radians
     val dLon = (longitude - from.longitude) * radians
     val a = kotlin.math.sin(dLat / 2).let { it * it } + kotlin.math.cos(from.latitude * radians) * kotlin.math.cos(latitude * radians) * kotlin.math.sin(dLon / 2).let { it * it }
-    return (6371.0 * 2 * kotlin.math.asin(kotlin.math.sqrt(a.coerceIn(0.0, 1.0)))).toFloat()
+    // One decimal: the value is shown as it is ("1.3 km").
+    return (kotlin.math.round(6371.0 * 2 * kotlin.math.asin(kotlin.math.sqrt(a.coerceIn(0.0, 1.0))) * 10) / 10).toFloat()
 }
 sealed class LocationOutcome {
     data class Located(val value: DeviceLocation) : LocationOutcome()
@@ -108,6 +151,13 @@ data class PersistedRegionSelection(
 
 expect fun loadPersistedRegionSelection(): PersistedRegionSelection?
 expect fun savePersistedRegionSelection(selection: PersistedRegionSelection)
+
+expect fun loadPersistedRegionCountry(): String?
+expect fun savePersistedRegionCountry(countryCode: String)
+/** ISO country code of the device's region setting. */
+expect fun deviceRegionCountryCode(): String?
+/** Name of a country in the given language, or the code itself when the platform has none. */
+expect fun localizedCountryName(countryCode: String, languageTag: String): String
 
 expect fun loadPreferredAppLanguage(): String?
 expect fun savePreferredAppLanguage(languageTag: String)

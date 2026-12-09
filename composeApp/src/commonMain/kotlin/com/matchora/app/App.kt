@@ -41,6 +41,7 @@ import com.matchora.app.data.*
 import kotlinx.serialization.json.*
 import com.matchora.app.domain.*
 import com.matchora.app.state.*
+import kotlinx.datetime.toLocalDateTime
 import com.matchora.app.ui.components.*
 import com.matchora.app.ui.screens.*
 import com.matchora.app.ui.theme.MColors
@@ -191,8 +192,16 @@ private fun MainAppShell(
             }
         }
     }
-    var currentCity by remember { mutableStateOf(canonicalTurkishCityName(persistedRegion?.city).ifBlank { "İstanbul" }) }
-    var currentDistrict by remember { mutableStateOf(canonicalTurkishDistrictName(persistedRegion?.district).ifBlank { "Kadıköy" }) }
+    // With no saved region the app opens on the capital's province of the country the device is set to.
+    val startsAtHome = remember { persistedRegion != null || RegionCountryState.current.value == com.matchora.app.state.HomeCountryCode }
+    var currentCity by remember {
+        mutableStateOf(canonicalTurkishCityName(persistedRegion?.city).ifBlank {
+            if (startsAtHome) "İstanbul" else com.matchora.app.state.defaultProvinceOf(RegionCountryState.current.value) ?: "İstanbul"
+        })
+    }
+    var currentDistrict by remember {
+        mutableStateOf(canonicalTurkishDistrictName(persistedRegion?.district).ifBlank { if (startsAtHome) "Kadıköy" else "Merkez" })
+    }
     var browseRegionSelected by remember { mutableStateOf(persistedRegion != null) }
     var manualNonGpsRegion by remember { mutableStateOf(persistedRegion?.manualNonGps ?: false) }
     var initialListingScope by remember { mutableStateOf(EventNetworkScope.CITY) }
@@ -209,6 +218,7 @@ private fun MainAppShell(
             if (!manualNonGpsRegion) {
                 isGpsLocationActive = true
                 browseRegionSelected = true
+                RegionCountryState.select(result.value.countryCode)
                 val foundCity = result.value.city?.trim()?.takeIf { it.isNotBlank() }
                 if (foundCity != null) {
                     currentCity = canonicalTurkishCityName(foundCity)
@@ -269,6 +279,7 @@ private fun MainAppShell(
             if (!manualNonGpsRegion) {
                 isGpsLocationActive = true
                 browseRegionSelected = true
+                RegionCountryState.select(loc.countryCode)
                 loc.city?.trim()?.takeIf { it.isNotBlank() }?.let { foundCity ->
                     currentCity = canonicalTurkishCityName(foundCity)
                     val foundDistrict = canonicalTurkishDistrictName(loc.district)
@@ -405,8 +416,12 @@ private fun MainAppShell(
     var selectedDetailPlayers by remember { mutableStateOf<List<Player>>(emptyList()) }
     var previewRemovedEventMembers by remember { mutableStateOf<Map<String, Set<String>>>(emptyMap()) }
     var showPlayNowSheet by remember { mutableStateOf(false) }
+    /** Which tab "Oyun takvimim" opens on: a reservation notice opens the reservations. */
+    var myActivitySection by remember { mutableIntStateOf(0) }
     var playNowInitialVenue by remember { mutableStateOf<String?>(null) }
     var playNowInitialTime by remember { mutableStateOf<String?>(null) }
+    var playNowInitialDate by remember { mutableStateOf<kotlinx.datetime.LocalDate?>(null) }
+    var playNowInitialPoint by remember { mutableStateOf<EventGeoPoint?>(null) }
     var walletStartsOnPlus by remember { mutableStateOf(false) }
     var showWalletSheet by remember { mutableStateOf(false) }
     var showNotificationsSheet by remember { mutableStateOf(launchHints["mxSheet"] == "notifications") }
@@ -439,7 +454,7 @@ private fun MainAppShell(
     }
 
     fun defaultOperationToast(operation: String, payload: JsonObject): Pair<String, String>? = when (operation) {
-        "discovery.save", "discovery.location", "chat.read", "device.register", "device.remove" -> null
+        "discovery.save", "discovery.location", "chat.read", "chat.restore", "device.register", "device.remove" -> null
         "notification.read" -> if (payload.s("notificationId").isBlank()) "Bildirimler okundu işaretlendi" to "✓" else null
         "notification.clear" -> if (payload.s("notificationId").isBlank()) "Bildirimler temizlendi" to "✓" else "Bildirim silindi" to "✓"
         "event.join" -> "Kadroya katıldın" to "⚽"
@@ -893,6 +908,8 @@ private fun MainAppShell(
         if (backend.enabled) {
             try {
                 backend.setDiscoveryActive(currentTab == 0 || currentTab == 1)
+                // What the map loaded for other places belongs to the map only.
+                if (currentTab != 1) backend.clearMapArea()
                 backend.setInboxActive(currentTab == 4)
                 backend.setActiveCatalogs(when (currentTab) { 2 -> setOf("teams", "tournaments"); 3 -> setOf("communities", "venues"); else -> emptySet() })
             } catch (cancel: kotlinx.coroutines.CancellationException) {
@@ -1004,6 +1021,7 @@ private fun MainAppShell(
                         "NETWORK", "VENUES" -> {
                             val target = navigation.targetId.orEmpty()
                             if (target.isBlank()) {
+                                if (navigation.destination == "VENUES") networkEntryTab = 1
                                 currentTab = 3
                             } else {
                                 openCatalogTarget(if (navigation.destination == "VENUES") "venues" else "communities", target)
@@ -1025,7 +1043,7 @@ private fun MainAppShell(
                                 showToast("Bu bildirim yönetici paneline özeldir.", "ℹ️")
                             }
                         }
-                        "RESERVATIONS" -> showMyActivity = true
+                        "RESERVATIONS" -> { myActivitySection = 2; showMyActivity = true }
                         "VENUE_MANAGEMENT" -> showVenueOperator = true
                     }
                 } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
@@ -1123,7 +1141,7 @@ private fun MainAppShell(
         if (!browseRegionSelected) data.wire.o("discovery").takeIf { it.isNotEmpty() }?.let { currentCity = it.s("city"); currentDistrict = it.s("district") }
         tokenBalance = data.balance; lockedTokens = data.locked
         val activeDistanceLocation = currentDeviceLocation?.takeIf { it.matchesSelectedRegion(currentCity, currentDistrict, isGpsLocationActive) }
-        events = data.events.map { event -> event.approximateLocation?.let { point -> activeDistanceLocation?.let { location -> event.copy(distanceKm = approximateDistanceKm(location, point.latitude, point.longitude)) } } ?: event }; joinedEventIds = data.joinedIds; checkedInEventIds = data.checkedInIds; waitlistedEventIds = data.waitlistedIds
+        events = data.events.map { event -> event.mapLocation?.let { point -> activeDistanceLocation?.let { location -> event.copy(distanceKm = approximateDistanceKm(location, point.latitude, point.longitude)) } } ?: event }; joinedEventIds = data.joinedIds; checkedInEventIds = data.checkedInIds; waitlistedEventIds = data.waitlistedIds
         joinRequests = data.joinRequests; teamJoinRequests = data.teamRequests; teams = data.teams; tournaments = data.tournaments; challenges = data.challenges
         threads = data.threads; memoryPosts = data.memories; notifications = data.notifications; ledger = data.ledger
         venuePayments = data.venuePayments; bookedSlotIds = data.bookedSlotIds; activeProPlan = data.activePlan
@@ -1632,6 +1650,7 @@ private fun MainAppShell(
                         browseRegionSelected = true
                         manualNonGpsRegion = false
                         isGpsLocationActive = true
+                        RegionCountryState.select(DeviceLocationState.current.value?.countryCode)
                         currentCity = cleanCity
                         currentDistrict = cleanDistrict
                         savePersistedRegionSelection(
@@ -2008,7 +2027,7 @@ private fun MainAppShell(
                     pendingMatchCount = if (backend.enabled) events.count { it.id in joinedEventIds && it.status in setOf(EventStatus.COMPLETED, EventStatus.DISPUTED) } else 0,
                     onOpenAuth = { showAuthSheet = true },
                     onOpenSettings = { showAccountSettings = true },
-                    onOpenActivity = { showMyActivity = true },
+                    onOpenActivity = { myActivitySection = 0; showMyActivity = true },
                     onLogout = { if (!(remoteLogout())) {
                         isLoggedIn = false
                         showToast("Çıkış yapıldı · Misafir modundasın", "ℹ️")
@@ -2222,9 +2241,10 @@ private fun MainAppShell(
                     if (targetThread != null) {
                         activeChatThreadId = targetThread.id; chatEntrySection = ChatHubSection.MESSAGES; focusedMemoryId = null; selectedDetailEvent = null; currentTab = 4
                     } else if (isJoined || isHost) {
-                        // Joined/hosting: the thread is usually created server-side; refresh instead of blaming the user.
-                        showToast("Sohbet hazırlanıyor, birazdan tekrar dene", "💬")
-                        demoScope.launch { runCatching { backend.reload() } }
+                        // Not in the inbox: the member deleted it there, or it is on a later inbox page. The server brings it back.
+                        remote("chat.restore", apiPayload("eventId" to ev.id)) { res ->
+                            activeChatThreadId = res.s("id"); chatEntrySection = ChatHubSection.MESSAGES; focusedMemoryId = null; selectedDetailEvent = null; currentTab = 4
+                        }
                     } else {
                         showToast("Etkinlik sohbetini açmak için önce kadroya katılmalısın", "💬")
                     }
@@ -2429,19 +2449,21 @@ private fun MainAppShell(
             initialNetworkScope = initialListingScope,
             initialVenue = playNowInitialVenue.orEmpty(),
             initialTime = playNowInitialTime,
+            initialDate = playNowInitialDate,
+            initialPoint = playNowInitialPoint,
             eligibleCommunities = if (backend.enabled) remoteCommunities.filter { it.id in joinedCommunityIds } else null,
             newEventId = { nextUniqueId("ev_ad") },
-            onDismiss = { showPlayNowSheet = false; playNowInitialVenue = null; playNowInitialTime = null },
+            onDismiss = { showPlayNowSheet = false; playNowInitialVenue = null; playNowInitialTime = null; playNowInitialDate = null; playNowInitialPoint = null },
             onSelectEvent = { ev ->
                 showPlayNowSheet = false
                 playNowInitialVenue = null
-                playNowInitialTime = null
+                playNowInitialTime = null; playNowInitialDate = null; playNowInitialPoint = null
                 selectedDetailEvent = ev
             },
             onQuickJoin = { ev -> requireAccount {
                 showPlayNowSheet = false
                 playNowInitialVenue = null
-                playNowInitialTime = null
+                playNowInitialTime = null; playNowInitialDate = null; playNowInitialPoint = null
                 if (ev.approvalRequired) {
                     showSubmitJoinSheetForEvent = ev
                 } else {
@@ -2465,7 +2487,7 @@ private fun MainAppShell(
                     }
                 }
             },
-            onCreateEvent = { newEvent -> playNowInitialVenue = null; playNowInitialTime = null; if (!(remote("event.create", newEvent.toApiPayload()) { result ->
+            onCreateEvent = { newEvent -> playNowInitialVenue = null; playNowInitialTime = null; playNowInitialDate = null; playNowInitialPoint = null; if (!(remote("event.create", newEvent.toApiPayload()) { result ->
                 openEventById(result.s("id"))
                 showToast("İlan yayınlandı. ID’sini detaydan paylaşabilirsin.", "📢")
             })) {
@@ -2578,7 +2600,7 @@ private fun MainAppShell(
                     }
                     NotificationDestination.NETWORK, NotificationDestination.VENUES -> {
                         val target = notif.targetId.orEmpty()
-                        if (target.isBlank()) currentTab = 3
+                        if (target.isBlank()) { if (notif.destination == NotificationDestination.VENUES) networkEntryTab = 1; currentTab = 3 }
                         else openCatalogTarget(if (notif.destination == NotificationDestination.VENUES) "venues" else "communities", target)
                     }
                     NotificationDestination.MEMORIES -> {
@@ -2596,7 +2618,7 @@ private fun MainAppShell(
                             showToast("Bu bildirim yönetici paneline özeldir.", "ℹ️")
                         }
                     }
-                    NotificationDestination.RESERVATIONS -> requireAccount { showMyActivity = true }
+                    NotificationDestination.RESERVATIONS -> requireAccount { myActivitySection = 2; showMyActivity = true }
                     NotificationDestination.VENUE_MANAGEMENT -> requireAccount { showVenueOperator = true }
                 }
             },
@@ -2698,10 +2720,11 @@ private fun MainAppShell(
 
     // 9. Konum ve Şehir Seçim Çekmecesi (Canlı GPS & İlçe Ağı)
     if (showCityLocationSheet) {
-        CityAndLocationSelectorSheet(
+        RegionSelectorSheet(
             currentCity = currentCity,
             currentDistrict = currentDistrict,
             isGpsActive = isGpsLocationActive,
+            adoptCountry = true,
             onDismiss = { showCityLocationSheet = false },
             onSelectLocation = { newCity, newDistrict, isGps ->
                 val cleanCity = canonicalTurkishCityName(newCity).ifBlank { currentCity }
@@ -2868,11 +2891,17 @@ private fun MainAppShell(
         onCreateListingForReservation = { payment ->
             showMyActivity = false
             playNowInitialVenue = payment.venue
-            val extractedTime = Regex("""\b(\d{1,2}:\d{2})\b""").find(payment.description)?.value
-            playNowInitialTime = extractedTime
+            // The listing starts from the reservation itself: its day, its hour and the venue's own pin.
+            val reservedStart = payment.startsAtEpochMillis?.let { kotlinx.datetime.Instant.fromEpochMilliseconds(it).toLocalDateTime(EventTimeZone) }
+            playNowInitialDate = reservedStart?.date
+            playNowInitialTime = reservedStart?.let { "${it.hour.toString().padStart(2, '0')}:${it.minute.toString().padStart(2, '0')}" }
+                ?: Regex("""\b(\d{1,2}:\d{2})\b""").find(payment.description)?.value
+            val reservedVenueId = payment.venueId ?: payment.bookingKey?.substringBefore(':')
+            playNowInitialPoint = (if (backend.enabled) remoteVenues else DemoData.venues).firstOrNull { it.id == reservedVenueId }?.approximateLocation
             showPlayNowSheet = true
         },
-        onDismiss = { showMyActivity = false })
+        onDismiss = { showMyActivity = false },
+        initialSection = myActivitySection)
     resultEvent?.let { selectedEvent ->
         val event = events.firstOrNull { it.id == selectedEvent.id } ?: selectedEvent
         MatchResultSheet(event, matchResults[event.id], players = (remotePlayers + selectedDetailPlayers).distinctBy { it.id },

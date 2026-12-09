@@ -69,6 +69,8 @@ export const communityManagementHandlers = {
     }
     const members = await ctx.db.all("SELECT user_id FROM community_members WHERE community_id=? AND status='joined'", [community.id]);
     for (const m of members) await ctx.db.run('INSERT INTO thread_members(thread_id,user_id) VALUES(?,?) ON CONFLICT(thread_id,user_id) DO NOTHING', [thread.id, m.user_id]);
+    // Opening the chat from the community page brings it back for a member who deleted it from the inbox.
+    await ctx.db.run('UPDATE thread_member_state SET hidden=0,version=version+1,updated_at=? WHERE thread_id=? AND user_id=? AND hidden<>0', [ctx.now, thread.id, ctx.actor.id]);
     return { id: thread.id };
   },
   'community.member.remove': async (ctx, p) => {

@@ -99,7 +99,7 @@ fun ApplyToTeamSheet(
                 MFloatingInputBox(
                     label = "Kaptana Başvuru Notu",
                     value = applicationNote,
-                    onValueChange = { applicationNote = it },
+                    onValueChange = { applicationNote = it.take(500) },
                     placeholder = "Örn: Kadıköy'de oturuyorum, haftalık maçlarınızda düzenli oynayabilirim.",
                     subtitle = "Oyun stilini ve müsaitlik durumunu kısaca paylaş.",
                     icon = Icons.Rounded.EditNote,

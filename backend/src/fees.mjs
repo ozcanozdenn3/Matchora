@@ -5,6 +5,7 @@
 // `join` is club admission, `eventJoin` and `communityJoin` cover matches and communities, `tournamentEntry` is a team's
 // tournament registration. Booking a venue slot (`booking`) is free; a booking's price itself is never taken in tokens:
 // it is paid at the venue.
+import { randomUUID } from 'node:crypto';
 export const FEES = Object.freeze({ team: 50, community: 50, firstTeam: 0, firstCommunity: 0, venueApplication: 0, tournament: 20, listing: 10, emergency: 20, join: 5, eventJoin: 5, communityJoin: 5, tournamentEntry: 5, booking: 0 });
 export const ENTRY_LABELS = Object.freeze({ tournament: 'Turnuva katılım ücreti', community: 'Topluluk katılım ücreti', team: 'Kulüp katılım ücreti', booking: 'Rezervasyon ücreti' });
 export const EMERGENCY_LABEL = 'Acil oyuncu çağrısı ücreti';
@@ -26,5 +27,10 @@ export async function creationFee(ctx, kind, userId = ctx.actor.id) {
   const fees = feesOf(ctx), owned = kind === 'team'
     ? await ctx.db.get('SELECT id FROM teams WHERE captain_id=? LIMIT 1', [userId])
     : await ctx.db.get('SELECT id FROM communities WHERE owner_id=? LIMIT 1', [userId]);
-  return owned ? fees[kind] : fees[kind === 'team' ? 'firstTeam' : 'firstCommunity'];
+  const opened = owned ?? await ctx.db.get('SELECT id FROM holds WHERE user_id=? AND scope=?', [userId, `first:${kind}`]);
+  return opened ? fees[kind] : fees[kind === 'team' ? 'firstTeam' : 'firstCommunity'];
+}
+/** Remembers that the athlete has opened a club or a community, so handing it over does not make the next one free again. */
+export async function markCreated(ctx, kind, userId = ctx.actor.id) {
+  await ctx.db.run("INSERT INTO holds(id,user_id,scope,amount,status) VALUES(?,?,?,0,'consumed') ON CONFLICT(user_id,scope) DO NOTHING", [randomUUID(), userId, `first:${kind}`]);
 }

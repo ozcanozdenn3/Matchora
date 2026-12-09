@@ -65,6 +65,30 @@ class AuthenticationFlowClientTest {
         val verify = requests.first { it.url.endsWith("/otp/verify") }
         assertNull(verify.headers["Authorization"]); assertFalse(storage.value!!.contains("123456"))
     }
+    @Test fun signInEmailIsNormalizedAndRefusedWhenItIsNotAnAddress() {
+        assertEquals("player@example.invalid", normalizeSignInEmail("  Player@Example.INVALID "))
+        assertEquals("i.name+tag@sub.example.invalid", normalizeSignInEmail("I.Name+tag@sub.example.invalid"))
+        listOf("", "player", "player@", "@example.invalid", "player@example", "two@@example.invalid", "spa ce@example.invalid",
+            "player@-example.invalid", "a".repeat(65) + "@example.invalid").forEach { assertNull(normalizeSignInEmail(it), it) }
+    }
+    @Test fun emailCodeIsVerifiedBeforeAnySessionIsAccepted() = runBlocking {
+        val storage = Storage(); val requests = mutableListOf<ApiHttpRequest>()
+        val repository = BackendRepository("https://api.example.invalid", "production", transport = { request ->
+            requests += request
+            when {
+                request.url.endsWith("/email/start") -> response(value = apiPayload("challengeId" to "chal-2", "resendAfterSeconds" to 60))
+                request.url.endsWith("/email/verify") -> response(value = session)
+                else -> response(value = apiPayload("userId" to "user", "role" to "user", "profile" to null))
+            }
+        }, persistence = storage)
+        assertEquals("chal-2", repository.startEmailOtp("player@example.invalid").s("challengeId"))
+        assertFalse(repository.authenticated); assertNull(storage.value)
+        repository.verifyEmailOtp("chal-2", "player@example.invalid", "123456")
+        assertTrue(repository.authenticated)
+        val verify = requests.first { it.url.endsWith("/email/verify") }
+        assertNull(verify.headers["Authorization"]); assertFalse(storage.value!!.contains("123456"))
+        assertFalse(requests.any { it.url.endsWith("/dev") })
+    }
     @Test fun rejectedPhoneCodeCannotUnlockAnAccount() = runBlocking {
         val storage = Storage()
         val repository = BackendRepository("https://api.example.invalid", "production", transport = {

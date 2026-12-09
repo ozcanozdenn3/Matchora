@@ -128,6 +128,20 @@ export async function migrate(store) {
       } catch(error) { await store.exec('ROLLBACK;');throw error; }
       finally { await store.exec('PRAGMA foreign_keys=ON;'); }
     }
+    // Older local files still hold the unique payment reference; SQLite can only drop it by rebuilding the table.
+    if ((await store.all('PRAGMA index_list(venue_payments)')).some(i => i.unique && i.origin === 'u')) {
+      await store.exec('PRAGMA foreign_keys=OFF;');
+      try {
+        await store.exec(`BEGIN;
+          CREATE TABLE venue_payments_migrating (id TEXT PRIMARY KEY, booking_id TEXT NOT NULL REFERENCES bookings(id), amount_minor INTEGER NOT NULL, currency TEXT NOT NULL, status TEXT NOT NULL, provider_ref TEXT, created_at BIGINT NOT NULL);
+          INSERT INTO venue_payments_migrating SELECT id,booking_id,amount_minor,currency,status,provider_ref,created_at FROM venue_payments;
+          DROP TABLE venue_payments;
+          ALTER TABLE venue_payments_migrating RENAME TO venue_payments;`);
+        if ((await store.all('PRAGMA foreign_key_check')).length) throw new Error('Payment reference migration failed foreign key validation');
+        await store.exec('COMMIT;');
+      } catch(error) { await store.exec('ROLLBACK;');throw error; }
+      finally { await store.exec('PRAGMA foreign_keys=ON;'); }
+    }
     await store.exec((await readFile(new URL('../migrations/009_multi_court_slots.sql',import.meta.url),'utf8')).replace(/^ALTER TABLE .*;\r?\n/gm,''));
     const outboxColumns = await store.all('PRAGMA table_info(outbox)');
     for (const [name,type] of [['claim_token','TEXT'],['delivered_at','BIGINT']]) {
@@ -154,6 +168,7 @@ export async function migrate(store) {
     await store.exec(await readFile(new URL('../migrations/009_multi_court_slots.sql',import.meta.url),'utf8'));
     await store.exec(await readFile(new URL('../migrations/013_upload_receipts.sql', import.meta.url), 'utf8'));
     await store.exec(await readFile(new URL('../migrations/002_postgres_security.sql', import.meta.url), 'utf8'));
+    await store.exec(await readFile(new URL('../migrations/018_venue_payment_reference.sql', import.meta.url), 'utf8'));
   }
   await store.exec(await readFile(new URL('../migrations/011_indexes_and_sync.sql', import.meta.url), 'utf8'));
   await store.exec(await readFile(new URL('../migrations/012_discovery_history.sql', import.meta.url), 'utf8'));
@@ -186,6 +201,16 @@ export async function ensureProductionRuntimeSchema(store, config = {}) {
     CREATE INDEX IF NOT EXISTS memories_upload_lookup ON memories(upload_id);
     CREATE INDEX IF NOT EXISTS messages_upload_lookup ON messages(upload_id);
     INSERT INTO schema_migrations(version, applied_at) VALUES(15, ${now}) ON CONFLICT(version) DO NOTHING;
+    DO $$
+    DECLARE found text;
+    BEGIN
+      FOR found IN SELECT con.conname FROM pg_constraint con JOIN pg_class rel ON rel.oid=con.conrelid
+        WHERE rel.relname='venue_payments' AND pg_table_is_visible(rel.oid) AND con.contype='u'
+          AND pg_get_constraintdef(con.oid)='UNIQUE (provider_ref)'
+      LOOP
+        EXECUTE format('ALTER TABLE venue_payments DROP CONSTRAINT %I', found);
+      END LOOP;
+    END $$;
     INSERT INTO feature_flags(name, enabled, updated_at) VALUES
       ('billing', 1, ${now}),
       ('chat', 1, ${now}),

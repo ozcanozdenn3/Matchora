@@ -32,12 +32,14 @@ Forbidden
 Invalid public health URL for runtime schema
 Matchora API
 Multi-court migration failed foreign key validation
+Payment reference migration failed foreign key validation
 Postgres client socket warning:
 Postgres pool idle client warning:
 Push delivery rejected
 Unsafe database integer
 Validation error
 [ID_TOKEN_ERROR]
+[MAIL_ERROR]
 "pending"
 $RCAnonymousID
 Bearer 
@@ -80,3 +82,9 @@ internet bağlantısı
 AppleLanguages
 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-.
 {{0}} kullanıldı
+# The sign-in code e-mail (backend/src/mail.mjs) is sent as written, in Turkish and English; the app never shows it.
+Matchora giriş kodun · Your sign-in code
+Matchora giriş kodun: {{0}}
+Kod {{0}} dakika geçerli. Kodu kimseyle paylaşma. Bu isteği sen yapmadıysan bu e-postayı yok sayabilirsin.
+Your Matchora sign-in code: {{0}}
+The code is valid for {{0}} minutes. Do not share it with anyone. If you did not ask for it, you can ignore this email.

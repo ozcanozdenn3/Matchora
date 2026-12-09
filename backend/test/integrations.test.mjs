@@ -6,6 +6,7 @@ import { fixture } from './helpers.mjs';
 import { startOAuth,finishOAuth } from '../src/oauth.mjs';
 import { SupabaseMediaStore,cleanMedia } from '../src/storage.mjs';
 import { sendOtpSms } from '../src/sms.mjs';
+import { mailConfigured,otpEmail,sendOtpEmail } from '../src/mail.mjs';
 
 test('OAuth binds the callback to a private client secret and PKCE verifier; replay fails',async t=>{
  const f=await fixture(t);f.config.userInfoUrl='https://project.supabase.co/auth/v1/user';f.config.authPublicKey='public-key';
@@ -24,6 +25,80 @@ test('expired OAuth requests and unavailable providers cannot create sessions',a
  f.config.userInfoUrl='https://project.supabase.co/auth/v1/user';f.config.authPublicKey='public';
  const flow=await startOAuth(f.auth,{provider:'google'},'test');f.advance(301000);
  await assert.rejects(finishOAuth(f.auth,{flowId:flow.flowId,clientSecret:flow.clientSecret,code:'code-012345'}),e=>e.code==='OAUTH_EXPIRED');
+});
+const emailSignIn=f=>{Object.assign(f.config,{emailSignIn:true,mailHost:'smtp.example.invalid',mailPort:'465',mailUser:'sender@example.invalid',mailPassword:'test-only-password',mailFrom:'sender@example.invalid',mailFromName:'Matchora'});const sent=[];f.auth.mail=async(config,to,code,minutes)=>{sent.push({to,code,minutes});};return sent;};
+test('e-mail sign-in mails its own code under the Matchora name and signs in with the proven address',async t=>{
+ const f=await fixture(t),address='player@example.invalid';
+ assert.equal((await f.service.configuration()).auth.email,false);
+ // Switched off, the routes do not exist; switched on without a mail sender, sign-in is not offered.
+ await assert.rejects(f.auth.startEmailOtp({email:address},'test'),e=>e.code==='NOT_FOUND'&&e.status===404);
+ await assert.rejects(f.auth.verifyEmailOtp({challengeId:'0123456789',email:address,code:'123456'}),e=>e.code==='NOT_FOUND');
+ f.config.emailSignIn=true;assert.equal((await f.service.configuration()).auth.email,false);
+ await assert.rejects(f.auth.startEmailOtp({email:address},'test'),e=>e.code==='AUTH_NOT_CONFIGURED'&&e.status===503);
+ const sent=emailSignIn(f);assert.equal((await f.service.configuration()).auth.email,true);
+ // The auth service shared with other apps is never asked to send or check anything.
+ f.auth.request=async()=>{throw new Error('the auth service must not be called');};
+ for(const email of ['not-an-address','a@b','two@@example.invalid','spa ce@example.invalid','line\nbreak@example.invalid',42])await assert.rejects(f.auth.startEmailOtp({email},'test'),e=>e.code==='INVALID_EMAIL');
+ assert.equal(sent.length,0);
+ const challenge=await f.auth.startEmailOtp({email:' Player@Example.invalid '},'test');
+ assert.deepEqual(Object.keys(challenge).sort(),['challengeId','expiresAt','resendAfterSeconds']);
+ assert.equal(sent.length,1);assert.equal(sent[0].to,address);assert.match(sent[0].code,/^\d{6}$/);assert.equal(sent[0].minutes,10);
+ // Only a hash of the address is kept with the challenge and the rate limits; the code itself is never stored.
+ const row=await f.store.get('SELECT identity,code_hash FROM auth_challenges WHERE id=?',[challenge.challengeId]);
+ assert.match(row.identity,/^email:[a-f0-9]{64}$/);assert.ok(!row.code_hash.includes(sent[0].code));
+ assert.ok(!(await f.store.all('SELECT bucket FROM rate_limits')).some(limit=>limit.bucket.includes('player')));
+ const attempt=(code,email=address)=>f.auth.verifyEmailOtp({challengeId:challenge.challengeId,email,code});
+ const wrong=sent[0].code==='000000'?'111111':'000000';
+ await assert.rejects(attempt(sent[0].code,'other@example.invalid'),e=>e.code==='OTP_EXPIRED');
+ await assert.rejects(attempt(wrong),e=>e.code==='OTP_INVALID');
+ await assert.rejects(attempt(Number(sent[0].code)),e=>e.code==='INVALID_INPUT');
+ // The phone code checks can never accept an e-mail challenge, even with the right code.
+ await assert.rejects(f.auth.verifyOtp({challengeId:challenge.challengeId,code:sent[0].code}),e=>e.code==='OTP_INVALID');
+ await assert.rejects(f.auth.verifyContact(f.host,{challengeId:challenge.challengeId,code:sent[0].code}),e=>e.code==='OTP_EXPIRED');
+ assert.equal(await f.store.get("SELECT id FROM users WHERE subject LIKE 'phone:email:%'"),undefined);
+ const session=await attempt(sent[0].code);
+ assert.equal((await f.auth.actor(session.accessToken)).id,session.userId);assert.deepEqual(session.profileHints,{name:'',email:address,phone:''});
+ const user=await f.store.get('SELECT subject,email,phone,role FROM users WHERE id=?',[session.userId]);
+ assert.deepEqual({...user},{subject:`email:${address}`,email:address,phone:null,role:'user'});
+ await assert.rejects(attempt(sent[0].code),e=>e.code==='OTP_EXPIRED');
+ // Signing in again reaches the same account.
+ const again=await f.auth.startEmailOtp({email:address},'test');
+ assert.equal((await f.auth.verifyEmailOtp({challengeId:again.challengeId,email:address,code:sent[1].code})).userId,session.userId);
+});
+test('e-mail codes cannot be guessed without limit and a failed mail leaves no usable challenge',async t=>{
+ const f=await fixture(t),sent=emailSignIn(f),address='guess@example.invalid';
+ const verify=(challenge,code,email=address)=>f.auth.verifyEmailOtp({challengeId:challenge.challengeId,email,code});
+ const other=code=>code==='111111'?'222222':'111111';
+ // Five wrong codes close the challenge, even for the right code afterwards.
+ const guessed=await f.auth.startEmailOtp({email:address},'test');
+ for(let i=0;i<5;i++)await assert.rejects(verify(guessed,other(sent[0].code)),e=>e.code==='OTP_INVALID');
+ await assert.rejects(verify(guessed,sent[0].code),e=>e.code==='OTP_EXPIRED');
+ // A new code closes the earlier challenge.
+ const earlier=await f.auth.startEmailOtp({email:address},'test'),latest=await f.auth.startEmailOtp({email:address},'test');
+ await assert.rejects(verify(earlier,sent[1].code),e=>e.code==='OTP_EXPIRED');
+ // The third request in a quarter of an hour is the last, and a code ends after ten minutes.
+ await assert.rejects(f.auth.startEmailOtp({email:address},'test'),e=>e.code==='RATE_LIMITED'&&e.status===429);
+ f.advance(10*60000+1);
+ await assert.rejects(verify(latest,sent[2].code),e=>e.code==='OTP_EXPIRED');
+ // A mail that could not be sent never leaves an open challenge.
+ f.auth.mail=sendOtpEmail;f.config.mailHost='127.0.0.1';f.config.mailPort='1';
+ await assert.rejects(f.auth.startEmailOtp({email:'unsent@example.invalid'},'test'),e=>e.code==='EMAIL_NOT_SENT'&&e.status===503);
+ assert.equal((await f.store.get('SELECT COUNT(*) AS open FROM auth_challenges WHERE consumed=0 AND expires_at>?',[f.clock()])).open,0);
+ assert.equal(await f.store.get("SELECT id FROM users WHERE subject LIKE 'email:%'"),undefined);
+});
+test('the sign-in code mail is addressed from Matchora and carries only the code',async()=>{
+ const config={mailHost:'smtp.example.invalid',mailUser:'sender@example.invalid',mailPassword:'test-only-password',mailFrom:'sender@example.invalid',mailFromName:'Matcho"ra\r\n<x>'};
+ assert.equal(mailConfigured(config),true);
+ for(const missing of ['mailHost','mailUser','mailPassword','mailFrom'])assert.equal(mailConfigured({...config,[missing]:''}),false);
+ assert.equal(mailConfigured({...config,mailFrom:'not an address'}),false);
+ const mail=otpEmail(config,'player@example.invalid','482913',10);
+ assert.deepEqual(mail.from,{name:'Matchorax',address:'sender@example.invalid'});assert.equal(mail.to,'player@example.invalid');
+ assert.ok(mail.text.includes('482913')&&mail.html.includes('482913')&&mail.text.includes('10 dakika')&&mail.text.includes('10 minutes'));
+ assert.ok(!mail.subject.includes('482913')&&!/https?:\/\//.test(mail.text+mail.html));
+ // The mail library builds a valid message from it without opening a connection.
+ const {default:nodemailer}=await import('nodemailer');
+ const built=JSON.parse((await nodemailer.createTransport({jsonTransport:true}).sendMail(mail)).message);
+ assert.equal(built.to[0].address,'player@example.invalid');assert.equal(built.from.name,'Matchorax');assert.equal(built.subject,mail.subject);
 });
 test('private Supabase storage authenticates every operation and never exposes a public object URL',async()=>{
  const requests=[],bytes=Buffer.from([255,216,1,2]);

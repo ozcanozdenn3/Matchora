@@ -93,6 +93,8 @@ export function createApi(service,auth){
    if(url.pathname==='/v1/auth/contact/verify'){ensure(actor,401,'UNAUTHENTICATED','Giriş gerekiyor.');await auth.verifyContact(actor,payload);send(200,{snapshot:await service.bootstrap(actor,{city:url.searchParams.get('city')})});return;}
    if(url.pathname==='/v1/auth/contact/verify-id-token'){ensure(actor,401,'UNAUTHENTICATED','Giriş gerekiyor.');await auth.verifyContactWithIdToken(actor,payload);send(200,{snapshot:await service.bootstrap(actor,{city:url.searchParams.get('city')})});return;}
    if(url.pathname==='/v1/auth/otp/start'){send(200,await auth.startOtp(payload,bucket));return;}
+   if(url.pathname==='/v1/auth/email/start'){send(200,await auth.startEmailOtp(payload,bucket));return;}
+   if(url.pathname==='/v1/auth/email/verify'){await service.store.transaction(db=>rateLimit(db,`email-verify:${bucket}`,service.clock(),30,60000));send(200,await auth.verifyEmailOtp(payload));return;}
    if(url.pathname==='/v1/auth/otp/verify'){send(200,await auth.verifyOtp(payload));return;}
    if(url.pathname==='/v1/auth/refresh'){send(200,await auth.refresh(payload));return;}
    if(url.pathname==='/v1/auth/logout'){ensure(actor,401,'UNAUTHENTICATED','Giriş gerekiyor.');keys(payload,['allDevices']);send(200,await auth.logout(actor,payload.allDevices===true));return;}

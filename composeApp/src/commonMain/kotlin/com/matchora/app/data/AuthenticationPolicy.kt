@@ -1,5 +1,13 @@
 package com.matchora.app.data
 
+private val signInEmailPattern = Regex("^[^\\s@<>()\\[\\]\\\\,;:\"]+@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+\$")
+
+/** A sign-in e-mail address the way the server accepts it, trimmed and in lower case; null when it is not an address. */
+fun normalizeSignInEmail(value: String): String? {
+    val email = value.trim().lowercase()
+    return email.takeIf { it.length <= 254 && it.indexOf('@') <= 64 && signInEmailPattern.matches(it) }
+}
+
 data class PhoneCountryCode(
     val iso: String,
     val name: String,

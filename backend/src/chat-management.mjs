@@ -50,6 +50,14 @@ async function personalThread(ctx,p,hide) {
 export const chatManagementHandlers={
  'chat.clear':async(ctx,p)=>personalThread(ctx,p,false),
  'chat.delete':async(ctx,p)=>personalThread(ctx,p,true),
+ // A group chat deleted from the inbox stays a membership; this brings it back from its match or team page.
+ 'chat.restore':async(ctx,p)=>{keys(p,['eventId','teamId']);const byEvent=typeof p.eventId==='string',byTeam=typeof p.teamId==='string';
+  ensure(byEvent!==byTeam,400,'INVALID_INPUT','Sohbet bulunamadı.');
+  const found=await ctx.db.get(`SELECT id FROM threads WHERE ${byEvent?'event_id':'team_id'}=?`,[byEvent?p.eventId:p.teamId]);
+  ensure(found,404,'NOT_FOUND','Sohbet bulunamadı.');
+  const thread=await assertThread(ctx,found.id);await chatMemberState(ctx,thread.id);
+  await ctx.db.run('UPDATE thread_member_state SET hidden=0,version=version+1,updated_at=? WHERE thread_id=? AND user_id=?',[ctx.now,thread.id,ctx.actor.id]);
+  return {id:thread.id};},
  'message.hide':async(ctx,p)=>{keys(p,['messageId']);const message=await visibleMessage(ctx,p.messageId);
   await ctx.db.run('INSERT INTO message_hides(message_id,user_id,created_at) VALUES(?,?,?) ON CONFLICT(message_id,user_id) DO NOTHING',[message.id,ctx.actor.id,ctx.now]);
   await chatMemberState(ctx,message.thread_id);await ctx.db.run('UPDATE thread_member_state SET version=version+1 WHERE thread_id=? AND user_id=?',[message.thread_id,ctx.actor.id]);

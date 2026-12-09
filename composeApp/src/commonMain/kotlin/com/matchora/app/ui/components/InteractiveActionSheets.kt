@@ -404,120 +404,28 @@ fun PlayerProfileSheet(
                 }
             }
 
-            // 2. Performans İstatistik Matrisi
+            // 2. Rakamlar: dört ayrı kutu yerine tek kart
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    // Tile 1: Resmi Maç
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = Color.White,
-                        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp)
-                        ) {
-                            Text("$displayMatches", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = MColors.Brand)
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text("DOĞR. MAÇ", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = MColors.Ink600, maxLines = 1)
-                        }
-                    }
-                    // Tile 2: Galibiyet
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = Color.White,
-                        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp)
-                        ) {
-                            Text(reliabilityLabel, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MColors.Mint)
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text("GÜVENİLİRLİK", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = MColors.Ink600, maxLines = 1)
-                        }
-                    }
-                    // Tile 3: Fair play with vector star
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = Color.White,
-                        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp)
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(chemistryScore?.let { "%$it" } ?: "—", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color(0xFFF59E0B))
-                                Spacer(modifier = Modifier.width(2.dp))
-                                if (chemistryScore != null) Icon(Icons.Rounded.AutoAwesome, null, tint = Color(0xFFF59E0B), modifier = Modifier.size(12.dp))
-                            }
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text("UYUM", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = MColors.Ink600, maxLines = 1)
-                        }
-                    }
-                    // Tile 4: Güvenilirlik
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = Color.White,
-                        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp)
-                        ) {
-                            Text(sharedMatches?.toString() ?: "—", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MColors.Mint)
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text("BİRLİKTE", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = MColors.Ink600, maxLines = 1)
-                        }
-                    }
-                }
+                MDetailFigures(figures = listOf(
+                    MDetailFigure("$displayMatches", "DOĞR. MAÇ", MColors.Brand),
+                    MDetailFigure(reliabilityLabel, "GÜVENİLİRLİK", MColors.Mint),
+                    MDetailFigure(chemistryScore?.let { "%$it" } ?: "—", "UYUM", Color(0xFFF59E0B), if (chemistryScore != null) Icons.Rounded.AutoAwesome else null),
+                    MDetailFigure(sharedMatches?.toString() ?: "—", "BİRLİKTE", MColors.Mint)
+                ))
             }
 
             item { RatingPolicyButton() }
 
             // 3. AI Maç & Taktik Keşif Raporu (Matchora AI Scouting)
             item {
-                Surface(
-                    shape = RoundedCornerShape(22.dp),
-                    color = Color(0xFFEAF3ED),
-                    border = BorderStroke(1.dp, Color(0xFFC9DECF)),
-                    modifier = Modifier.fillMaxWidth()
+                Column(
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0xFFEAF3ED)).padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("✦", fontSize = 19.sp, color = Color(0xFF315B40))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "OYUN PROFİLİ",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = 0.5.sp,
-                                    color = Color(0xFF166534)
-                                )
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(Color(0xFFDCFCE7))
-                                    .padding(horizontal = 6.dp, vertical = 2.dp)
-                            ) {
-                                Text("MATCHORA", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF15803D))
-                            }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            MDetailLabel("OYUN PROFİLİ", Modifier.weight(1f), color = Color(0xFF166534))
+                            Text("MATCHORA", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF15803D), maxLines = 1)
                         }
-                        Spacer(modifier = Modifier.height(6.dp))
                         val serverPlayer = details?.o("player")
                         val bioText = serverPlayer?.s("bio")?.ifBlank { null } ?: player.bio.ifBlank { null }
                         val sideText = serverPlayer?.s("dominantSide")?.ifBlank { null } ?: player.dominantSide.ifBlank { null }
@@ -525,25 +433,19 @@ fun PlayerProfileSheet(
                         val campusText = serverPlayer?.s("campus")?.ifBlank { null } ?: player.campus?.ifBlank { null }
                         val companyText = serverPlayer?.s("company")?.ifBlank { null } ?: player.company?.ifBlank { null }
                         val jerseyNum = serverPlayer?.i("jerseyNumber", -1)?.takeIf { it >= 0 } ?: player.jerseyNumber
-                        val profileMeta = listOfNotNull(
+                        val profileTags = listOfNotNull(
                             if (isPreview) player.sports.firstOrNull()?.label ?: sport.label else sport.label,
                             activeRole,
                             sideText?.let { "Baskın yön: ${appText(it)}" },
                             jerseyNum?.let { "#$it" },
-                            "Reliability ${appText(reliabilityLabel)}",
                             availText?.let { "Müsaitlik: ${appText(it)}" } ?: if (isPreview) (if (player.availableNow) "Şu an müsait" else "Planlı katılıma açık") else null,
                             campusText?.let { "🎓 $it" },
                             companyText?.let { "🏢 $it" }
-                        ).joinToString(" · ")
-                        Text(
-                            text = if (bioText != null) "$profileMeta\n$bioText" else profileMeta,
-                            fontSize = 14.sp,
-                            color = Color(0xFF244C33),
-                            lineHeight = 20.sp,
-                            maxLines = 4,
-                            overflow = TextOverflow.Ellipsis
                         )
-                    }
+                        MDetailTags(profileTags, textColor = Color(0xFF244C33), backgroundColor = Color.White)
+                        if (bioText != null) {
+                            Text(bioText, fontSize = 13.sp, lineHeight = 19.sp, color = Color(0xFF244C33))
+                        }
                 }
             }
 
@@ -857,128 +759,88 @@ fun TournamentDetailSheet(
             // 1. Birleşik Turnuva Özeti, ID, Paylaşım ve Ücret Bilgisi
             item {
                 var copiedTourneyId by remember { mutableStateOf(false) }
-                MCard(Modifier.fillMaxWidth(), cornerRadius = 16.dp, elevation = 2.dp) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
+                MCard(Modifier.fillMaxWidth(), cornerRadius = 16.dp, elevation = 1.dp) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.Place, null, tint = MColors.Brand, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
                             Text(
-                                text = "📍 ${tournament.organizer}",
-                                fontSize = 12.sp,
+                                text = tournament.organizer,
+                                fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = MColors.Ink700,
+                                color = MColors.Ink800,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f).padding(end = 8.dp)
                             )
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                MBadge("${tournament.participants}/${tournament.capacity} takım", MColors.Ink700, Color(0xFFF1F5F9))
-                                MBadge(tournament.status, statusColor, statusTint)
-                            }
+                            MBadge("${tournament.participants}/${tournament.capacity} takım", MColors.Ink700, Color(0xFFF1F5F9))
+                            Spacer(Modifier.width(6.dp))
+                            MBadge(tournament.status, statusColor, statusTint)
                         }
 
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = Color(0xFFF8FAFC),
-                            border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Box(
-                                            modifier = Modifier.size(32.dp).background(MColors.BrandTint, RoundedCornerShape(8.dp)),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(Icons.Rounded.Tag, null, tint = MColors.Brand, modifier = Modifier.size(16.dp))
-                                        }
-                                        Column {
-                                            Text("TURNUVA ID", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = MColors.Ink400, letterSpacing = 0.5.sp)
-                                            Text(tournamentDisplayId(tournament.id), fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = MColors.BrandDeep)
-                                        }
+                        HorizontalDivider(color = MColors.LineSoft)
+
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f).padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                MDetailLabel("TURNUVA ID")
+                                Text(tournamentDisplayId(tournament.id), fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = MColors.BrandDeep, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+                            val toast = LocalToastNotifier.current
+                            val backendEnabled = LocalBackendRepository.current?.enabled == true
+                            FilledTonalButton(
+                                onClick = {
+                                    clipboard.setText(androidx.compose.ui.text.AnnotatedString(tournamentDisplayId(tournament.id)))
+                                    copiedTourneyId = true
+                                    toast?.invoke("Turnuva kodu kopyalandı", "✓")
+                                },
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                            ) {
+                                Icon(Icons.Rounded.ContentCopy, null, modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text(if (copiedTourneyId) "Kopyalandı" else "Kopyala", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            }
+                            Spacer(Modifier.width(6.dp))
+                            Button(
+                                onClick = {
+                                    if (onShareTournament != null) {
+                                        onShareTournament.invoke()
+                                    } else {
+                                        shareText("Turnuva Daveti", tournamentInvitationText(tournament.name, tournament.id, tournament.dates, tournament.format, tournament.organizer))
                                     }
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
-                                        val toast = LocalToastNotifier.current
-                                        val backendEnabled = LocalBackendRepository.current?.enabled == true
-                                        FilledTonalButton(
-                                            onClick = {
-                                                clipboard.setText(androidx.compose.ui.text.AnnotatedString(tournamentDisplayId(tournament.id)))
-                                                copiedTourneyId = true
-                                                toast?.invoke("Turnuva kodu kopyalandı", "✓")
-                                            },
-                                            shape = RoundedCornerShape(10.dp),
-                                            contentPadding = PaddingValues(horizontal = 9.dp, vertical = 5.dp),
-                                            modifier = Modifier.height(32.dp)
-                                        ) {
-                                            Icon(Icons.Rounded.ContentCopy, null, modifier = Modifier.size(13.dp))
-                                            Spacer(Modifier.width(3.dp))
-                                            Text(if (copiedTourneyId) "Kopyalandı" else "Kopyala", fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                        }
-                                        Button(
-                                            onClick = {
-                                                if (onShareTournament != null) {
-                                                    onShareTournament.invoke()
-                                                } else {
-                                                    shareText("Turnuva Daveti", tournamentInvitationText(tournament.name, tournament.id, tournament.dates, tournament.format, tournament.organizer))
-                                                }
-                                            },
-                                            colors = ButtonDefaults.buttonColors(containerColor = MColors.Brand),
-                                            shape = RoundedCornerShape(10.dp),
-                                            contentPadding = PaddingValues(horizontal = 9.dp, vertical = 5.dp),
-                                            modifier = Modifier.height(32.dp)
-                                        ) {
-                                            Icon(Icons.Rounded.Share, null, modifier = Modifier.size(13.dp))
-                                            Spacer(Modifier.width(3.dp))
-                                            Text(if (backendEnabled) "Paylaş" else "Paylaş (+2 TKN)", fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                        }
-                                    }
-                                }
-                                Text(
-                                    text = "Kaptanlar bu ID ile akıştan turnuvayı bulup takımlarını kaydettirebilir.",
-                                    fontSize = 10.5.sp,
-                                    color = MColors.Ink500
-                                )
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = MColors.Brand),
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                            ) {
+                                Icon(Icons.Rounded.Share, null, modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text(if (backendEnabled) "Paylaş" else "Paylaş (+2 TKN)", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                             }
                         }
+                        Text(
+                            text = "Kaptanlar bu ID ile akıştan turnuvayı bulup takımlarını kaydettirebilir.",
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
+                            color = MColors.Ink500
+                        )
 
                         if (isOrganizer) {
-                            Surface(
-                                shape = RoundedCornerShape(11.dp),
-                                color = Color(0xFFFFFBEB),
-                                border = BorderStroke(1.dp, Color(0xFFFDE68A)),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Text("👑", fontSize = 18.sp)
-                                    Column {
-                                        Text("Turnuva Yönetim Paneli", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF92400E))
-                                        Text("Organizatörsün · ${tournament.registrations.size} kayıtlı takım", fontSize = 11.sp, color = Color(0xFFB45309))
-                                    }
-                                }
-                            }
+                            MDetailNotice(
+                                title = "Turnuva Yönetim Paneli",
+                                icon = Icons.Rounded.EmojiEvents,
+                                tint = Color(0xFF92400E),
+                                backgroundColor = MColors.GoldTint,
+                                detail = "Organizatörsün · ${tournament.participants} kayıtlı takım"
+                            )
                         }
 
-                        Surface(
-                            shape = RoundedCornerShape(11.dp),
-                            color = Color(0xFFFFF7ED),
-                            border = BorderStroke(1.dp, MColors.Brand.copy(alpha = 0.2f)),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text("ÜCRET & ÖDÜL", fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.7.sp, color = MColors.Brand)
-                                Text(tournamentFeeNote(tournament.feeNote, tournamentEntryFee()), fontSize = 12.sp, lineHeight = 16.sp, color = MColors.Ink700)
-                            }
+                        HorizontalDivider(color = MColors.LineSoft)
+
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            MDetailLabel("ÜCRET & ÖDÜL", color = MColors.Brand)
+                            Text(tournamentFeeNote(tournament.feeNote, tournamentEntryFee()), fontSize = 13.sp, lineHeight = 18.sp, color = MColors.Ink700)
                         }
                     }
                 }
@@ -999,13 +861,8 @@ fun TournamentDetailSheet(
                         horizontalArrangement = Arrangement.spacedBy(3.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        val tabs = listOf(
-                            "Fikstür" to "⚔️",
-                            "Puanlar" to "📊",
-                            "Kurallar" to "📜",
-                            "Kayıtlar" to "🛡️"
-                        )
-                        tabs.forEachIndexed { idx, (label, icon) ->
+                        val tabs = listOf("Fikstür", "Puanlar", "Kurallar", "Kayıtlar")
+                        tabs.forEachIndexed { idx, label ->
                             val isSel = selectedTab == idx
                             Box(
                                 modifier = Modifier
@@ -1024,21 +881,14 @@ fun TournamentDetailSheet(
                                     .clickable { selectedTab = idx },
                                 contentAlignment = Alignment.Center
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.Center
-                                ) {
-                                    Text(icon, fontSize = 11.sp)
-                                    Spacer(modifier = Modifier.width(3.dp))
-                                    Text(
-                                        text = label,
-                                        fontSize = 11.sp,
-                                        fontWeight = if (isSel) FontWeight.Bold else FontWeight.SemiBold,
-                                        color = if (isSel) MColors.Brand else Color(0xFF64748B),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
+                                Text(
+                                    text = label,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (isSel) FontWeight.Bold else FontWeight.SemiBold,
+                                    color = if (isSel) MColors.BrandDeep else Color(0xFF64748B),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
                     }
@@ -1056,9 +906,8 @@ fun TournamentDetailSheet(
                                 "${eventDateLabel(time.date)} · ${time.hour.toString().padStart(2, '0')}:${time.minute.toString().padStart(2, '0')}"
                             }
                             Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = Color(0xFFF8FAFC),
-                                border = BorderStroke(1.dp, Color(0x12000000)),
+                                shape = RoundedCornerShape(14.dp),
+                                color = Color.White,
                                 modifier = Modifier.fillMaxWidth().clickable(enabled = match.eventId != null) { match.eventId?.let(onOpenFixture) }
                             ) {
                                 Row(
@@ -1077,7 +926,7 @@ fun TournamentDetailSheet(
                                         )
                                         Text(
                                             text = if (match.eventId != null) "$kickoff · ${match.venue} · Maçı aç →" else "${tournament.organizer} · ${tournament.dates}",
-                                            fontSize = 10.sp,
+                                            fontSize = 12.sp,
                                             color = MColors.Ink500,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -1116,18 +965,17 @@ fun TournamentDetailSheet(
                     if (tournament.standings.isNotEmpty()) {
                         item {
                             Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = Color(0xFFF8FAFC),
-                                border = BorderStroke(1.dp, Color(0x10000000)),
+                                shape = RoundedCornerShape(14.dp),
+                                color = Color.White,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Column(modifier = Modifier.padding(10.dp)) {
+                                Column(modifier = Modifier.padding(14.dp)) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
-                                        Text("KULÜP", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MColors.Ink400, modifier = Modifier.weight(1f))
-                                        Text("O  G  B  M  AV  P", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MColors.Ink400)
+                                        Text("KULÜP", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MColors.Ink400, modifier = Modifier.weight(1f))
+                                        Text("O  G  B  M  AV  P", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MColors.Ink400)
                                     }
                                     HorizontalDivider(color = Color(0x10000000))
                                     Spacer(modifier = Modifier.height(6.dp))
@@ -1147,11 +995,11 @@ fun TournamentDetailSheet(
                                                     color = if (i < 2) MColors.Mint else MColors.Ink600,
                                                     modifier = Modifier.width(18.dp)
                                                 )
-                                                Text(s.team, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MColors.Ink900)
+                                                Text(s.team, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MColors.Ink900, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                             }
                                             Text(
                                                 text = "${s.played}   ${s.won}   ${s.drawn}   ${s.lost}   ${s.goalDiff}   ${s.points}",
-                                                fontSize = 11.sp,
+                                                fontSize = 12.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 color = if (i < 2) MColors.Mint else MColors.Ink800
                                             )
@@ -1171,20 +1019,30 @@ fun TournamentDetailSheet(
                     item {
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = Color(0xFFF8FAFC),
-                            border = BorderStroke(1.dp, Color(0x10000000)),
+                            color = Color.White,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Rounded.Gavel, null, tint = MColors.Brand, modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Rounded.Gavel, null, tint = MColors.Brand, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(8.dp))
-                                    Text("TURNUVA BİLGİLERİ", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MColors.Ink900)
+                                    MDetailLabel("TURNUVA BİLGİLERİ")
                                 }
-                                Text("Format · ${appText(tournament.format)}", fontSize = 11.sp, color = MColors.Ink700, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                Text("Tarih · ${tournament.dates}", fontSize = 11.sp, color = MColors.Ink700)
-                                Text("Katılım · ${tournament.requirement}", fontSize = 11.sp, color = MColors.Ink700, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                                Text("Bilgi · ${tournamentFeeNote(tournament.feeNote, tournamentEntryFee())}", fontSize = 11.sp, color = MColors.Ink700, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                                Text("Format · ${appText(tournament.format)}", fontSize = 13.sp, lineHeight = 18.sp, color = MColors.Ink700)
+                                Text("Tarih · ${tournament.dates}", fontSize = 13.sp, lineHeight = 18.sp, color = MColors.Ink700)
+                                Text("Katılım · ${tournament.requirement}", fontSize = 13.sp, lineHeight = 18.sp, color = MColors.Ink700)
+                                Text("Bilgi · ${tournamentFeeNote(tournament.feeNote, tournamentEntryFee())}", fontSize = 13.sp, lineHeight = 18.sp, color = MColors.Ink700)
+                                // What a captain must know before registering: where it is played and what the roster has to meet.
+                                if (tournament.venue.isNotBlank()) Text("Saha · ${tournament.venue}", fontSize = 13.sp, lineHeight = 18.sp, color = MColors.Ink700)
+                                val place = listOf(tournament.city, tournament.area).filter { it.isNotBlank() }.joinToString(" · ")
+                                if (place.isNotBlank()) Text("Bölge · $place", fontSize = 13.sp, lineHeight = 18.sp, color = MColors.Ink700)
+                                val lobby = listOf(tournament.gamePlatform, tournament.serverRegion).filter { it.isNotBlank() }.joinToString(" · ")
+                                if (lobby.isNotBlank()) Text("Platform · $lobby", fontSize = 13.sp, lineHeight = 18.sp, color = MColors.Ink700)
+                                MDetailTags(listOfNotNull(
+                                    tournament.rosterSize?.let { "Kadro: $it sporcu" },
+                                    tournament.minRating.takeIf { it > 0 }?.let { "Min Aranan: $it MMR" },
+                                    "Telefonu doğrulanmış kadro".takeIf { tournament.verifiedOnly }
+                                ))
                             }
                         }
                     }

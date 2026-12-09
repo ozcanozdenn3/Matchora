@@ -1,5 +1,5 @@
 import { sealCursor,openCursor } from './opaque-cursor.mjs';
-import { coarseMemoryLocation } from './memory-feed.mjs';
+import { venueLocation } from './memory-feed.mjs';
 import { id, rateLimit } from './auth.mjs';
 import { ensure, keys, text, integer, choice, json } from './errors.mjs';
 import { row, audit, notify, notifyAdmins, adminRequired } from './model.mjs';
@@ -94,7 +94,7 @@ export const operationHandlers = {
     const next={...data,name:text(p.name,'Tesis adı',3,100),city:canonicalTurkishCity(text(p.city,'İl',2,60)),area:text(p.area,'Bölge',2,80),address:venueAddress(p.address===undefined?data.address:p.address),
       sports:p.sports.map(s=>choice(s,SPORTS,'Branş')),amenities:amenities.map(a=>text(a,'Olanak',1,60)),courts:integer(p.courts,'Saha sayısı',1,50),cancellationHours:integer(p.cancellationHours,'İptal süresi',0,168),
       hourlyPriceTry:p.hourlyPriceTry===undefined||p.hourlyPriceTry===null?(data.hourlyPriceTry??0):integer(p.hourlyPriceTry,'Saatlik ücret',0,100000),
-      approximateLocation:p.approximateLocation===undefined?data.approximateLocation:coarseMemoryLocation(p.approximateLocation),
+      approximateLocation:p.approximateLocation===undefined?data.approximateLocation:venueLocation(p.approximateLocation),
       phone:p.phone===undefined?(data.phone??''):p.phone===null?'':text(p.phone,'Telefon',0,40),
       description:p.description===undefined?(data.description??''):p.description===null?'':text(p.description,'Açıklama',0,1000),
       photoUploadIds,

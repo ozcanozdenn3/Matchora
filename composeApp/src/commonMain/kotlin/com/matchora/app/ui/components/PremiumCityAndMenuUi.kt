@@ -26,9 +26,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.matchora.app.state.canonicalTurkishKey
+import com.matchora.app.state.LocalAppLanguage
+import com.matchora.app.state.countryProvinces
 import com.matchora.app.state.matchesTurkishPlace
-import com.matchora.app.state.turkeyCities
+import com.matchora.app.state.regionSearchKey
 import com.matchora.app.ui.theme.MColors
 
 /**
@@ -342,19 +343,26 @@ fun CityFilterPickerSheet(
     onDismiss: () -> Unit
 ) {
     var query by remember { mutableStateOf("") }
-    val needle = canonicalTurkishKey(query)
-    fun List<String>.matching() = if (needle.isBlank()) this else filter { canonicalTurkishKey(it).contains(needle) }
+    val languageTag = LocalAppLanguage.current.tag
+    // The list below the active places is the provinces of the country the user is in.
+    val country by RegionCountryState.current.collectAsState()
+    val countryName = remember(country, languageTag) { localizedCountryName(country, languageTag) }
+    val provinces = remember(country) { countryProvinces(country) }
+    val needle = regionSearchKey(query)
+    fun List<String>.matching() = if (needle.isBlank()) this else filter { regionSearchKey(it).contains(needle) }
     val current = listOf(currentCity.trim()).filter { it.isNotBlank() }.matching()
     val featured = remember(availableCities, currentCity) {
         availableCities.map { it.trim() }.filter { it.isNotBlank() && !matchesTurkishPlace(it, currentCity) }
-            .distinctBy { canonicalTurkishKey(it) }.sortedBy { canonicalTurkishKey(it) }
+            .distinctBy { regionSearchKey(it) }.sortedBy { regionSearchKey(it) }
     }.matching()
-    val national = remember(featured.size, currentCity, availableCities) {
-        turkeyCities.filter { city -> !matchesTurkishPlace(city, currentCity) && availableCities.none { matchesTurkishPlace(it, city) } }
-            .sortedBy { canonicalTurkishKey(it) }
-    }.matching()
+    val national = remember(country, currentCity, availableCities, needle) {
+        // Searching also finds a province by its other spellings ("Bavaria" for Bayern).
+        (if (needle.isBlank()) provinces?.names.orEmpty().sortedBy { regionSearchKey(it) } else provinces?.search(query).orEmpty())
+            .filter { city -> !matchesTurkishPlace(city, currentCity) && availableCities.none { matchesTurkishPlace(it, city) } }
+    }
     val typed = query.trim()
-    val offerTyped = typed.length >= 2 && (current + featured + national).none { canonicalTurkishKey(it) == needle }
+    val offerTyped = typed.length >= 2 && provinces?.canonical(typed) == null &&
+        (current + featured + national).none { regionSearchKey(it) == needle }
     val pick: (String) -> Unit = { onSelectCity(it); onDismiss() }
 
     ModalBottomSheet(
@@ -415,7 +423,7 @@ fun CityFilterPickerSheet(
                     }
                 }
                 if (national.isNotEmpty()) item(key = "national") {
-                    CityPickerGroup("Türkiye") {
+                    CityPickerGroup("${com.matchora.app.state.countryFlag(country)} $countryName") {
                         national.forEachIndexed { index, city ->
                             CityPickerRow(city, null, null, selected = selectedCity != null && matchesTurkishPlace(selectedCity, city),
                                 showDivider = index < national.lastIndex) { pick(city) }
@@ -424,6 +432,24 @@ fun CityFilterPickerSheet(
                 }
             }
         }
+    }
+}
+
+/**
+ * A place name in a picker. Turkish provinces keep their catalog spelling ("Istanbul" in English);
+ * any other name is shown as written, so a province called "Sal" is never read as a weekday.
+ */
+@Composable
+internal fun RegionNameText(
+    name: String,
+    fontSize: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified,
+    fontWeight: FontWeight? = null,
+    color: Color = Color.Unspecified
+) {
+    if (countryProvinces(com.matchora.app.state.HomeCountryCode)?.canonical(name) != null) {
+        Text(name, fontSize = fontSize, fontWeight = fontWeight, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    } else {
+        UserText(name, fontSize = fontSize, fontWeight = fontWeight, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -444,8 +470,8 @@ private fun CityPickerRow(name: String, detail: String?, icon: ImageVector?, sel
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (icon != null) Icon(icon, null, Modifier.size(17.dp), tint = MColors.BrandDeep)
             Column(Modifier.weight(1f)) {
-                Text(name, fontSize = 14.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                    color = if (selected) MColors.BrandDeep else MColors.Ink900, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                RegionNameText(name, fontSize = 14.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    color = if (selected) MColors.BrandDeep else MColors.Ink900)
                 if (detail != null) Text(detail, fontSize = 11.sp, color = MColors.Ink500)
             }
             if (selected) Icon(Icons.Rounded.Check, appText("Seçili"), Modifier.size(18.dp), tint = MColors.BrandDeep)

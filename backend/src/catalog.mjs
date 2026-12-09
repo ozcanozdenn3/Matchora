@@ -69,7 +69,7 @@ export async function catalogItem(ctx,kind,record,origin=null){
   }
   const owner=await ctx.db.get('SELECT role,status FROM users WHERE id=?',[record.owner_id]);
   if(owner?.status!=='active'||!['admin','venue_owner'].includes(owner.role))return null;
-  const slotRows=await ctx.db.all('SELECT * FROM venue_slots WHERE venue_id=? AND starts_at>? ORDER BY starts_at,id LIMIT 100',[record.id,ctx.now]);
+  const slotRows=await ctx.db.all("SELECT * FROM venue_slots WHERE venue_id=? AND starts_at>? AND status='open' ORDER BY starts_at,id LIMIT 300",[record.id,ctx.now]);
   const bookedSlots=new Set();
   if(slotRows.length){
     const slotIds=slotRows.map(s=>s.id),q=slotIds.map(()=>'?').join(',');

@@ -49,6 +49,9 @@ import com.matchora.app.ui.components.MPillActionButton
 import com.matchora.app.ui.components.MPillTone
 import com.matchora.app.ui.components.MapPinData
 import com.matchora.app.ui.components.NativeMapView
+import com.matchora.app.ui.components.MapArea
+import com.matchora.app.ui.components.MapRegion
+import com.matchora.app.ui.components.area
 import com.matchora.app.ui.components.SportPickerField
 import com.matchora.app.ui.theme.MColors
 
@@ -57,6 +60,20 @@ import com.matchora.app.ui.theme.MColors
 // Gerçek Apple Maps (MKMapView) entegrasyonu, yüzen zarif arama kapsülü,
 // etkileşimli yatay etkinlik kartları ve akıllı filtreleme.
 // ═══════════════════════════════════════════════════════════════════════════════
+
+/**
+ * The cards under the map. At the chosen city they are that city's listings, plus anything else that lies where the map
+ * is looking. Once the map is moved to a place with none of the city's listings around, only that place's listings
+ * are left.
+ */
+internal fun mapCarouselEvents(cityEvents: List<SportEvent>, allEvents: List<SportEvent>, city: String, area: MapArea?, home: EventGeoPoint): List<SportEvent> {
+    if (area == null) return cityEvents
+    val here = allEvents.filter { event -> event.mapLocation?.let { area.contains(it.latitude, it.longitude) } == true }
+    val away = !area.contains(home.latitude, home.longitude) && here.none { com.matchora.app.state.matchesTurkishPlace(it.city, city) }
+    if (away) return here
+    val shown = (cityEvents + here).map { it.id }.toSet()
+    return allEvents.filter { it.id in shown }
+}
 
 @Composable
 fun DiscoverMapScreen(
@@ -115,7 +132,8 @@ fun DiscoverMapScreen(
         }
     }
 
-    val filteredEvents = remember(networkEvents, selectedSport, searchQuery, activeAiFilterLabel, backendMode, currentCity) {
+    // Every loaded listing that passes the filters, whatever its city: the map draws all of them.
+    val discoverableEvents = remember(networkEvents, selectedSport, searchQuery, activeAiFilterLabel) {
         networkEvents.filter { ev ->
             val isDiscoverable = ev.status in setOf(
                 com.matchora.app.domain.EventStatus.PUBLISHED,
@@ -135,17 +153,22 @@ fun DiscoverMapScreen(
                 ev.venue.contains(searchQuery, ignoreCase = true) ||
                 ev.area.contains(searchQuery, ignoreCase = true) ||
                 ev.sport.label.contains(searchQuery, ignoreCase = true)
-            val matchCity = ev.networkScope == EventNetworkScope.TRAVEL || com.matchora.app.state.matchesTurkishPlace(ev.city, currentCity)
-            isDiscoverable && matchSport && matchAi && matchQuery && matchCity
+            isDiscoverable && matchSport && matchAi && matchQuery
         }
     }
+    val filteredEvents = remember(discoverableEvents, currentCity) {
+        discoverableEvents.filter { ev ->
+            ev.networkScope == EventNetworkScope.TRAVEL || com.matchora.app.state.matchesTurkishPlace(ev.city, currentCity)
+        }
+    }
+    val mapEvents = if (backendMode) discoverableEvents else filteredEvents
 
     val deviceLocation by DeviceLocationState.current.collectAsState()
     val regionCenter = rememberRegionCenter(currentCity, currentDistrict)
-    val mapPinDataList = remember(filteredEvents, backendMode) {
-        filteredEvents.filterNot { it.area.contains("online", ignoreCase = true) }
+    val mapPinDataList = remember(mapEvents, backendMode) {
+        mapEvents.filterNot { it.area.contains("online", ignoreCase = true) }
             .mapNotNull { event ->
-                val point = event.approximateLocation?.let { it.latitude to it.longitude } ?: if (backendMode) return@mapNotNull null else demoCoordinatesForArea(event.area)
+                val point = event.mapLocation?.let { it.latitude to it.longitude } ?: if (backendMode) return@mapNotNull null else demoCoordinatesForArea(event.area)
                 MapPinData(
                     id = event.id,
                     title = event.title,
@@ -160,34 +183,56 @@ fun DiscoverMapScreen(
                 )
             }
     }
-    val selectedEvent = filteredEvents.firstOrNull { it.id == selectedEventId }
-    val selectedPoint = selectedEvent?.takeUnless { it.area.contains("online", ignoreCase = true) }?.approximateLocation
+    val selectedEvent = mapEvents.firstOrNull { it.id == selectedEventId }
+    val selectedPoint = selectedEvent?.takeUnless { it.area.contains("online", ignoreCase = true) }?.mapLocation
     val selectedRegionLocation = deviceLocation?.takeIf {
         it.matchesSelectedRegion(currentCity, currentDistrict, isGpsActive)
     }
     val liveRegionCenter = selectedRegionLocation ?: regionCenter
-    val mapCenter = run {
-        selectedPoint?.let { it.latitude to it.longitude }
-            ?: if (!backendMode && selectedEvent != null) demoCoordinatesForArea(selectedEvent.area)
-            else liveRegionCenter?.let { it.latitude to it.longitude }
-                ?: if (!backendMode && com.matchora.app.state.matchesTurkishPlace(currentCity, "İstanbul")) demoCoordinatesForArea(currentDistrict)
-                else com.matchora.app.state.cityMapCenter(currentCity).let { it.latitude to it.longitude }
+    // Where the map rests when nothing is selected: the chosen place.
+    val homeCenter = liveRegionCenter?.let { it.latitude to it.longitude }
+        ?: if (!backendMode && com.matchora.app.state.matchesTurkishPlace(currentCity, "İstanbul")) demoCoordinatesForArea(currentDistrict)
+        else com.matchora.app.state.cityMapCenter(currentCity).let { it.latitude to it.longitude }
+    val mapCenter = selectedPoint?.let { it.latitude to it.longitude }
+        ?: if (!backendMode && selectedEvent != null) demoCoordinatesForArea(selectedEvent.area) else homeCenter
+
+    // The place the map is looking at. Its listings are loaded whatever their city, so dragging the map to another
+    // city shows that city's pins and cards without choosing it as the location first.
+    var mapRegion by remember(currentCity, currentDistrict) { mutableStateOf<MapRegion?>(null) }
+    val viewArea = remember(mapRegion, backendMode) { if (backendMode) mapRegion?.area() else null }
+    val repository = LocalBackendRepository.current
+    var loadedArea by remember(currentCity) { mutableStateOf<MapArea?>(null) }
+    LaunchedEffect(viewArea) {
+        val area = viewArea ?: return@LaunchedEffect
+        if (loadedArea?.contains(area) == true) return@LaunchedEffect
+        kotlinx.coroutines.delay(350)
+        val wide = area.grown()
+        loadedArea = try {
+            if (repository?.showMapArea(wide.south, wide.west, wide.north, wide.east) == true) wide else null
+        } catch (cancel: kotlinx.coroutines.CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            null
+        }
+    }
+    val carouselEvents = remember(filteredEvents, discoverableEvents, currentCity, viewArea, homeCenter) {
+        mapCarouselEvents(filteredEvents, discoverableEvents, currentCity, viewArea, EventGeoPoint(homeCenter.first, homeCenter.second))
     }
 
     val carouselListState = rememberLazyListState()
 
     // Filtre değişince seçili pin filtre dışına düşerse ilk sonuca dön.
-    LaunchedEffect(filteredEvents) {
-        if (filteredEvents.none { it.id == selectedEventId }) {
+    LaunchedEffect(mapEvents) {
+        if (mapEvents.none { it.id == selectedEventId }) {
             selectedEventId = null
         }
     }
 
     // Seçili etkinlik değiştiğinde alttaki kart carousel'ını kaydır
-    LaunchedEffect(selectedEventId) {
-        val index = filteredEvents.indexOfFirst { it.id == selectedEventId }
-        if (index >= 0) {
-            carouselListState.animateScrollToItem(index)
+    val selectedCardIndex = carouselEvents.indexOfFirst { it.id == selectedEventId }
+    LaunchedEffect(selectedEventId, selectedCardIndex) {
+        if (selectedCardIndex >= 0) {
+            carouselListState.animateScrollToItem(selectedCardIndex)
         }
     }
 
@@ -211,7 +256,8 @@ fun DiscoverMapScreen(
                 selectedPinId = selectedEventId,
                 onPinSelected = { pinId ->
                     selectedEventId = pinId
-                }
+                },
+                onRegionChanged = { mapRegion = it }
             )
 
             // ═══════════════════════════════════════════════════════════════
@@ -341,7 +387,7 @@ fun DiscoverMapScreen(
                 Spacer(modifier = Modifier.height(8.dp))
 
                 // Yatay Kaydırılabilir Kartlar
-                if (filteredEvents.isEmpty()) {
+                if (carouselEvents.isEmpty()) {
                     val hasActiveMapFilter = selectedSport != null || searchQuery.isNotBlank() || activeAiFilterLabel != null
                     Surface(
                         shape = RoundedCornerShape(18.dp),
@@ -379,7 +425,7 @@ fun DiscoverMapScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    items(filteredEvents, key = { it.id }) { ev ->
+                    items(carouselEvents, key = { it.id }) { ev ->
                         val isSelected = ev.id == selectedEventId
 
                         Surface(
@@ -668,7 +714,7 @@ fun DiscoverMapScreen(
                     }
                 }
                 // Events without a published location cannot be pinned; say so instead of silently hiding them.
-                val unmappedCount = if (backendMode) filteredEvents.count { it.approximateLocation == null && !it.area.contains("online", ignoreCase = true) } else 0
+                val unmappedCount = if (backendMode) filteredEvents.count { it.mapLocation == null && !it.area.contains("online", ignoreCase = true) } else 0
                 if (unmappedCount > 0) item {
                     Text(
                         "Konumu olmayan $unmappedCount etkinlik haritada gösterilmez",

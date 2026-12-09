@@ -158,3 +158,42 @@ test('legacy precise memory payloads do not leak and changing region without a n
  const index=await f.store.get('SELECT latitude,longitude FROM memory_locations WHERE memory_id=?',[memory.id]);
  assert.equal(index.latitude,null);assert.equal(index.longitude,null);
 });
+
+test('a group chat can be cleared, deleted and brought back by its member without touching the others',async t=>{
+ const f=await fixture(t);await f.grant(f.guest);
+ const event=(await f.cmd(f.host,'event.create',f.event())).result.id;await f.cmd(f.guest,'event.join',{eventId:event});
+ const thread=(await f.store.get('SELECT id FROM threads WHERE event_id=?',[event])).id;
+ const first=await send(f,thread,'Kadro tamam'),second=await send(f,thread,'Saat 20.00',f.guest);
+ await f.cmd(f.guest,'message.hide',{messageId:first});
+ assert.deepEqual((await messages(f,thread,f.guest)).map(v=>v.id),[second]);
+ await f.cmd(f.guest,'chat.clear',{threadId:thread});
+ assert.equal((await messages(f,thread,f.guest)).length,0);
+ assert.deepEqual((await messages(f,thread)).map(v=>v.id),[first,second]);
+ await assert.rejects(f.cmd(f.guest,'chat.delete',{threadId:thread,blockUser:true}),fails('DIRECT_REQUIRED'));
+ await f.cmd(f.guest,'chat.delete',{threadId:thread});
+ assert.ok(!(await f.service.bootstrap(f.guest)).threads.some(v=>v.id===thread));
+ assert.ok((await f.service.bootstrap(f.host)).threads.some(v=>v.id===thread));
+ // Still on the roster: the match page reopens the chat, without the history that was deleted.
+ assert.equal((await f.cmd(f.guest,'chat.restore',{eventId:event})).result.id,thread);
+ const restored=(await f.service.bootstrap(f.guest)).threads.find(v=>v.id===thread);
+ assert.ok(restored);assert.deepEqual(restored.messages,[]);
+ const third=await send(f,thread,'Görüşürüz');
+ assert.deepEqual((await messages(f,thread,f.guest)).map(v=>v.id),[third]);
+ await assert.rejects(f.cmd(f.other,'chat.restore',{eventId:event}),e=>e.status===403);
+ await assert.rejects(f.cmd(f.guest,'chat.restore',{eventId:randomUUID()}),fails('NOT_FOUND'));
+ await assert.rejects(f.cmd(f.guest,'chat.restore',{}),fails('INVALID_INPUT'));
+ await assert.rejects(f.cmd(f.guest,'chat.restore',{eventId:event,teamId:event}),fails('INVALID_INPUT'));
+});
+
+test('a community chat deleted from the inbox opens again from the community page',async t=>{
+ const f=await fixture(t),community=(await f.cmd(f.host,'community.create',{name:'Mahalle sporcuları',area:'Kadıköy'})).result.id;
+ await f.grant(f.guest);await f.cmd(f.guest,'community.join',{communityId:community});
+ const thread=(await f.cmd(f.guest,'community.chat',{communityId:community})).result.id;
+ await send(f,thread,'Hoş geldiniz');
+ await f.cmd(f.guest,'chat.delete',{threadId:thread});
+ assert.ok(!(await f.service.bootstrap(f.guest)).threads.some(v=>v.id===thread));
+ assert.equal((await f.cmd(f.guest,'community.chat',{communityId:community})).result.id,thread);
+ const restored=(await f.service.bootstrap(f.guest)).threads.find(v=>v.id===thread);
+ assert.ok(restored);assert.deepEqual(restored.messages,[]);
+ assert.ok((await f.service.bootstrap(f.host)).threads.some(v=>v.id===thread));
+});

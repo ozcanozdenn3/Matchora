@@ -44,6 +44,10 @@ class ListingDraftStore(
         } else clear()
         return keepDraft
     }
+    /** The server refused the publication outright, so there is nothing to look up later: the next tap is a fresh publish. */
+    fun dropPublicationAttempt() {
+        if (hasPublicationAttempt) persist(JsonObject(record - setOf("fingerprint", "requestKey", "attemptFields")))
+    }
     private fun persist(next: JsonObject) { write(owner, next.toString()); record = next }
     fun clear() { write(owner, null); record = apiPayload() }
 }

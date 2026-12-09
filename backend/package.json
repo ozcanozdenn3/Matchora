@@ -16,6 +16,7 @@
     "supabase:bundle": "node scripts/supabase-bundle.mjs"
   },
   "dependencies": {
+    "nodemailer": "10.6.5",
     "pg": "8.16.3",
     "sharp": "0.35.5"
   },

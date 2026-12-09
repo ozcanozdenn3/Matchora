@@ -5,6 +5,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.interop.UIKitView
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.ObjCSignatureOverride
+import kotlinx.cinterop.useContents
 import platform.CoreLocation.CLLocationCoordinate2DMake
 import platform.MapKit.*
 import platform.UIKit.UIColor
@@ -18,9 +19,18 @@ private class SportPinAnnotation(val pinId: String) : MKPointAnnotation()
 @OptIn(ExperimentalForeignApi::class)
 private class MapCoordinator(
     var pins: List<MapPinData>,
-    var onPinSelected: (String) -> Unit
+    var onPinSelected: (String) -> Unit,
+    var onRegionChanged: (MapRegion) -> Unit
 ) : NSObject(), MKMapViewDelegateProtocol {
-    
+
+    override fun mapView(mapView: MKMapView, regionDidChangeAnimated: Boolean) {
+        mapView.region.useContents {
+            if (validMapCoordinate(center.latitude, center.longitude))
+                onRegionChanged(MapRegion(center.latitude, center.longitude, span.latitudeDelta, span.longitudeDelta))
+        }
+    }
+
+
     @ObjCSignatureOverride
     override fun mapView(mapView: MKMapView, didSelectAnnotation: MKAnnotationProtocol) {
         val annotation = didSelectAnnotation as? SportPinAnnotation ?: return
@@ -37,6 +47,8 @@ private class MapCoordinator(
         
         marker.annotation = viewForAnnotation
         marker.canShowCallout = true
+        // Without this MapKit hides markers that touch each other until the map is zoomed in.
+        marker.displayPriority = MKFeatureDisplayPriorityRequired
         
         // Find matching pin
         val pin = pins.firstOrNull { it.id == (viewForAnnotation as? SportPinAnnotation)?.pinId }
@@ -60,15 +72,17 @@ actual fun NativeMapView(
     pins: List<MapPinData>,
     selectedPinId: String?,
     onPinSelected: (String) -> Unit,
-    interactive: Boolean
+    interactive: Boolean,
+    onRegionChanged: ((MapRegion) -> Unit)?
 ) {
     val safeLatitude = if (validMapCoordinate(latitude, longitude)) latitude.coerceIn(-85.0, 85.0) else 39.0
     val safeLongitude = if (validMapCoordinate(latitude, longitude)) longitude else 35.0
     val safeSpan = zoomMeters.takeIf { it.isFinite() && it > 0 }?.coerceIn(300.0, 20000000.0) ?: 4200.0
     val currentLocation by DeviceLocationState.current.collectAsState()
     val callback by rememberUpdatedState(onPinSelected)
+    val regionCallback by rememberUpdatedState(onRegionChanged)
     val coordinator = remember {
-        MapCoordinator(pins) { callback(it) }
+        MapCoordinator(pins, { callback(it) }, { regionCallback?.invoke(it) })
     }
 
     val languageTag = com.matchora.app.state.LocalAppLanguage.current.tag

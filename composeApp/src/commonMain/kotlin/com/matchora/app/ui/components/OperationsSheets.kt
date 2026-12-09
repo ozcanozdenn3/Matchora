@@ -51,7 +51,7 @@ private fun OperatorActionDialog(action: OperatorAction, onDismiss: () -> Unit) 
     val command = rememberBackendAction()
     AlertDialog(onDismissRequest = onDismiss, title = { Text(action.title) }, text = { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(action.message, style = MaterialTheme.typography.bodySmall)
-        if (action.field != null) OutlinedTextField(value, { value = it.take(if (action.field == "reference") 120 else 1000) }, label = { Text(action.label) }, colors = premiumTextFieldColors())
+        if (action.field != null) OutlinedTextField(value, { value = it.take(if (action.field == "reference") 100 else 1000) }, label = { Text(action.label) }, colors = premiumTextFieldColors())
     } }, confirmButton = {
         val enabled = action.field == null || value.trim().length >= action.minimum
         if (action.destructive) {
@@ -289,12 +289,12 @@ fun VenueOperatorSheet(onDismiss: () -> Unit) {
                     }
                 }
                 venue.a("slots").forEach { slot ->
-                    val start = kotlinx.datetime.Instant.fromEpochMilliseconds(slot.l("starts_at")).toLocalDateTime(TimeZone.of("Europe/Istanbul")).toString().replace('T', ' ')
-                    Text("${slot.s("court")} · $start · ₺${formatTryMinor(slot.i("priceMinor"))} · ${operatorSlotStatus(slot.s("status"))}", style = MaterialTheme.typography.bodySmall)
-                    val futureSlot = slot.l("starts_at") > kotlinx.datetime.Clock.System.now().toEpochMilliseconds()
                     val activeBooking = venue.a("bookings").any { it.s("slot_id") == slot.s("id") && it.s("status") in listOf("pending", "confirmed") }
-                    if (!venue.b("archived") && slot.s("status") == "open" && futureSlot) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (!activeBooking) TextButton(onClick = { editSlot = venue to slot }) { Text("Saati / ücreti düzenle") }
+                    Text("${slot.s("court")} · ${operatorTime(slot.l("starts_at"))} · ₺${formatTryMinor(slot.i("priceMinor"))} · ${appText(operatorSlotStatus(if (activeBooking && slot.s("status") == "open") "booked" else slot.s("status")))}", style = MaterialTheme.typography.bodySmall)
+                    val futureSlot = slot.l("starts_at") > kotlinx.datetime.Clock.System.now().toEpochMilliseconds()
+                    // A booked hour is closed by settling its reservation below, not from here.
+                    if (!venue.b("archived") && slot.s("status") == "open" && futureSlot && !activeBooking) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = { editSlot = venue to slot }) { Text("Saati / ücreti düzenle") }
                         TextButton(onClick = { action = OperatorAction("Saati kapat", "venue.slot.cancel", apiPayload("slotId" to slot.s("id"), "expectedVersion" to slot.i("version", 1)), field = null, destructive = true) }) { Text("Saati kapat", color = MColors.Rose) }
                     }
                     if (!venue.b("archived") && slot.s("status") == "cancelled" && futureSlot && !activeBooking) TextButton(onClick = {
@@ -305,6 +305,8 @@ fun VenueOperatorSheet(onDismiss: () -> Unit) {
                 venue.a("bookings").forEach { booking -> MSubCard {
                     Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("${booking.s("customerName")} · ₺${formatTryMinor(booking.i("amount_minor"))}")
+                        val bookedCourt = venue.a("slots").firstOrNull { it.s("id") == booking.s("slot_id") }?.s("court").orEmpty()
+                        Text(listOf(bookedCourt, operatorTime(booking.l("starts_at"))).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = MColors.Ink800)
                         Text("${operatorBookingStatus(booking.s("status"))} · ${operatorPaymentStatus(booking.s("payment_status"))}", style = MaterialTheme.typography.bodySmall)
                         val status = booking.s("status")
                         val paid = booking.s("payment_status") == "paid"
@@ -400,35 +402,22 @@ fun CreateVenueSheet(venue: JsonObject? = null, application: Boolean = false, on
         }
     }
     ActivitySheet(if (application) "Tesisini ekle" else if (venue == null) "Tesis ekle" else "Tesisi düzenle", if (application) "İşletmeci başvurusu · yönetici onayı gerekir" else "Tesisinin bilgilerini kaydet", onDismiss, Icons.Rounded.Stadium) {
-        VenueFormGroup("Tesis") {
-            VenueTextRow("Tesis adı", name, { name = it.take(100); pendingKey = null }, "Örn: Moda Sahil Arena", required = true)
-            VenueRowDivider()
-            VenueTextRow("Açıklama", description, { description = it.take(600); pendingKey = null }, "Zemin, aydınlatma, ulaşım…", singleLine = false)
-            VenueRowDivider()
-            VenueTextRow("Telefon", phone, { phone = it.take(30); pendingKey = null }, "05XX XXX XX XX", keyboard = VenueKeyboard.PHONE)
-        }
-        VenueFormGroup("Konum") {
-            VenueValueRow(Icons.Rounded.LocationCity, "İl ve ilçe", "$city · $area") { pickingRegion = true }
-            VenueRowDivider()
-            VenueTextRow("Açık adres", address, { address = it.take(300); pendingKey = null }, "Mahalle, cadde, sokak, kapı no", required = application, singleLine = false)
-            VenueRowDivider()
-            VenueValueRow(Icons.Rounded.PinDrop, "Harita konumu", if (point == null) "İşaretle" else "İşaretlendi", done = point != null) { pickingPoint = true }
-        }
-        VenueFormGroup("Saha ve fiyat") {
+        // Same fields as the other creation forms: what a venue needs first, the rest under "Diğer ayarlar".
+        MFloatingInputBox("Tesis adı", name, { name = it.take(100); pendingKey = null }, placeholder = "Örn: Moda Sahil Arena",
+            icon = Icons.Rounded.Stadium, badgeText = "Zorunlu")
+        VenueFormCard(Icons.Rounded.SportsSoccer, "Branşlar", badge = "Zorunlu") {
             VenueSportChips(sports, enabled = !saving,
                 onRemove = { removed -> sports = sports - removed; pendingKey = null },
                 onAdd = { added -> sport = added; if (added !in sports && sports.size < 20) { sports = sports + added; pendingKey = null } })
-            VenueRowDivider()
-            VenueTextRow("Saatlik ücret (₺)", hourlyPrice, { input -> hourlyPrice = input.filter(Char::isDigit).take(6); pendingKey = null }, "Örn: 1200", required = true, keyboard = VenueKeyboard.NUMBER)
-            VenueRowDivider()
-            VenueStepperRow("Saha sayısı", courts, 1..50, enabled = !saving) { courts = it; pendingKey = null }
-            VenueRowDivider()
-            VenueChoiceRow("Ücretsiz iptal", cancellation, (listOf(0, 6, 12, 24, 48, 72, 168) + cancellation).distinct().sorted(), { "$it saat önce" }) { cancellation = it; pendingKey = null }
-            VenueRowDivider()
-            VenueTextRow("Olanaklar", amenities, { amenities = it.take(1800); pendingKey = null }, "Duş, otopark, kafe…")
         }
-        VenueFormGroup("Fotoğraflar", trailing = "${photos.size}/4") {
-            LazyRow(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        MFloatingActionRow("İl ve ilçe", "$city · $area", Icons.Rounded.LocationCity, onClick = { pickingRegion = true })
+        MFloatingInputBox("Açık adres", address, { address = it.take(300); pendingKey = null }, placeholder = "Mahalle, cadde, sokak, kapı no",
+            icon = Icons.Rounded.Home, badgeText = if (application) "Zorunlu" else null, singleLine = false, minLines = 2, maxLines = 4)
+        MFloatingActionRow("Harita konumu", if (point == null) "İşaretle" else "İşaretlendi", Icons.Rounded.PinDrop, onClick = { pickingPoint = true })
+        MFloatingInputBox("Saatlik ücret (₺)", hourlyPrice, { input -> hourlyPrice = input.filter(Char::isDigit).take(6); pendingKey = null }, placeholder = "Örn: 1200",
+            icon = Icons.Rounded.Payments, badgeText = "Zorunlu", keyboardType = androidx.compose.ui.text.input.KeyboardType.Number)
+        VenueFormCard(Icons.Rounded.PhotoLibrary, "Fotoğraflar", badge = "${photos.size}/4") {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 itemsIndexed(photos) { index, item ->
                     Box(modifier = Modifier.size(74.dp).clip(RoundedCornerShape(12.dp))) {
                         when {
@@ -446,7 +435,7 @@ fun CreateVenueSheet(venue: JsonObject? = null, application: Boolean = false, on
                 }
                 if (photos.size < 4) item {
                     Column(
-                        Modifier.size(74.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFFF6F8FB))
+                        Modifier.size(74.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFFF8FAFC))
                             .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(12.dp))
                             .clickable(enabled = !saving && backend?.authenticated == true) { pickVenuePhoto() },
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
@@ -458,11 +447,35 @@ fun CreateVenueSheet(venue: JsonObject? = null, application: Boolean = false, on
                 }
             }
         }
-        VenueNote("İptal politikası mevcut rezervasyonların son tarihini değiştirmez. Aktif rezervasyon varken bölge, adres, branş ve saha sayısı değiştirilemez.")
+        // An existing venue opens with its details in view; a new one starts short.
+        MCollapsibleSection(Icons.Rounded.Tune, "Diğer ayarlar", initiallyExpanded = venue != null) {
+            MFloatingInputBox("Açıklama", description, { description = it.take(600); pendingKey = null }, placeholder = "Zemin, aydınlatma, ulaşım…",
+                icon = Icons.Rounded.EditNote, singleLine = false, minLines = 2, maxLines = 4)
+            MFloatingInputBox("Telefon", phone, { phone = it.take(30); pendingKey = null }, placeholder = "05XX XXX XX XX",
+                icon = Icons.Rounded.Phone, keyboardType = androidx.compose.ui.text.input.KeyboardType.Phone)
+            VenueStepperRow(Icons.Rounded.GridView, "Saha sayısı", courts, 1..50, enabled = !saving) { courts = it; pendingKey = null }
+            MFloatingDropdownBox("Ücretsiz iptal", cancellation, (listOf(0, 6, 12, 24, 48, 72, 168) + cancellation).distinct().sorted(), { "$it saat önce" },
+                { cancellation = it; pendingKey = null }, icon = Icons.Rounded.EventBusy)
+            MFloatingInputBox("Olanaklar", amenities, { amenities = it.take(1800); pendingKey = null }, placeholder = "Duş, otopark, kafe…",
+                icon = Icons.Rounded.LocalParking)
+        }
+        // This note is about reservations, which only an existing venue can have.
+        if (venue != null) VenueNote("İptal politikası mevcut rezervasyonların son tarihini değiştirmez. Aktif rezervasyon varken bölge, adres, branş ve saha sayısı değiştirilemez.")
         val cleanAmenities = amenities.split(',').map(String::trim).filter(String::isNotBlank).distinct()
         if (application) VenueNote("Başvurun yöneticilere gider. Onaylandığında tesisin yayınlanır; tesis yönetiminden gün, saat, süre ve ücret belirleyerek rezervasyona açabilirsin.")
         if (backend == null) Text("Önizleme formu · başvuru göndermek için canlı hesabın gerekir.", style = MaterialTheme.typography.bodySmall, color = MColors.Ink500)
         errorMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MColors.Rose) }
+        // An existing venue may keep a price of 0; a new one states its hourly price.
+        val minimumPrice = if (venue != null && !application) 0 else 1
+        val missing = when {
+            name.trim().length < 3 -> "Tesis adını yaz."
+            address.trim().length < 10 && (application || address.isNotBlank()) -> "Açık adresi en az 10 karakter olacak şekilde yaz."
+            application && point == null -> "Tesisin yerini haritada işaretle."
+            sports.isEmpty() -> "En az bir branş ekle."
+            (hourlyPriceValue ?: 0) !in minimumPrice..100000 -> "Saatlik ücreti gir."
+            else -> null
+        }
+        if (missing != null && !saving && backend?.authenticated == true) VenueNote(appText(missing))
         val tokenBalance = LocalTokenBalance.current
         val requestTokens = LocalRequestTokens.current
         val venueFee = venueApplicationFee()
@@ -527,8 +540,8 @@ fun CreateVenueSheet(venue: JsonObject? = null, application: Boolean = false, on
                     }
                 }
             },
-            enabled = !saving && backend?.authenticated == true && (needsTokens || name.trim().length >= 3 && city.trim().length >= 2 && area.trim().length >= 2 &&
-                (address.trim().length >= 10 || !application && address.isBlank()) && sports.isNotEmpty() && (hourlyPriceValue ?: 0) in 1..100000 && cleanAmenities.size <= 30 && cleanAmenities.all { it.length <= 60 })
+            enabled = !saving && backend?.authenticated == true && (needsTokens || missing == null && city.trim().length >= 2 && area.trim().length >= 2 &&
+                cleanAmenities.size <= 30 && cleanAmenities.all { it.length <= 60 })
         )
     }
     if (pickingRegion) {
@@ -549,7 +562,7 @@ private fun VenueScheduleSheet(venue: JsonObject, onDismiss: () -> Unit) {
     var days by remember { mutableIntStateOf(14) }; var duration by remember { mutableIntStateOf(60) }
     var perDay by remember { mutableIntStateOf(3) }; var court by remember { mutableStateOf("Saha 1") }
     var price by remember { mutableStateOf("") }; var weekdays by remember { mutableStateOf(setOf(1,2,3,4,5,6,7)) }
-    val command = rememberBackendAction()
+    val submit = rememberVenueFormSubmit(onDismiss)
     ActivitySheet("Haftalık müsaitlik planı", venue.s("name"), onDismiss, Icons.Rounded.CalendarMonth) {
         EventDateTimeField(date,hour,minute) { d,h,m -> date=d;hour=h;minute=m }
         MFloatingInputBox("Saha / Kort Adı", court, { court = it.take(60) }, placeholder = "Örn: Saha 1, Merkez Kort", icon = Icons.Rounded.Stadium)
@@ -577,8 +590,9 @@ private fun VenueScheduleSheet(venue: JsonObject, onDismiss: () -> Unit) {
         Text("Seçtiğin günlerde başlangıç saatinden itibaren ardışık saatler açılır. Plan en fazla 120 saat içerebilir. Tek çakışma varsa hiçbir saat eklenmez; mevcut rezervasyonlar korunur.",style=MaterialTheme.typography.bodySmall, color = MColors.Ink600)
         val amount=venuePriceMinor(price)
         val count=(0 until days).count { offset -> kotlinx.datetime.LocalDate.fromEpochDays(date.toEpochDays()+offset).dayOfWeek.ordinal+1 in weekdays }*perDay
-        MButton("$count müsait saat oluştur",{command("venue.slot.bulk.create",apiPayload("venueId" to venue.s("id"),"court" to court.trim(),"startsAtEpochMillis" to eventStartMillis(date,hour,minute),"days" to days,"weekdays" to weekdays.sorted(),"slotsPerDay" to perDay,"durationMin" to duration,"priceMinor" to amount));onDismiss()},
-            enabled=amount!=null&&court.trim().isNotEmpty()&&count in 1..120&&hour*60+minute+perDay*duration<=1440&&eventStartMillis(date,hour,minute)>kotlinx.datetime.Clock.System.now().toEpochMilliseconds()+60000)
+        submit.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MColors.Rose) }
+        MButton(if (submit.saving) "Kaydediliyor…" else "$count müsait saat oluştur",{submit("venue.slot.bulk.create",apiPayload("venueId" to venue.s("id"),"court" to court.trim(),"startsAtEpochMillis" to eventStartMillis(date,hour,minute),"days" to days,"weekdays" to weekdays.sorted(),"slotsPerDay" to perDay,"durationMin" to duration,"priceMinor" to amount))},
+            enabled=!submit.saving&&amount!=null&&court.trim().isNotEmpty()&&count in 1..120&&hour*60+minute+perDay*duration<=1440&&eventStartMillis(date,hour,minute)>kotlinx.datetime.Clock.System.now().toEpochMilliseconds()+60000)
     }
 }
 
@@ -586,23 +600,65 @@ private fun VenueScheduleSheet(venue: JsonObject, onDismiss: () -> Unit) {
 private fun CreateVenueSlotSheet(venue: JsonObject, slot: JsonObject? = null, onDismiss: () -> Unit) {
     val originalStart = remember { slot?.l("starts_at")?.let { kotlinx.datetime.Instant.fromEpochMilliseconds(it).toLocalDateTime(TimeZone.of("Europe/Istanbul")) } }
     var court by remember { mutableStateOf(slot?.s("court") ?: "Saha 1") }
-    var date by remember { mutableStateOf(originalStart?.date ?: todayDate()) }
+    // A new hour starts at 20:00 today, or tomorrow once that has passed, so the form never opens on a past time.
+    val eveningPassed = remember { eventStartMillis(todayDate(), 20, 0) <= kotlinx.datetime.Clock.System.now().toEpochMilliseconds() + 60000 }
+    var date by remember { mutableStateOf(originalStart?.date ?: if (eveningPassed) kotlinx.datetime.LocalDate.fromEpochDays(todayDate().toEpochDays() + 1) else todayDate()) }
     var hour by remember { mutableIntStateOf(originalStart?.hour ?: 20) }
     var minute by remember { mutableIntStateOf(originalStart?.minute ?: 0) }
     var duration by remember { mutableIntStateOf(slot?.i("durationMin", 60) ?: 60) }
     var price by remember { mutableStateOf(slot?.i("priceMinor")?.let(::formatTryMinor).orEmpty()) }
-    val command = rememberBackendAction()
+    val submit = rememberVenueFormSubmit(onDismiss)
     ActivitySheet(if (slot == null) "Müsait saat ekle" else "Saati / ücreti düzenle", venue.s("name"), onDismiss, Icons.Rounded.Schedule) {
         MFloatingInputBox("Saha / Kort Adı", court, { court = it.take(60) }, placeholder = "Örn: Saha 1, Merkez Kort", icon = Icons.Rounded.Stadium)
         EventDateTimeField(date, hour, minute) { d, h, m -> date = d; hour = h; minute = m }
         MFloatingDropdownBox("Süre", duration, (listOf(15, 30, 60, 90, 120, 180, 240) + duration).distinct().sorted(), { "$it dakika" }, { duration = it }, icon = Icons.Rounded.Schedule)
         MFloatingInputBox("Toplam Saha Bedeli (₺)", price, { price = it.filter { char -> char.isDigit() || char == ',' || char == '.' }.take(10) }, placeholder = "Örn: 1200 veya 1200,50", icon = Icons.Rounded.Payments)
         val priceMinor = venuePriceMinor(price)
-        MButton(if (slot == null) "Saati aç" else "Değişiklikleri kaydet", {
+        val startsInFuture = eventStartMillis(date, hour, minute) > kotlinx.datetime.Clock.System.now().toEpochMilliseconds() + 60000
+        if (!startsInFuture) Text("En az bir dakika ileride bir tarih ve saat seç.", style = MaterialTheme.typography.bodySmall, color = MColors.Rose)
+        submit.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MColors.Rose) }
+        MButton(if (submit.saving) "Kaydediliyor…" else if (slot == null) "Saati aç" else "Değişiklikleri kaydet", {
             val fields = apiPayload("court" to court, "startsAtEpochMillis" to eventStartMillis(date, hour, minute), "durationMin" to duration, "priceMinor" to priceMinor)
-            command(if (slot == null) "venue.slot.create" else "venue.slot.update", JsonObject(fields + if (slot == null) apiPayload("venueId" to venue.s("id")) else apiPayload("slotId" to slot.s("id"), "expectedVersion" to slot.i("version", 1))))
-            onDismiss()
-        }, enabled = court.trim().isNotEmpty() && priceMinor != null && eventStartMillis(date, hour, minute) > kotlinx.datetime.Clock.System.now().toEpochMilliseconds() + 60000)
+            submit(if (slot == null) "venue.slot.create" else "venue.slot.update", JsonObject(fields + if (slot == null) apiPayload("venueId" to venue.s("id")) else apiPayload("slotId" to slot.s("id"), "expectedVersion" to slot.i("version", 1))))
+        }, enabled = !submit.saving && court.trim().isNotEmpty() && priceMinor != null && eventStartMillis(date, hour, minute) > kotlinx.datetime.Clock.System.now().toEpochMilliseconds() + 60000)
+    }
+}
+
+/**
+ * Sends a venue form and closes it only once the server accepted it. A refusal (an overlapping hour, a full court)
+ * stays on the form with everything that was typed, instead of closing it and leaving a toast behind.
+ */
+private class VenueFormSubmit(val saving: Boolean, val error: String?, private val send: (String, JsonObject) -> Unit) {
+    operator fun invoke(operation: String, payload: JsonObject) = send(operation, payload)
+}
+
+@Composable
+private fun rememberVenueFormSubmit(onDone: () -> Unit): VenueFormSubmit {
+    val backend = LocalBackendRepository.current
+    val toast = LocalToastNotifier.current
+    val scope = rememberCoroutineScope()
+    var saving by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    // One key per form content: a retry after a lost reply repeats the same request instead of adding the hours twice.
+    var attempt by remember { mutableStateOf<Pair<JsonObject, String>?>(null) }
+    return VenueFormSubmit(saving, error) { operation, payload ->
+        val repository = backend
+        if (saving || repository == null) return@VenueFormSubmit
+        saving = true; error = null
+        scope.launch {
+            try {
+                val key = attempt?.takeIf { it.first == payload }?.second ?: repository.requestKey("venue-slot").also { attempt = payload to it }
+                repository.command(operation, payload, key)
+                toast?.invoke("İşlem tamamlandı", "✓")
+                onDone()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                error = failure.safeOperatorMessage("İşlem tamamlanamadı.")
+            } finally {
+                saving = false
+            }
+        }
     }
 }
 
@@ -632,127 +688,48 @@ internal fun buildLegalPublishPayload(kind: String, version: String, url: String
     return apiPayload("kind" to cleanKind, "version" to cleanVersion, "url" to cleanUrl)
 }
 
-// ── Tesis formu: tek tip gruplu satırlar ─────────────────────────────────────
+// ── Tesis formu: diğer oluşturma formlarıyla aynı kartlar ────────────────────
 
-private enum class VenueKeyboard { TEXT, PHONE, NUMBER }
-
+/** A form card with the header of [MFloatingInputBox], for content that is not a text field. */
 @Composable
-private fun VenueFormGroup(title: String, trailing: String? = null, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(title, Modifier.weight(1f), fontSize = 12.sp, letterSpacing = .3.sp, fontWeight = FontWeight.SemiBold, color = MColors.Ink500)
-            if (trailing != null) Text(trailing, fontSize = 11.5.sp, color = MColors.Ink400)
-        }
-        Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = Color.White, border = BorderStroke(1.dp, MColors.Line)) {
-            Column(content = content)
-        }
-    }
-}
-
-@Composable
-private fun VenueRowDivider() {
-    Box(Modifier.fillMaxWidth().padding(start = 14.dp).height(1.dp).background(MColors.LineSoft))
-}
-
-@Composable
-private fun VenueTextRow(
-    label: String,
-    value: String,
-    onValueChange: (String) -> Unit,
-    placeholder: String,
-    required: Boolean = false,
-    singleLine: Boolean = true,
-    keyboard: VenueKeyboard = VenueKeyboard.TEXT
-) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(label, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = MColors.Ink500)
-            if (required) Text("*", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MColors.BrandDeep)
-        }
-        androidx.compose.foundation.text.BasicTextField(
-            value = value,
-            onValueChange = onValueChange,
-            singleLine = singleLine,
-            maxLines = if (singleLine) 1 else 4,
-            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 15.sp, lineHeight = 20.sp, color = MColors.Ink900),
-            cursorBrush = androidx.compose.ui.graphics.SolidColor(MColors.BrandDeep),
-            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = when (keyboard) {
-                VenueKeyboard.PHONE -> androidx.compose.ui.text.input.KeyboardType.Phone
-                VenueKeyboard.NUMBER -> androidx.compose.ui.text.input.KeyboardType.Number
-                VenueKeyboard.TEXT -> androidx.compose.ui.text.input.KeyboardType.Text
-            }),
-            modifier = Modifier.fillMaxWidth(),
-            decorationBox = { inner ->
-                Box(Modifier.fillMaxWidth().heightIn(min = 22.dp), contentAlignment = Alignment.CenterStart) {
-                    if (value.isEmpty()) Text(placeholder, fontSize = 15.sp, lineHeight = 20.sp, color = MColors.Ink400, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    inner()
+private fun VenueFormCard(icon: ImageVector, label: String, badge: String? = null, content: @Composable ColumnScope.() -> Unit) {
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = Color.White, shadowElevation = 1.dp, border = BorderStroke(1.dp, Color(0xFFE2E8F0))) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.size(26.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFFF1F5F9)), contentAlignment = Alignment.Center) {
+                    Icon(icon, null, Modifier.size(15.dp), tint = MColors.Ink700)
+                }
+                Text(label, Modifier.weight(1f), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MColors.Ink900)
+                if (badge != null) Box(Modifier.clip(RoundedCornerShape(10.dp)).background(MColors.BrandTint).padding(horizontal = 7.dp, vertical = 3.dp)) {
+                    Text(badge, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MColors.BrandDeep)
                 }
             }
-        )
-    }
-}
-
-@Composable
-private fun VenueValueRow(icon: ImageVector, label: String, value: String, done: Boolean = false, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 52.dp).padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Icon(icon, null, Modifier.size(18.dp), tint = MColors.Ink500)
-        Text(label, Modifier.weight(1f), fontSize = 14.sp, color = MColors.Ink900, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (done) Icon(Icons.Rounded.CheckCircle, null, Modifier.size(15.dp), tint = MColors.Mint)
-        Text(value, Modifier.widthIn(max = 180.dp), fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-            color = if (done) MColors.Ink800 else MColors.BrandDeep, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Icon(Icons.Rounded.ChevronRight, null, Modifier.size(18.dp), tint = MColors.Ink400)
-    }
-}
-
-@Composable
-private fun VenueStepperRow(label: String, value: Int, range: IntRange, enabled: Boolean, onChange: (Int) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 14.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(label, Modifier.weight(1f), fontSize = 14.sp, color = MColors.Ink900)
-        Row(
-            Modifier.clip(RoundedCornerShape(10.dp)).background(Color(0xFFF3F5F9)),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            val canDec = enabled && value > range.first
-            val canInc = enabled && value < range.last
-            Box(Modifier.size(34.dp).clickable(enabled = canDec) { onChange(value - 1) }, contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.Remove, appText("Azalt"), Modifier.size(16.dp), tint = if (canDec) MColors.Ink800 else MColors.Ink400.copy(alpha = .5f))
-            }
-            Text("$value", Modifier.widthIn(min = 28.dp), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = MColors.Ink900,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-            Box(Modifier.size(34.dp).clickable(enabled = canInc) { onChange(value + 1) }, contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.Add, appText("Artır"), Modifier.size(16.dp), tint = if (canInc) MColors.Ink800 else MColors.Ink400.copy(alpha = .5f))
-            }
+            content()
         }
     }
 }
 
+/** A number chosen with − and +, in the look of [MFloatingActionRow]. */
 @Composable
-private fun <T> VenueChoiceRow(label: String, value: T, options: List<T>, optionLabel: (T) -> String, onSelect: (T) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        Row(
-            Modifier.fillMaxWidth().clickable { open = true }.heightIn(min = 52.dp).padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text(label, Modifier.weight(1f), fontSize = 14.sp, color = MColors.Ink900)
-            Text(optionLabel(value), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = MColors.Ink800)
-            Icon(Icons.Rounded.UnfoldMore, null, Modifier.size(17.dp), tint = MColors.Ink400)
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = Color.White, shape = RoundedCornerShape(14.dp),
-            modifier = Modifier.align(Alignment.CenterEnd)) {
-            options.forEach { option ->
-                DropdownMenuItem(
-                    text = { Text(optionLabel(option), fontSize = 14.sp, fontWeight = if (option == value) FontWeight.Bold else FontWeight.Normal,
-                        color = if (option == value) MColors.BrandDeep else MColors.Ink900) },
-                    trailingIcon = if (option == value) { { Icon(Icons.Rounded.Check, null, Modifier.size(16.dp), tint = MColors.BrandDeep) } } else null,
-                    onClick = { open = false; onSelect(option) }
-                )
+private fun VenueStepperRow(icon: ImageVector, label: String, value: Int, range: IntRange, enabled: Boolean, onChange: (Int) -> Unit) {
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp), color = Color.White, shadowElevation = 1.dp, border = BorderStroke(1.dp, Color(0xFFE2E8F0))) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            Box(
+                Modifier.size(28.dp).clip(RoundedCornerShape(9.dp)).background(Color(0xFFFFF3EC)).border(1.dp, MColors.Brand.copy(alpha = 0.2f), RoundedCornerShape(9.dp)),
+                contentAlignment = Alignment.Center
+            ) { Icon(icon, null, Modifier.size(15.dp), tint = MColors.BrandDeep) }
+            Text(label, Modifier.weight(1f), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MColors.Ink900, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(Modifier.clip(RoundedCornerShape(10.dp)).background(Color(0xFFF1F5F9)), verticalAlignment = Alignment.CenterVertically) {
+                val canDec = enabled && value > range.first
+                val canInc = enabled && value < range.last
+                Box(Modifier.size(34.dp).clickable(enabled = canDec) { onChange(value - 1) }, contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.Remove, appText("Azalt"), Modifier.size(16.dp), tint = if (canDec) MColors.Ink800 else MColors.Ink400.copy(alpha = .5f))
+                }
+                UserText("$value", Modifier.widthIn(min = 28.dp), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MColors.Ink900,
+                    style = LocalTextStyle.current.copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center))
+                Box(Modifier.size(34.dp).clickable(enabled = canInc) { onChange(value + 1) }, contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.Add, appText("Artır"), Modifier.size(16.dp), tint = if (canInc) MColors.Ink800 else MColors.Ink400.copy(alpha = .5f))
+                }
             }
         }
     }
@@ -762,7 +739,7 @@ private fun <T> VenueChoiceRow(label: String, value: T, options: List<T>, option
 @Composable
 private fun VenueSportChips(sports: List<Sport>, enabled: Boolean, onRemove: (Sport) -> Unit, onAdd: (Sport) -> Unit) {
     var picking by remember { mutableStateOf(false) }
-    FlowRow(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         sports.forEach { sport ->
             Row(
                 Modifier.height(32.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFFF3F5F9))
@@ -794,6 +771,12 @@ private fun VenueNote(text: String) {
     }
 }
 
+/** Day and hour of a slot as the venue reads it: 08.12.2026 20:00. */
+private fun operatorTime(millis: Long): String {
+    if (millis <= 0) return ""
+    val time = kotlinx.datetime.Instant.fromEpochMilliseconds(millis).toLocalDateTime(EventTimeZone)
+    return "${eventDateLabel(time.date)} ${time.hour.toString().padStart(2, '0')}:${time.minute.toString().padStart(2, '0')}"
+}
 private fun operatorSlotStatus(status: String) = when (status) {
     "open" -> "Açık"; "booked", "reserved", "held" -> "Rezerve"; "cancelled" -> "Kapalı"; else -> status
 }

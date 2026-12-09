@@ -46,7 +46,7 @@ import com.matchora.app.ui.theme.MColors
 import com.matchora.app.ui.theme.MGradients
 import kotlinx.coroutines.delay
 
-enum class AuthStage { LOGIN_OPTIONS, PHONE_INPUT, PHONE_OTP, PASSPORT_SETUP, LEGAL_REVIEW }
+enum class AuthStage { LOGIN_OPTIONS, PHONE_INPUT, PHONE_OTP, EMAIL_INPUT, EMAIL_OTP, PASSPORT_SETUP, LEGAL_REVIEW }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -65,6 +65,8 @@ fun AuthAndOnboardingSheet(
     val scope = rememberCoroutineScope()
     val backendConfig = if (backend != null) backend.configurations.collectAsState().value else null
     val legalRequired = backendConfig?.b("requiresAcceptance") == true
+    // The server offers e-mail sign-in only once its code mails can be delivered.
+    val emailSignIn = backendConfig?.o("auth")?.b("email") == true
     var legalAccepted by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var authError by remember { mutableStateOf<String?>(null) }
@@ -73,6 +75,8 @@ fun AuthAndOnboardingSheet(
     var selectedCountry by remember { mutableStateOf(defaultPhoneCountry) }
     var phone by remember { mutableStateOf("") }
     var sentPhone by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf("") }
+    var sentEmail by remember { mutableStateOf("") }
     var challengeId by remember { mutableStateOf("") }
     var resendSeconds by remember { mutableIntStateOf(0) }
     LaunchedEffect(resendSeconds) { if (resendSeconds > 0) { delay(1000); resendSeconds-- } }
@@ -217,6 +221,26 @@ fun AuthAndOnboardingSheet(
             finally { busy = false }
         }
     }
+    fun sendEmailCode() {
+        if (busy || externallyBusy) return
+        val normalized = normalizeSignInEmail(email) ?: return
+        if (sentEmail == normalized && resendSeconds > 0) return
+        if (backend == null) { authError = "Giriş servisi henüz bağlanmadı."; return }
+        scope.launch {
+            busy = true; authError = null; otpError = null
+            try {
+                val response = backend.startEmailOtp(normalized)
+                sentEmail = normalized
+                challengeId = response.s("challengeId")
+                resendSeconds = response.i("resendAfterSeconds", 60)
+                code = ""
+                provider = "E-posta"
+                stage = AuthStage.EMAIL_OTP
+            } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+            catch (error: Exception) { authError = error.message }
+            finally { busy = false }
+        }
+    }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -261,6 +285,7 @@ fun AuthAndOnboardingSheet(
                 }
                 AuthStage.LOGIN_OPTIONS -> LoginOptionsView(
                     { enter("Apple") }, { enter("Google") }, { authError = null; stage = AuthStage.PHONE_INPUT },
+                    if (emailSignIn) ({ authError = null; stage = AuthStage.EMAIL_INPUT }) else null,
                     { onContinueAsGuest() }, onDismiss, busy = busy || externallyBusy)
                 AuthStage.PHONE_INPUT -> PhoneInputView(
                     selectedCountry = selectedCountry,
@@ -297,6 +322,30 @@ fun AuthAndOnboardingSheet(
                             finally { busy = false }
                         }
                     }, busy = busy || externallyBusy, resendSeconds = resendSeconds, onResend = ::sendPhoneCode)
+                AuthStage.EMAIL_INPUT -> EmailInputView(
+                    email = email,
+                    onChange = { email = it; authError = null },
+                    onBack = { stage = AuthStage.LOGIN_OPTIONS; authError = null },
+                    onSend = ::sendEmailCode,
+                    busy = busy || externallyBusy,
+                    cooldown = if (normalizeSignInEmail(email) == sentEmail) resendSeconds else 0
+                )
+                AuthStage.EMAIL_OTP -> PhoneOtpView(sentEmail, code, otpError,
+                    { code = it; otpError = null }, { stage = AuthStage.EMAIL_INPUT; authError = null }, {
+                        if (!busy && !externallyBusy && backend != null) scope.launch {
+                            busy = true; authError = null
+                            try {
+                                backend.verifyEmailOtp(challengeId, sentEmail, code)
+                                draft = draft.copy(email = sentEmail)
+                                continueToPassport()
+                            }
+                            catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+                            catch (error: Exception) { otpError = error.message }
+                            finally { busy = false }
+                        }
+                    }, busy = busy || externallyBusy, resendSeconds = resendSeconds, onResend = ::sendEmailCode,
+                    title = "E-postanı doğrula", hint = "E-postana gelen doğrulama kodunu gir. Gelmediyse gereksiz (spam) klasörüne bak.",
+                    label = "Doğrulama kodu")
                 AuthStage.PASSPORT_SETUP -> PassportSetupView(draft, { draft = it }, photo, { photo = it },
                     section, { section = it }, provider, { stage = AuthStage.LOGIN_OPTIONS },
                     legalRequired = legalRequired, legalAccepted = legalAccepted, onLegalAccepted = { legalAccepted = it }, phoneLocked = backend != null, busy = busy || externallyBusy, onSave = {
@@ -316,7 +365,7 @@ fun AuthAndOnboardingSheet(
 
 @Composable
 private fun LoginOptionsView(onSelectApple: () -> Unit, onSelectGoogle: () -> Unit,
-    onSelectPhone: () -> Unit, onContinueAsGuest: () -> Unit, onDismiss: () -> Unit, busy: Boolean) {
+    onSelectPhone: () -> Unit, onSelectEmail: (() -> Unit)?, onContinueAsGuest: () -> Unit, onDismiss: () -> Unit, busy: Boolean) {
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding()
         .padding(horizontal = 22.dp).padding(bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         AuthHeader("Matchora’ya Giriş", "Sporcu pasaportunla sahadaki yerini al.", onDismiss)
@@ -325,6 +374,9 @@ private fun LoginOptionsView(onSelectApple: () -> Unit, onSelectGoogle: () -> Un
             ProviderButton("Google ile devam et", onSelectGoogle, Color.White, MColors.Ink900, enabled = !busy) { GoogleLogoIcon(Modifier.size(19.dp)) }
             ProviderButton("Telefon ile devam et", onSelectPhone, Color.White, MColors.Ink900, enabled = !busy) {
                 Icon(Icons.Rounded.PhoneAndroid, null, Modifier.size(20.dp), tint = MColors.BrandDeep)
+            }
+            if (onSelectEmail != null) ProviderButton("E-posta ile devam et", onSelectEmail, Color.White, MColors.Ink900, enabled = !busy) {
+                Icon(Icons.Rounded.Email, null, Modifier.size(20.dp), tint = MColors.BrandDeep)
             }
         }
         OutlinedButton(
@@ -515,12 +567,30 @@ private fun PhoneInputView(
 }
 
 @Composable
-private fun PhoneOtpView(phone: String, code: String, error: String?, onCode: (String) -> Unit, onBack: () -> Unit,
-    onVerify: () -> Unit, busy: Boolean, resendSeconds: Int, onResend: () -> Unit) {
+private fun EmailInputView(email: String, onChange: (String) -> Unit, onBack: () -> Unit, onSend: () -> Unit, busy: Boolean, cooldown: Int) {
+    val isEmailValid = normalizeSignInEmail(email) != null
     Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(22.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        AuthHeader("Numaranı doğrula", phone, onBack)
-        Text("SMS ile gelen altı haneli doğrulama kodunu gir.", style = MaterialTheme.typography.bodySmall, color = MColors.Ink600)
-        OutlinedTextField(code, { onCode(it.filter(Char::isDigit).take(6)) }, label = { Text("6 haneli SMS kodu") },
+        AuthHeader("E-posta ile devam et", "Şifresiz e-posta koduyla giriş veya kayıt.", onBack)
+        OutlinedTextField(email, { onChange(it.filterNot(Char::isWhitespace).take(254)) }, label = { Text("E-posta adresin") },
+            placeholder = { UserText("ad@example.com", color = MColors.Ink500) },
+            leadingIcon = { Icon(Icons.Rounded.Email, null, Modifier.size(20.dp), tint = MColors.BrandDeep) },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+            enabled = !busy, singleLine = true, colors = premiumTextFieldColors(), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth())
+        Text("Adresine tek kullanımlık bir doğrulama kodu göndereceğiz. Hesabın varsa doğrudan giriş yaparsın; yoksa sporcu pasaportunu oluşturursun.", style = MaterialTheme.typography.bodySmall, color = MColors.Ink600)
+        MButton(if (cooldown > 0) "Yeni kod için $cooldown sn bekle" else "Doğrulama kodu gönder", onSend, enabled = !busy && cooldown == 0 && isEmailValid, icon = Icons.Rounded.Email)
+    }
+}
+
+/** The code step of the phone sign-in; the e-mail sign-in passes its own texts. */
+@Composable
+private fun PhoneOtpView(phone: String, code: String, error: String?, onCode: (String) -> Unit, onBack: () -> Unit,
+    onVerify: () -> Unit, busy: Boolean, resendSeconds: Int, onResend: () -> Unit,
+    title: String = "Numaranı doğrula", hint: String = "SMS ile gelen altı haneli doğrulama kodunu gir.",
+    label: String = "6 haneli SMS kodu") {
+    Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(22.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        AuthHeader(title, phone, onBack)
+        Text(hint, style = MaterialTheme.typography.bodySmall, color = MColors.Ink600)
+        OutlinedTextField(code, { onCode(it.filter(Char::isDigit).take(6)) }, label = { Text(label) },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), isError = error != null,
             enabled = !busy, singleLine = true, colors = premiumTextFieldColors(), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth())
         error?.let { Text(it, color = MColors.Rose, style = MaterialTheme.typography.bodySmall) }

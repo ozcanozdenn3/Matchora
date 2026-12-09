@@ -187,6 +187,8 @@ fun PlayNowModalSheet(
     initialNetworkScope: EventNetworkScope = EventNetworkScope.CITY,
     initialVenue: String = "",
     initialTime: String? = null,
+    initialDate: LocalDate? = null,
+    initialPoint: EventGeoPoint? = null,
     newEventId: () -> String = { "draft_${Random.nextLong().toString(16)}" },
     onRequestTokens: () -> Unit = {},
     draftOwnerKey: String = "preview",
@@ -196,11 +198,12 @@ fun PlayNowModalSheet(
     val backend = LocalBackendRepository.current
     val notifyToast = LocalToastNotifier.current
     val draftStore = remember(draftOwnerKey) { ListingDraftStore(draftOwnerKey) }
-    val restored = remember(draftOwnerKey) { draftStore.restore() ?: apiPayload() }
+    val restored = remember(draftOwnerKey) { draftStore.restore()?.takeIf { initialVenue.isBlank() } ?: apiPayload() }
     val scope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
     val languageTag = LocalAppLanguage.current.tag
     var publishing by remember(draftOwnerKey) { mutableStateOf(false) }
+    var publicationPending by remember(draftOwnerKey) { mutableStateOf(draftStore.hasPublicationAttempt) }
     var draftFinished by remember(draftOwnerKey) { mutableStateOf(false) }
     var showDraftClose by remember(draftOwnerKey) { mutableStateOf(false) }
 
@@ -263,13 +266,10 @@ fun PlayNowModalSheet(
     var adNetworkScope by remember(draftOwnerKey) { mutableStateOf(draftEnum(restored.s("networkScope"), initialNetworkScope)) }
     var adCommunityId by remember(draftOwnerKey) { mutableStateOf(restored.s("communityId").ifBlank { null }) }
     var adNetworkName by remember(draftOwnerKey) { mutableStateOf(restored.s("networkName")) }
-    var adCalendarDate by remember(draftOwnerKey) { mutableStateOf(runCatching { LocalDate.parse(restored.s("date")) }.getOrElse { LocalDate.fromEpochDays(todayDate().toEpochDays() + 1) }) }
-    val initialAutoPoint = remember(draftOwnerKey) {
-        val gpsMatch = deviceLocation?.takeIf { it.matchesSelectedRegion(currentCity, currentArea) }
-        gpsMatch?.let { EventGeoPoint(it.latitude, it.longitude) }
-            ?: regionCenter?.let { EventGeoPoint(it.latitude, it.longitude) }
-            ?: cityMapCenter(currentCity)
-    }
+    var adCalendarDate by remember(draftOwnerKey) { mutableStateOf(runCatching { LocalDate.parse(restored.s("date")) }.getOrElse { initialDate ?: LocalDate.fromEpochDays(todayDate().toEpochDays() + 1) }) }
+    // The meeting point is only what the organiser confirmed on the map (or the booked venue's own pin).
+    // Nothing is filled in silently: a phone position or a city centre is not where the match is played.
+    val initialAutoPoint = remember(draftOwnerKey) { initialPoint?.takeIf { validMapCoordinate(it.latitude, it.longitude) } }
     var adPoint by remember(draftOwnerKey) {
         mutableStateOf(
             (restored["point"] as? JsonObject)?.let { point ->
@@ -364,7 +364,11 @@ fun PlayNowModalSheet(
         if (target <= adStep) { adStep = target; adFormError = null; return }
         val error = stepError(target - 1)
         if (error == null) { adStep = target; adFormError = null }
-        else { adStep = error.first; adFormError = error.second }
+        else {
+            adStep = error.first; adFormError = error.second
+            val gaming = adSport.isESport || adSport == Sport.CHESS || adSport == Sport.CUSTOM && customIsGaming
+            if (error.first == 1 && adPoint == null && !gaming) { adVenueBeforeMapPick = adVenue; showAdMap = true }
+        }
     }
 
     var locationError by remember { mutableStateOf<String?>(null) }
@@ -383,7 +387,7 @@ fun PlayNowModalSheet(
     }
     val origin = deviceLocation?.takeIf { it.matchesSelectedRegion(currentCity, currentArea) } ?: regionCenter
     fun effectiveDistanceKm(event: SportEvent): Float? =
-        origin?.let { ref -> event.approximateLocation?.let { pt -> approximateDistanceKm(ref, pt.latitude, pt.longitude) } }
+        origin?.let { ref -> event.mapLocation?.let { pt -> approximateDistanceKm(ref, pt.latitude, pt.longitude) } }
             ?: event.distanceKm
     val filteredEvents = remember(backendMode, currentCity, currentArea, origin, allEvents, searchCategory, selectedSport, selectedMode, verifiedOnly, maxDistanceKm, customDate, customClock) {
         val selectedClock = customClock?.let { (h, m) -> h * 60 + m }
@@ -1033,9 +1037,19 @@ fun PlayNowModalSheet(
                                     )
                                 }
 
+                                MFloatingActionRow(
+                                    label = "Harita Konumu",
+                                    valueText = if (adPoint == null) "Haritadan Seç" else "Konum Hazır · Değiştir",
+                                    icon = if (adPoint == null) Icons.Rounded.AddLocationAlt else Icons.Rounded.WhereToVote,
+                                    onClick = {
+                                        adVenueBeforeMapPick = adVenue
+                                        showAdMap = true
+                                    }
+                                )
+
                                 ExpandableListingSectionToggle(
-                                    title = "Bölge, harita konumu ve format",
-                                    summary = "$adCity · $adLocation · ${appUiText(adFormat, languageTag)} · ${appUiText(if (adPoint != null) "Harita hazır" else "Konum seç", languageTag)}",
+                                    title = "Bölge ve format",
+                                    summary = "$adCity · $adLocation · ${appUiText(adFormat, languageTag)}",
                                     expanded = showStep2Advanced,
                                     icon = Icons.Rounded.Tune,
                                     onClick = { showStep2Advanced = !showStep2Advanced }
@@ -1047,16 +1061,6 @@ fun PlayNowModalSheet(
                                         valueText = "$adCity · $adLocation",
                                         icon = Icons.Rounded.LocationCity,
                                         onClick = { showAdRegion = true }
-                                    )
-
-                                    MFloatingActionRow(
-                                        label = "Harita Konumu",
-                                        valueText = if (adPoint == null) "Haritadan Seç" else "Konum Hazır · Değiştir",
-                                        icon = if (adPoint == null) Icons.Rounded.AddLocationAlt else Icons.Rounded.WhereToVote,
-                                        onClick = {
-                                            adVenueBeforeMapPick = adVenue
-                                            showAdMap = true
-                                        }
                                     )
 
                                     MFloatingDropdownBox(
@@ -1071,7 +1075,7 @@ fun PlayNowModalSheet(
                                     if (listingIntent != ListingIntent.FIND_PLAYERS) {
                                         MFloatingInputBox(
                                             label = "Aranan Pozisyon / Rol (İsteğe Bağlı)",
-                                            value = adPosition,
+                                            value = if (adPositionCustomized) adPosition else "",
                                             onValueChange = { adPosition = it; adPositionCustomized = true; adFormError = null },
                                             placeholder = "İstediğin pozisyonu veya rolü yaz",
                                             icon = Icons.Rounded.PersonSearch,
@@ -1246,11 +1250,13 @@ fun PlayNowModalSheet(
                         if (adStep < 2) MButton("Devam et", { selectStep(adStep + 1) }, enabled = !publishing, modifier = Modifier.weight(1f))
                     }
                 }
-                if (adStep == 2 || (draftStore.hasPublicationAttempt && backend != null)) {
+                if (adStep == 2 || (publicationPending && backend != null)) {
                 // A previous publication can be checked from every draft step, even with an expired date.
                 item {
+                    // What the server takes: the listing fee, plus the emergency call when it is switched on.
+                    val listingCost = listingFee() + if (listingIntent == ListingIntent.FIND_PLAYERS && urgentPlayerFill) emergencyCallFee() else 0
                     MButton(
-                        text = if (publishing) "Yayın durumu kontrol ediliyor…" else if (draftStore.hasPublicationAttempt && backend != null) "Yayın durumunu kontrol et" else if (tokenBalance < 10) "Token yükle · 10 TKN gerekli" else "İlanı yayınla · 10 TKN",
+                        text = if (publishing) "Yayın durumu kontrol ediliyor…" else if (publicationPending && backend != null) "Yayın durumunu kontrol et" else if (tokenBalance < listingCost) "Token yükle · $listingCost TKN gerekli" else "İlanı yayınla · $listingCost TKN",
                         enabled = !publishing,
                         onClick = {
                             if (publishing) return@MButton
@@ -1276,7 +1282,7 @@ fun PlayNowModalSheet(
                                         adFormError = error.second
                                         return@launch
                                     }
-                                    if (tokenBalance < 10) { onRequestTokens(); return@launch }
+                                    if (tokenBalance < listingCost) { onRequestTokens(); return@launch }
                                     val isGaming = (adSport.isESport || adSport == Sport.CHESS) || (adSport == Sport.CUSTOM && customIsGaming)
                                     val cleanTitle = adTitle.trim()
                                     val cleanLocation = adLocation.trim()
@@ -1318,7 +1324,8 @@ fun PlayNowModalSheet(
                                             com.matchora.app.domain.EventStatus.PUBLISHED
                                         },
                                         score = ScoreBreakdown(0, 0, 0, 0, 0, emptyList()),
-                                        neededRoles = cleanRole.split(',').map { it.trim() }.filter { it.isNotBlank() },
+                                        // A new match asks for a role only when the organiser typed one; the suggested default is not sent.
+                                        neededRoles = if (listingIntent == ListingIntent.FIND_PLAYERS || !isGaming && adPositionCustomized) cleanRole.split(',').map { it.trim() }.filter { it.isNotBlank() } else emptyList(),
                                         emergency = listingIntent == ListingIntent.FIND_PLAYERS && urgentPlayerFill,
                                         description = adDescription.trim(),
                                         customSportName = customName,
@@ -1334,12 +1341,17 @@ fun PlayNowModalSheet(
                                         hostGameTag = esGamerTag.trim().takeIf { isGaming && it.isNotBlank() }
                                     )
                                     val requestKey = draftStore.publicationKey(newEvent.toApiPayload())
+                                    publicationPending = true
                                     if (onPublishEvent != null) onPublishEvent(newEvent, requestKey) else onCreateEvent(newEvent)
                                     draftStore.clear()
                                     draftFinished = true
                                     onDismiss()
                                 } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
                                 catch (error: Exception) {
+                                    // A refusal (4xx) left nothing on the server, so the button goes back to a plain publish.
+                                    // A lost connection or a server fault keeps the receipt, so the outcome can still be looked up.
+                                    if (error is BackendFailure && error.status in 400..499) runCatching { draftStore.dropPublicationAttempt() }
+                                    publicationPending = draftStore.hasPublicationAttempt
                                     val msg = error.message ?: "İlan yayınlanamadı. Bilgilerin taslakta duruyor; tekrar deneyebilirsin."
                                     adFormError = msg
                                     notifyToast?.invoke(msg, "⚠️")
@@ -1383,7 +1395,9 @@ fun PlayNowModalSheet(
         dismissButton = null
     )
     if (showAdMap) EventLocationPicker(
-        initialPoint = adPoint ?: cityMapCenter(adCity), initialAddress = adVenue, city = adCity, district = adLocation,
+        // Without a confirmed point the map opens on the phone's position when it lies in the chosen region, otherwise on the district.
+        initialPoint = adPoint ?: deviceLocation?.takeIf { it.matchesSelectedRegion(adCity, adLocation) }?.let { EventGeoPoint(it.latitude, it.longitude) },
+        initialAddress = adVenue, city = adCity, district = adLocation,
         onDismiss = { showAdMap = false }, onConfirm = { point, address ->
             adPoint = point
             if (address.isNotBlank() && (adVenue.isBlank() || address != adVenueBeforeMapPick || !adVenueCustomized)) {
@@ -1394,16 +1408,19 @@ fun PlayNowModalSheet(
         })
     if (showAdRegion) CityAndLocationSelectorSheet(adCity, adLocation, false,
         onDismiss = { showAdRegion = false }, onSelectLocation = { city, district, isGps ->
+            val sameRegion = canonicalTurkishKey(city) == canonicalTurkishKey(adCity) && canonicalTurkishKey(district) == canonicalTurkishKey(adLocation)
             adCity = city
             adLocation = district
-            adPoint = if (isGps) DeviceLocationState.current.value?.let { EventGeoPoint(it.latitude, it.longitude) } ?: cityMapCenter(city)
-            else cityMapCenter(city)
+            // A point confirmed for another region no longer fits. It is never swapped for a city centre: the organiser picks again.
+            adPoint = if (isGps) DeviceLocationState.current.value?.let { EventGeoPoint(it.latitude, it.longitude) } ?: adPoint.takeIf { sameRegion }
+            else adPoint.takeIf { sameRegion }
             if (!adVenueCustomized || adVenue.isBlank()) adVenue = defaultVenueName(district, city, languageTag)
             if (!adTitleCustomized || adTitle.isBlank()) {
                 adTitle = defaultListingTitle(district, city, adSport, customSportName, initialVenue, languageTag)
             }
             showAdRegion = false
             adFormError = null
+            if (adPoint == null) { adVenueBeforeMapPick = adVenue; showAdMap = true }
         })
 
 }

@@ -75,6 +75,7 @@ fun EventDetailSheet(
     var hostAction by remember { mutableStateOf<String?>(null) }
     var confirmMemberAction by remember { mutableStateOf<String?>(null) }
     var directionsError by remember { mutableStateOf(false) }
+    var calendarError by remember { mutableStateOf(false) }
     var removalTarget by remember { mutableStateOf<Player?>(null) }
     var showRemoved by remember { mutableStateOf(false) }
     var selectedPlayerProfile by remember { mutableStateOf<Player?>(null) }
@@ -201,6 +202,13 @@ fun EventDetailSheet(
         )
     }
 
+    if (calendarError) AlertDialog(
+        onDismissRequest = { calendarError = false },
+        title = { Text("Cihaz bağlantısı") },
+        text = { Text("Takvim açılamadı. Cihazında bir takvim uygulaması bulunduğunu kontrol et.") },
+        confirmButton = { TextButton(onClick = { calendarError = false }) { Text("Tamam") } }
+    )
+
     ModalBottomSheet(
         shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         tonalElevation = 0.dp,
@@ -215,7 +223,7 @@ fun EventDetailSheet(
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp),
             contentPadding = PaddingValues(bottom = 36.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // Başlık & Spor
             item {
@@ -260,43 +268,34 @@ fun EventDetailSheet(
                                     }
                                 )
                             }
-                            if (canManageRoster) {
-                                MButton(
-                                    text = "Kadro ve başvurular ($pendingRequestsCount)",
-                                    onClick = onOpenManageRequests,
-                                    icon = Icons.Rounded.ManageAccounts,
-                                    isPrimary = false,
-                                    height = 48.dp
-                                )
-                            }
-                            if (mayCheckIn || canManageRoster) Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                if (mayCheckIn) OutlinedButton(
-                                    onClick = onCheckIn,
-                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                                    shape = RoundedCornerShape(14.dp),
-                                    border = BorderStroke(1.dp, MColors.Line),
-                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MColors.Ink900),
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
-                                ) {
-                                    Icon(Icons.Rounded.QrCode, null, Modifier.size(18.dp), tint = MColors.BrandDeep)
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("Check-in kodu", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                }
-                                BackendEventEditing(event, Modifier.weight(1f))
-                            }
-                            HorizontalDivider(color = MColors.LineSoft)
-                            TextButton(
+                            // Everything else the organiser can do, side by side. A lone "cancel" reads better as a quiet line.
+                            // One fixture cannot be cancelled on its own: its tournament could then neither continue nor close.
+                            val cancellable = event.tournamentId == null
+                            val tools = listOf(canManageRoster, mayCheckIn, backendMode && isEventEditable(event), cancellable).count { it }
+                            if (tools == 1 && cancellable) TextButton(
                                 onClick = { hostAction = "cancel" },
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
                                 colors = ButtonDefaults.textButtonColors(contentColor = MColors.Rose)
                             ) {
                                 Icon(Icons.Rounded.Cancel, null, Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
                                 Text("Maçı iptal et", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            } else if (tools > 0) Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                if (canManageRoster) MDetailActionTile(
+                                    MDetailAction("Başvurular", Icons.Rounded.ManageAccounts, count = pendingRequestsCount, onClick = onOpenManageRequests),
+                                    Modifier.weight(1f)
+                                )
+                                if (mayCheckIn) MDetailActionTile(MDetailAction("Check-in", Icons.Rounded.QrCode, onClick = onCheckIn), Modifier.weight(1f))
+                                BackendEventEditing(event, Modifier.weight(1f)) { tileModifier, open ->
+                                    MDetailActionTile(MDetailAction("Düzenle", Icons.Rounded.Edit, onClick = open), tileModifier)
+                                }
+                                if (cancellable) MDetailActionTile(
+                                    MDetailAction("İptal", Icons.Rounded.Cancel, tint = MColors.Rose, labelColor = MColors.Rose, onClick = { hostAction = "cancel" }),
+                                    Modifier.weight(1f)
+                                )
                             }
                         }
                     }
@@ -322,167 +321,147 @@ fun EventDetailSheet(
                         }
                     }
                 }
+                // A fixture that passed unplayed would hold its tournament up; the organiser gives it a new time.
+                if (event.tournamentId != null && event.status == EventStatus.COMPLETED && !hasResult) item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        MDetailNotice("Maç oynanmadıysa yeni bir saat ver", Icons.Rounded.Schedule, MColors.BrandDeep, MColors.BrandTint, detail = "Turnuva, bu maçın sonucu girilmeden ilerleyemez.")
+                        BackendEventEditing(event, Modifier.fillMaxWidth())
+                    }
+                }
             }
 
-            (event.meetingLocation ?: event.approximateLocation)?.let { point ->
+            // Son dakika çağrısı: tek satırlık sakin bir şerit. Gün, saat ve aranan roller aşağıda zaten yazıyor.
+            if (event.emergency) {
+                item { MDetailNotice("Son dakika oyuncu çağrısı", Icons.Rounded.Bolt, MColors.BrandDeep, MColors.BrandTint) }
+            }
+
+            // Ne zaman, ne kadar, nerede: tek kartta
+            item {
+                MCard(modifier = Modifier.fillMaxWidth(), elevation = 1.dp) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        MFact("BAŞLANGIÇ", "${event.day} ${event.time}", Modifier.weight(1.5f), valueMaxLines = 2)
+                        MFact("SÜRE", "${event.durationMin} dk", Modifier.weight(1f))
+                        MFact("KİŞİ BAŞI", if (event.pricePerPersonTry > 0) "₺${event.pricePerPersonTry}" else "Ücretsiz", Modifier.weight(1f), valueColor = MColors.BrandDeep)
+                    }
+                    HorizontalDivider(color = MColors.LineSoft)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Rounded.LocationOn, null, tint = MColors.Brand, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f).padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                event.venue,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MColors.Ink900,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                "${event.area}${event.distanceKm?.let { " · $it km" }.orEmpty()}",
+                                fontSize = 12.sp,
+                                color = MColors.Ink500,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (!isOnlineMeeting(event)) {
+                            TextButton(
+                                onClick = { if (!openEventDirections(event)) directionsError = true },
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                            ) {
+                                Icon(Icons.Rounded.Directions, null, Modifier.size(16.dp), tint = MColors.BrandDeep)
+                                Spacer(Modifier.width(5.dp))
+                                Text("Yol Tarifi", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MColors.BrandDeep, maxLines = 1)
+                            }
+                        }
+                    }
+                }
+            }
+
+            event.mapLocation?.let { point ->
                 item {
-                    NativeMapView(Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(20.dp)),
+                    NativeMapView(Modifier.fillMaxWidth().height(160.dp).clip(RoundedCornerShape(18.dp)),
                         point.latitude, point.longitude, 1000.0,
                         listOf(MapPinData(event.id, event.venue, event.area, point.latitude, point.longitude, event.displaySportEmoji)),
                         null, {}, interactive = true)
                 }
             }
 
-            // Özet Bilgi Kartı (Saha, Saat, Mesafe, Ücret)
-            item {
-                MCard(modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.LocationOn, null, tint = MColors.Brand, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    event.venue,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MColors.Ink900,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    "${event.area}${event.distanceKm?.let { " · $it km" }.orEmpty()}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MColors.Ink500,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            if (!isOnlineMeeting(event)) {
-                                OutlinedButton(
-                                    onClick = { if (!openEventDirections(event)) directionsError = true },
-                                    shape = RoundedCornerShape(10.dp),
-                                    contentPadding = PaddingValues(horizontal = 9.dp, vertical = 4.dp),
-                                    modifier = Modifier.height(32.dp)
-                                ) {
-                                    Icon(Icons.Rounded.Directions, null, Modifier.size(14.dp), tint = MColors.BrandDeep)
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Yol Tarifi", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MColors.BrandDeep)
-                                }
-                            }
-                        }
-                        val sessionDetails = listOfNotNull(
-                            event.format?.takeIf { it.isNotBlank() },
-                            if (event.listingType == EventListingType.SEEK_PLAYERS) "Oyuncu aranıyor" else null,
-                            event.neededRoles.takeIf { it.isNotEmpty() }?.joinToString(" / ")?.let { "Aranan: $it" },
-                            if (event.emergency) "Acil çağrı" else null,
-                            event.networkName?.takeIf { it.isNotBlank() }?.let { "Ağ: $it" },
-                            event.gamePlatform?.takeIf { it.isNotBlank() },
-                            event.gameServer?.takeIf { it.isNotBlank() },
-                            event.voiceChannel?.takeIf { it.isNotBlank() }?.let { "Ses: $it" },
-                            event.hostGameTag?.takeIf { it.isNotBlank() }?.let { "Oyuncu ID: $it" },
-                            event.networkScope.label
-                        ).joinToString(" · ")
-                        if (sessionDetails.isNotBlank()) {
-                            Text(sessionDetails, fontSize = 10.sp, color = MColors.Ink600, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        }
+            // Ek bilgiler: noktalı tek satır yerine okunaklı etiketler, ardından açıklamanın tamamı
+            val detailTags = listOfNotNull(
+                event.format?.takeIf { it.isNotBlank() },
+                if (event.listingType == EventListingType.SEEK_PLAYERS) "Oyuncu aranıyor" else null,
+                event.neededRoles.takeIf { it.isNotEmpty() }?.joinToString(" / ")?.let { "Aranan: $it" },
+                event.networkName?.takeIf { it.isNotBlank() }?.let { "Ağ: $it" },
+                event.gamePlatform?.takeIf { it.isNotBlank() },
+                event.gameServer?.takeIf { it.isNotBlank() },
+                event.voiceChannel?.takeIf { it.isNotBlank() }?.let { "Ses: $it" },
+                event.hostGameTag?.takeIf { it.isNotBlank() }?.let { "Oyuncu ID: $it" },
+                event.networkScope.label,
+                if (event.score.reasons.isEmpty()) "Yeni ilan" else null
+            )
+            if (detailTags.isNotEmpty() || event.description.isNotBlank()) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        MDetailTags(detailTags)
                         if (event.description.isNotBlank()) {
-                            Text(event.description, fontSize = 11.sp, lineHeight = 16.sp, color = MColors.Ink600, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                        }
-
-                        HorizontalDivider(color = MColors.LineSoft)
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column {
-                                Text("BAŞLANGIÇ", style = MaterialTheme.typography.labelSmall, color = MColors.Ink400)
-                                Text("${event.day} ${event.time}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MColors.Ink900, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                            Column {
-                                Text("SÜRE", style = MaterialTheme.typography.labelSmall, color = MColors.Ink400)
-                                Text("${event.durationMin} dk", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MColors.Ink900, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                            Column {
-                                Text("KİŞİ BAŞI", style = MaterialTheme.typography.labelSmall, color = MColors.Ink400)
-                                Text(if (event.pricePerPersonTry > 0) "₺${event.pricePerPersonTry}" else "Ücretsiz", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MColors.Brand, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
+                            Text(event.description, fontSize = 13.sp, lineHeight = 19.sp, color = MColors.Ink700)
                         }
                     }
                 }
             }
 
             // Match Score açıklaması yalnızca öneri motoru girdisi mevcutsa gösterilir.
-            item {
-                if (event.score.reasons.isEmpty()) {
-                    MCard(modifier = Modifier.fillMaxWidth(), backgroundColor = MColors.SurfaceMuted) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Rounded.AutoAwesome, null, tint = MColors.Ink500, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Column {
-                                Text("Yeni ilan", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MColors.Ink800)
-                                Text("Eşleşme analizi öneriler oluştuğunda görünür.", fontSize = 10.sp, color = MColors.Ink500)
-                            }
-                        }
-                    }
-                } else MCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    backgroundColor = MColors.BrandTint,
-                    borderColor = MColors.Brand.copy(alpha = 0.3f),
-                    onClick = { showMatchScoreDetail = !showMatchScoreDetail }
-                ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Rounded.AutoAwesome, null, tint = MColors.Brand, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "Match Score™: %${event.score.total} Uyum",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MColors.Brand,
-                                    softWrap = false,
-                                    maxLines = 1
-                                )
-                            }
+            if (event.score.reasons.isNotEmpty()) {
+                item {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(MColors.BrandTint)
+                            .clickable { showMatchScoreDetail = !showMatchScoreDetail }
+                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.AutoAwesome, null, tint = MColors.BrandDeep, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                text = "Match Score™: %${event.score.total} Uyum",
+                                modifier = Modifier.weight(1f),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MColors.BrandDeep,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                             Icon(
                                 imageVector = if (showMatchScoreDetail) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
                                 contentDescription = null,
-                                tint = MColors.Brand
+                                tint = MColors.BrandDeep,
+                                modifier = Modifier.size(20.dp)
                             )
                         }
-
                         if (showMatchScoreDetail) {
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
+                            Spacer(Modifier.height(10.dp))
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 listOf(
                                     Pair("Zaman", "%${event.score.time}"),
                                     Pair("Mesafe", "%${event.score.distance}"),
                                     Pair("Seviye", "%${event.score.level}"),
                                     Pair("Güven", "%${event.score.reliability}")
                                 ).forEach { (k, v) ->
-                                    Surface(
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = Color.White.copy(alpha = 0.9f),
-                                        modifier = Modifier.weight(1f)
+                                    Column(
+                                        modifier = Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(Color.White).padding(vertical = 8.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
                                     ) {
-                                        Column(
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                            modifier = Modifier.padding(vertical = 4.dp)
-                                        ) {
-                                            Text(v, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MColors.Brand)
-                                            Text(k, fontSize = 8.sp, color = MColors.Ink500)
-                                        }
+                                        Text(v, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MColors.BrandDeep)
+                                        Text(k, fontSize = 11.sp, color = MColors.Ink500, maxLines = 1)
                                     }
                                 }
                             }
@@ -491,108 +470,94 @@ fun EventDetailSheet(
                 }
             }
 
-            // Emergency Fill Uyarısı (Varsa)
-            if (event.emergency) {
-                item {
-                    MCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        backgroundColor = Color(0xFFFFF4EE),
-                        borderColor = MColors.Brand,
-                        borderWidth = 1.5.dp
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Rounded.WarningAmber, null, tint = MColors.Brand, modifier = Modifier.size(22.dp))
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Column {
-                                Text(
-                                    text = "Son dakika oyuncu çağrısı",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MColors.Brand
-                                )
-                                Text(
-                                    text = "${event.day} · ${event.time} · Aranan: ${event.neededRoles.joinToString(", ")}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MColors.Ink700
-                                )
-                            }
-                        }
-                    }
-                }
+            // Kadro: her oyuncuya ayrı kart yerine ince çizgilerle ayrılmış tek liste
+            val otherPlayers = displayedParticipantIds.filter { !isJoined || it != DemoData.ME }.mapNotNull { pid ->
+                (if (pid == DemoData.ME) currentPlayer else players.firstOrNull { it.id == pid })?.let { pid to it }
             }
-
-            // Katılımcı Kadrosu Başlığı
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Oyuncu Kadrosu (${displayedParticipantIds.size} / ${event.capacity})",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MColors.Ink900
-                    )
-                    Text(
-                        text = "$displayedFreeSpots Boş Yer",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MColors.Mint
-                    )
-                }
+                MDetailSectionTitle(
+                    "Oyuncu Kadrosu (${displayedParticipantIds.size} / ${event.capacity})",
+                    Modifier.padding(top = 2.dp),
+                    note = "$displayedFreeSpots Boş Yer",
+                    noteColor = MColors.Mint
+                )
             }
-
-            // Oyuncu Listesi
-            items(displayedParticipantIds.filter { !isJoined || it != DemoData.ME }) { pid ->
-                val p = if (pid == DemoData.ME) currentPlayer else players.firstOrNull { it.id == pid }
-                if (p != null) {
-                    MCard(modifier = Modifier.fillMaxWidth(), onClick = { if (p.id != DemoData.ME) selectedPlayerProfile = p }) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                UserAvatar(
-                                    userId = p.id,
-                                    name = p.name,
-                                    modifier = Modifier.size(36.dp),
-                                    fallbackColor = p.color
-                                )
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Column {
+            if (otherPlayers.isNotEmpty() || isJoined) {
+                item {
+                    MCard(modifier = Modifier.fillMaxWidth(), elevation = 1.dp) {
+                        otherPlayers.forEachIndexed { index, (pid, p) ->
+                            if (index > 0) HorizontalDivider(Modifier.padding(start = 62.dp), color = MColors.LineSoft)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable(enabled = p.id != DemoData.ME) { selectedPlayerProfile = p }
+                                    .padding(start = 14.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                UserAvatar(userId = p.id, name = p.name, modifier = Modifier.size(36.dp), fallbackColor = p.color)
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(p.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MColors.Ink900)
+                                        Text(
+                                            p.name,
+                                            modifier = Modifier.weight(1f, fill = false),
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MColors.Ink900,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
                                         if (p.verified) {
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            Icon(Icons.Rounded.Verified, null, tint = MColors.Mint, modifier = Modifier.size(13.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Icon(Icons.Rounded.Verified, null, tint = MColors.Mint, modifier = Modifier.size(14.dp))
                                         }
                                     }
-                                    Text("${p.level.label} · ${p.position ?: "Oyuncu"}", style = MaterialTheme.typography.bodySmall, fontSize = 11.sp, color = MColors.Ink500)
+                                    Text(
+                                        "${p.level.label} · ${p.position?.takeIf { it.isNotBlank() } ?: "Oyuncu"}",
+                                        fontSize = 12.sp,
+                                        color = MColors.Ink500,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
-                            }
-
-                            Row(verticalAlignment = Alignment.CenterVertically) {
                                 if (pid in event.checkedInParticipantIds) {
+                                    Spacer(Modifier.width(8.dp))
                                     MBadge(text = "✓ Check-in", textColor = MColors.Mint, backgroundColor = MColors.MintTint)
-                                    Spacer(modifier = Modifier.width(6.dp))
                                 }
-                                MBadge(text = "R:${p.reliabilityLabel}", textColor = MColors.Mint, backgroundColor = MColors.MintTint)
-                                if (isHost && canManageRoster && pid != event.hostId) IconButton(onClick = { removalTarget = p }) {
-                                    Icon(Icons.Rounded.PersonRemove, contentDescription = appText("${p.name} kadrodan çıkar"), tint = MColors.Rose, modifier = Modifier.size(20.dp))
+                                if (p.reliabilityLabel != "—") {
+                                    Spacer(Modifier.width(10.dp))
+                                    MRowStat(Icons.Rounded.Shield, p.reliabilityLabel, MColors.Mint, "Güven")
                                 }
                                 if (p.chemistry != null) {
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    MBadge(text = "%${p.chemistry}", textColor = MColors.Lilac, backgroundColor = MColors.LilacTint)
+                                    Spacer(Modifier.width(10.dp))
+                                    MRowStat(Icons.Rounded.AutoAwesome, "%${p.chemistry}", MColors.Lilac, "Uyum")
                                 }
+                                if (isHost && canManageRoster && pid != event.hostId) {
+                                    IconButton(onClick = { removalTarget = p }, modifier = Modifier.padding(start = 4.dp).size(36.dp)) {
+                                        Icon(Icons.Rounded.PersonRemove, contentDescription = appText("${p.name} kadrodan çıkar"), tint = MColors.Rose, modifier = Modifier.size(20.dp))
+                                    }
+                                }
+                            }
+                        }
+                        // Sen katıldıysan kendi satırın
+                        if (isJoined) {
+                            if (otherPlayers.isNotEmpty()) HorizontalDivider(color = MColors.LineSoft)
+                            Row(
+                                modifier = Modifier.fillMaxWidth().background(MColors.MintTint).padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                UserAvatar(userId = currentPlayer.id, name = currentPlayer.name, modifier = Modifier.size(36.dp), fallbackColor = MColors.Brand)
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                    Text("Sen · ${currentPlayer.name}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MColors.Ink900, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(if (event.commitmentTokens > 0) "Maça katılım · ${event.commitmentTokens} TKN" else "Ücretsiz katılım", fontSize = 12.sp, color = MColors.Ink600, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                MBadge(
+                                    text = if (isCheckedIn || DemoData.ME in event.checkedInParticipantIds) "✓ Check-in" else "Kadroda",
+                                    textColor = MColors.Mint,
+                                    backgroundColor = Color.White
+                                )
                             }
                         }
                     }
@@ -603,87 +568,32 @@ fun EventDetailSheet(
                 TextButton(onClick = { showRemoved = true }) { Text("Çıkarılan katılımcılar (${removedPlayers.size})") }
             }
 
-            // Sen katıldıysan senin kartın
-            if (isJoined) {
-                item {
-                    MCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        backgroundColor = MColors.MintTint,
-                        borderColor = MColors.Mint
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                UserAvatar(
-                                    userId = currentPlayer.id,
-                                    name = currentPlayer.name,
-                                    modifier = Modifier.size(36.dp),
-                                    fallbackColor = MColors.Brand
-                                )
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Column {
-                                    Text("Sen · ${currentPlayer.name}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MColors.Ink900, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(if (event.commitmentTokens > 0) "Maça katılım · ${event.commitmentTokens} TKN" else "Ücretsiz katılım", style = MaterialTheme.typography.bodySmall, fontSize = 11.sp, color = MColors.Ink600)
-                                }
-                            }
-                            MBadge(
-                                text = if (isCheckedIn || DemoData.ME in event.checkedInParticipantIds) "✓ Check-in" else "Kadroda",
-                                textColor = MColors.Mint,
-                                backgroundColor = Color.White
-                            )
-                        }
-                    }
-                }
-            }
-
             // Bekleyen Başvuru Varsa
             if (pendingRequest != null) {
                 item {
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = Color(0xFFFFF7ED),
-                        border = BorderStroke(1.dp, MColors.Brand.copy(alpha = 0.5f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("⏳", fontSize = 18.sp)
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Column {
-                                    Text("Başvurun bekliyor", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MColors.Brand)
-                                    Text("Rol: ${pendingRequest.requestedPosition ?: "Oyuncu"}", fontSize = 10.sp, color = MColors.Ink600)
-                                }
-                            }
+                    MDetailNotice(
+                        title = "Başvurun bekliyor",
+                        icon = Icons.Rounded.HourglassTop,
+                        tint = MColors.BrandDeep,
+                        backgroundColor = MColors.AmberTint,
+                        detail = "Rol: ${pendingRequest.requestedPosition ?: "Oyuncu"}",
+                        trailing = {
                             TextButton(onClick = { confirmMemberAction = "cancel_request" }) {
-                                Text("İptal Et", fontSize = 11.sp, color = MColors.Rose, fontWeight = FontWeight.Bold)
+                                Text("İptal Et", fontSize = 12.sp, color = MColors.Rose, fontWeight = FontWeight.Bold)
                             }
                         }
-                    }
+                    )
                 }
             }
 
-            // Aksiyon Butonları
+            // The main action for this viewer, then every secondary action in one row.
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val joinOpen = !isHost && !isJoined && !isRemovedByHost && active && preStart && !event.isTeamEvent &&
+                    pendingRequest == null && !isOnWaitlist && event.status != EventStatus.FULL && displayedFreeSpots > 0
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (isHost) {
-                        // KAPTAN GÖRÜNÜMÜ: Sohbet erişimi (diğer kontroller üst panelde)
-                        MButton(
-                            text = "Etkinlik sohbeti",
-                            icon = Icons.Rounded.Forum,
-                            onClick = onOpenChat,
-                            isPrimary = false
-                        )
+                        // The organiser's controls are in the management card at the top.
                     } else if (isJoined) {
-                        // KATILMIŞ KULLANICI GÖRÜNÜMÜ
                         if (!isCheckedIn && mayCheckIn) {
                             MButton(
                                 text = "Check-in yap",
@@ -692,24 +602,6 @@ fun EventDetailSheet(
                                 isPrimary = true
                             )
                         }
-
-                        MButton(
-                            text = "Etkinlik sohbeti",
-                            icon = Icons.Rounded.Forum,
-                            onClick = onOpenChat,
-                            isPrimary = false
-                        )
-
-                        if (canManageRoster && !isCheckedIn) MButton(
-                            text = if (!backendMode || (event.startsInMin ?: 0) >= 180) {
-                                "Maç kadrosundan ayrıl"
-                            } else {
-                                "Maç kadrosundan ayrıl · geç iptal"
-                            },
-                            onClick = { confirmMemberAction = "leave_event" },
-                            isPrimary = false,
-                            isDestructive = true
-                        )
                     } else if (isRemovedByHost) {
                         Text("Organizatör katılımını sonlandırdı. Yeniden katılım için organizatörün izin vermesi gerekiyor.", style = MaterialTheme.typography.bodySmall, color = MColors.Ink600)
                     } else if (!active || !preStart || event.isTeamEvent) {
@@ -767,85 +659,64 @@ fun EventDetailSheet(
                                 isPrimary = true
                             )
                         }
-
-                        OutlinedButton(
-                            onClick = onDirectMessageHost,
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, MColors.Brand.copy(alpha = 0.5f)),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MColors.Brand)
-                        ) {
-                            Icon(Icons.Rounded.ChatBubbleOutline, null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Organizatöre Mesaj Gönder", fontWeight = FontWeight.Bold)
-                        }
                     } else {
                         Text("Bu karşılaşma artık katılım almıyor.", fontSize = 12.sp, color = MColors.Ink500)
                     }
 
-                    // Benzersiz İlan ID Kartı ve Paylaşım (yalnızca ilanı açan kişi görebilir)
+
+                    // The listing code, for the organiser only: their copy carries the private suffix that lets invitees skip approval.
                     if (isHost) {
-                        var copiedToast by remember { mutableStateOf(false) }
+                        val shareCode = eventDisplayId(event.id) + (event.inviteCode?.let { "-${it.uppercase()}" } ?: "")
+                        val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+                        val toast = LocalToastNotifier.current
+                        var copied by remember { mutableStateOf(false) }
                         Surface(
                             shape = RoundedCornerShape(14.dp),
                             color = Color(0xFFF8FAFC),
                             border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Column(
-                                modifier = Modifier.padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                // The organizer's copy carries the private suffix that lets invitees skip approval.
-                                val shareCode = eventDisplayId(event.id) + (event.inviteCode?.let { "-${it.uppercase()}" } ?: "")
-                                Text("BENZERSİZ İLAN ID", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MColors.Ink500, letterSpacing = 0.5.sp)
-                                Text(shareCode, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = MColors.BrandDeep)
-                                if (event.inviteCode != null && event.approvalRequired) Text("Bu kodu verdiğin kişiler onay beklemeden kadroya katılır. Yalnızca davet etmek istediklerinle paylaş.", fontSize = 11.sp, color = MColors.Ink500, lineHeight = 15.sp)
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
-                                    val toast = LocalToastNotifier.current
-                                    OutlinedButton(
-                                        onClick = {
-                                            clipboard.setText(androidx.compose.ui.text.AnnotatedString(shareCode))
-                                            copiedToast = true
-                                            toast?.invoke("İlan kodu kopyalandı", "✓")
-                                        },
-                                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                                        shape = RoundedCornerShape(12.dp),
-                                        border = BorderStroke(1.dp, MColors.Line),
-                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MColors.Ink900),
-                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
-                                    ) {
-                                        Icon(Icons.Rounded.ContentCopy, null, modifier = Modifier.size(16.dp))
-                                        Spacer(Modifier.width(6.dp))
-                                        Text(if (copiedToast) "Kopyalandı" else "Kopyala", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Column(Modifier.padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f).padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text("BENZERSİZ İLAN ID", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MColors.Ink500, letterSpacing = 0.5.sp)
+                                        UserText(shareCode, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = MColors.BrandDeep, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
-                                    Button(
-                                        onClick = onShare,
-                                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                                        colors = ButtonDefaults.buttonColors(containerColor = MColors.BrandDeep),
-                                        shape = RoundedCornerShape(12.dp),
-                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
-                                    ) {
-                                        Icon(Icons.Rounded.Share, null, modifier = Modifier.size(16.dp))
-                                        Spacer(Modifier.width(6.dp))
-                                        Text(if (backendMode) "Paylaş" else "Paylaş (+2 TKN)", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    IconButton(onClick = {
+                                        clipboard.setText(androidx.compose.ui.text.AnnotatedString(shareCode))
+                                        copied = true
+                                        toast?.invoke("İlan kodu kopyalandı", "✓")
+                                    }) {
+                                        Icon(if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy, "Kopyala", Modifier.size(20.dp), tint = MColors.BrandDeep)
                                     }
                                 }
+                                if (event.inviteCode != null && event.approvalRequired) Text(
+                                    "Bu kodu verdiğin kişiler onay beklemeden kadroya katılır. Yalnızca davet etmek istediklerinle paylaş.",
+                                    Modifier.padding(end = 10.dp, bottom = 8.dp), fontSize = 11.sp, color = MColors.Ink500, lineHeight = 15.sp
+                                )
                             }
                         }
                     }
 
-                    EventDeviceActions(event, showDirections = false)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End
-                    ) {
-                        TextButton(onClick = onReportEvent) {
-                            Icon(Icons.Rounded.Flag, null, tint = MColors.Ink400, modifier = Modifier.size(15.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("İtiraz / Bildir", style = MaterialTheme.typography.labelSmall, color = MColors.Ink400)
+                    MDetailActions(buildList {
+                        if (isHost || isJoined) add(MDetailAction("Sohbet", Icons.Rounded.Forum, onClick = onOpenChat))
+                        else if (joinOpen) add(MDetailAction("Mesaj", Icons.Rounded.ChatBubbleOutline, onClick = onDirectMessageHost))
+                        if (event.startsAtEpochMillis != null && (active || event.status == EventStatus.IN_PROGRESS)) {
+                            add(MDetailAction("Takvim", Icons.Rounded.EventAvailable, onClick = { if (!openEventCalendar(event, false)) calendarError = true }))
                         }
+                        if (active) add(MDetailAction("Paylaş", Icons.Rounded.Share, onClick = onShare))
+                        add(MDetailAction("Bildir", Icons.Rounded.Flag, tint = MColors.Ink500, labelColor = MColors.Ink600, onClick = onReportEvent))
+                    })
+
+                    if (isJoined && !isHost && canManageRoster && !isCheckedIn) TextButton(
+                        onClick = { confirmMemberAction = "leave_event" },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
+                        colors = ButtonDefaults.textButtonColors(contentColor = MColors.Rose)
+                    ) {
+                        Text(
+                            if (!backendMode || (event.startsInMin ?: 0) >= 180) "Maç kadrosundan ayrıl" else "Maç kadrosundan ayrıl · geç iptal",
+                            fontSize = 13.sp, fontWeight = FontWeight.SemiBold
+                        )
                     }
                 }
             }

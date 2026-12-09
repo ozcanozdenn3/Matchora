@@ -15,21 +15,39 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.matchora.app.data.*
+import com.matchora.app.domain.EventStatus
 import com.matchora.app.state.*
 import com.matchora.app.ui.theme.MColors
 import kotlinx.datetime.Instant
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 
+/** Whether the signed-in organiser may still change this listing's plan. */
+internal fun isEventEditable(event: SportEvent): Boolean {
+    val fixture = event.tournamentId != null
+    val missedFixture = fixture && event.status == EventStatus.COMPLETED
+    if (event.hostId != DemoData.ME || event.isTeamEvent && !fixture) return false
+    return missedFixture || (event.startsInMin ?: 1) > 0
+}
+
+/** [trigger] replaces the default "edit" button; it is not called when this listing cannot be edited. */
 @Composable
-fun BackendEventEditing(event: SportEvent, modifier: Modifier = Modifier) {
+fun BackendEventEditing(
+    event: SportEvent,
+    modifier: Modifier = Modifier,
+    trigger: (@Composable (modifier: Modifier, open: () -> Unit) -> Unit)? = null
+) {
     val backend = LocalBackendRepository.current ?: return
     if (!backend.enabled) return
-    if (event.hostId != DemoData.ME || event.isTeamEvent || (event.startsInMin ?: 1) <= 0) return
+    // A tournament fixture keeps its teams and rules; its organiser may only move it to another time or pitch,
+    // also after it passed unplayed. Other official matches are managed from their own screen.
+    val fixture = event.tournamentId != null
+    if (!isEventEditable(event)) return
     val snapshot by backend.snapshots.collectAsState()
     val command = rememberBackendAction()
     var open by remember { mutableStateOf(false) }
     var editingVersion by remember(event.id) { mutableStateOf<Int?>(null) }
+    val online = !fixture && isOnlineMeeting(event)
     var title by remember(event.id) { mutableStateOf(event.title) }
     var venue by remember(event.id) { mutableStateOf(event.venue) }
     var capacity by remember(event.id) { mutableStateOf(event.capacity.toString()) }
@@ -51,38 +69,44 @@ fun BackendEventEditing(event: SportEvent, modifier: Modifier = Modifier) {
     var date by remember(event.id) { mutableStateOf(start?.date ?: todayDate()) }
     var hour by remember(event.id) { mutableIntStateOf(start?.hour ?: 20) }
     var minute by remember(event.id) { mutableIntStateOf(start?.minute ?: 0) }
-    OutlinedButton(
+    val openEditor = {
+        editingVersion = snapshot?.a("events")?.find { it.s("id") == event.id }?.i("version") ?: event.version
+        title = event.title; venue = event.venue; description = event.description; capacity = event.capacity.toString()
+        durationText = event.durationMin.toString(); pricePerPersonTry = event.pricePerPersonTry.toString()
+        levelRange = event.levelRange; mode = event.mode; approvalRequired = event.approvalRequired
+        neededRolesText = event.neededRoles.joinToString(", ")
+        gamePlatform = event.gamePlatform.orEmpty(); gameServer = event.gameServer.orEmpty()
+        voiceChannel = event.voiceChannel.orEmpty(); hostGameTag = event.hostGameTag.orEmpty()
+        point = event.meetingLocation ?: event.approximateLocation
+        event.startsAtEpochMillis?.let { stamp ->
+            val latest = Instant.fromEpochMilliseconds(stamp).toLocalDateTime(TimeZone.of("Europe/Istanbul"))
+            date = latest.date; hour = latest.hour; minute = latest.minute
+        }
+        open = true
+    }
+    if (trigger != null) trigger(modifier, openEditor) else OutlinedButton(
         modifier = modifier.heightIn(min = 48.dp),
         shape = RoundedCornerShape(14.dp),
         border = BorderStroke(1.dp, MColors.Line),
         colors = ButtonDefaults.outlinedButtonColors(contentColor = MColors.Ink900),
         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
-        onClick = {
-            editingVersion = snapshot?.a("events")?.find { it.s("id") == event.id }?.i("version")
-            title = event.title; venue = event.venue; description = event.description; capacity = event.capacity.toString()
-            durationText = event.durationMin.toString(); pricePerPersonTry = event.pricePerPersonTry.toString()
-            levelRange = event.levelRange; mode = event.mode; approvalRequired = event.approvalRequired
-            neededRolesText = event.neededRoles.joinToString(", ")
-            gamePlatform = event.gamePlatform.orEmpty(); gameServer = event.gameServer.orEmpty()
-            voiceChannel = event.voiceChannel.orEmpty(); hostGameTag = event.hostGameTag.orEmpty()
-            point = event.meetingLocation ?: event.approximateLocation
-            event.startsAtEpochMillis?.let { stamp ->
-                val latest = Instant.fromEpochMilliseconds(stamp).toLocalDateTime(TimeZone.of("Europe/Istanbul"))
-                date = latest.date; hour = latest.hour; minute = latest.minute
-            }
-            open = true
-        }
+        onClick = openEditor
     ) {
         Icon(Icons.Rounded.Edit, null, Modifier.size(18.dp), tint = MColors.BrandDeep)
         Spacer(Modifier.width(6.dp))
-        Text("İlanı düzenle", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+        Text(if (fixture) "Maç planı" else "İlanı düzenle", fontWeight = FontWeight.Bold, fontSize = 12.sp)
     }
     if (open) AlertDialog(onDismissRequest = { open = false }, title = { Text("Maç planı") },
         text = { Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            MPremiumTextField(title, { title = it.take(100) }, label = "Başlık")
-            MPremiumTextField(venue, { next ->
+            if (!fixture) MPremiumTextField(title, { title = it.take(120) }, label = "Başlık")
+            // An online listing's place is its platform and server, edited below.
+            if (!online) MPremiumTextField(venue, { next ->
                 venue = next.take(160)
             }, label = "Saha / buluşma yeri")
+            if (fixture) {
+                EventDateTimeField(date, hour, minute) { d, h, m -> date = d; hour = h; minute = m }
+                Text("Değişiklikler katılımcılara bildirilir.", style = MaterialTheme.typography.bodySmall, color = MColors.Ink600)
+            } else {
             if (!event.sport.isESport) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     MPillActionButton(
@@ -120,14 +144,21 @@ fun BackendEventEditing(event: SportEvent, modifier: Modifier = Modifier) {
             }
             EventDateTimeField(date, hour, minute) { d, h, m -> date = d; hour = h; minute = m }
             Text("Değişiklikler katılımcılara bildirilir.", style = MaterialTheme.typography.bodySmall, color = MColors.Ink600)
+            }
         } }, confirmButton = { TextButton(onClick = {
             open = false
             val roles = neededRolesText.split(',').map { it.trim() }.filter { it.isNotBlank() }
-            command("event.update", apiPayload(
+            if (fixture) command("event.update", apiPayload(
+                "eventId" to event.id,
+                "expectedVersion" to editingVersion,
+                "venue" to venue,
+                "startsAtEpochMillis" to eventStartMillis(date, hour, minute)
+            )) else command("event.update", apiPayload(
                 "eventId" to event.id,
                 "expectedVersion" to editingVersion,
                 "title" to title,
-                "venue" to venue,
+                // The headline place of an online listing follows its platform and server.
+                "venue" to if (online) listOf(gamePlatform.trim(), gameServer.trim()).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { venue } else venue,
                 "description" to description,
                 "capacity" to capacity.toIntOrNull(),
                 "durationMin" to (durationText.toIntOrNull() ?: event.durationMin).coerceIn(15, 720),

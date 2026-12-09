@@ -59,7 +59,8 @@ fun CreateTeamSheet(
     var showRegion by remember { mutableStateOf(false) }
     var badgeText by remember(form) { mutableStateOf(draft.s("badge")) }
     var selectedColorIndex by remember(form) { mutableIntStateOf(draft.i("color").coerceIn(0, 7)) }
-    var minMmr by remember(form) { mutableIntStateOf(draft.i("mmr", 1000)) }
+    // No floor by default: a new athlete starts at 1000 and drops below it with the first lost match.
+    var minMmr by remember(form) { mutableIntStateOf(draft.i("mmr", 0)) }
     var recruitingOpen by remember(form) { mutableStateOf(draft.b("recruiting", true)) }
     var bio by remember(form) { mutableStateOf(draft.s("bio")) }
 
@@ -74,7 +75,7 @@ fun CreateTeamSheet(
         Color(0xFF111827)
     )
 
-    val mmrOptions = listOf(1000, 1200, 1400, 1600)
+    val mmrOptions = listOf(0, 1000, 1200, 1400, 1600)
 
     val effectiveBadge = remember(badgeText, teamName) {
         if (badgeText.isNotBlank()) badgeText.take(3).uppercase()
@@ -130,7 +131,7 @@ fun CreateTeamSheet(
                     ) {
                         MPremiumTextField(
                             value = teamName,
-                            onValueChange = { teamName = it },
+                            onValueChange = { teamName = it.take(60) },
                             label = "Takım / Kulüp Adı",
                             placeholder = "Örn: Kadıköy Wolves",
                             modifier = Modifier.weight(2.1f)
@@ -227,7 +228,7 @@ fun CreateTeamSheet(
 
                     ClubFieldLabel("MİNİMUM SEVİYE (MMR)")
                     MSegmentPillBar(
-                        options = mmrOptions.map { MSegmentPillOption(it, "$it+ MMR") },
+                        options = mmrOptions.map { MSegmentPillOption(it, if (it == 0) "Sınır yok" else "$it+") },
                         selectedValue = minMmr,
                         onSelect = { minMmr = it },
                         fontSizeSp = 11f
@@ -245,7 +246,7 @@ fun CreateTeamSheet(
                     MFloatingInputBox(
                         label = "Takım Hedefi & Kısa Açıklama",
                         value = bio,
-                        onValueChange = { bio = it },
+                        onValueChange = { bio = it.take(1000) },
                         placeholder = "Örn: Hafta içi akşamları düzenli rekabetçi maçlar arıyoruz.",
                         subtitle = "Kulübünün oyun kültürünü ve aradığı sporcu profilini özetle.",
                         icon = Icons.Rounded.EditNote,
@@ -398,7 +399,7 @@ private fun ClubIdentityPreviewBanner(
                     border = BorderStroke(1.dp, Color(0xFFFFD48A).copy(alpha = 0.30f))
                 ) {
                     Text(
-                        text = if (recruitingOpen) "Katılıma Açık · $minMmr+ MMR" else "Davetli · $minMmr+ MMR",
+                        text = if (minMmr == 0) (if (recruitingOpen) "Katılıma Açık" else "Davetli") else if (recruitingOpen) "Katılıma Açık · $minMmr+ MMR" else "Davetli · $minMmr+ MMR",
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color(0xFFFFD48A),

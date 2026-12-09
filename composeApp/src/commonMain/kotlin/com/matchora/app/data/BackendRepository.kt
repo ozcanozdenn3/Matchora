@@ -343,6 +343,9 @@ class BackendRepository(val baseUrl: String = BackendBuildConfig.BASE_URL, val m
     private var baseCatalogCursors = JsonObject(emptyMap())
     private var baseEventIds = emptySet<String>()
     private var baseEventCursor: JsonElement = JsonNull
+    /** The map area whose listings are loaded on top of the browsed city's, and which of them came only from it. */
+    private var mapAreaQuery: String? = null
+    private var mapAreaEventIds = emptySet<String>()
     val userId: String? get() = session?.get("userId")?.jsonPrimitive?.contentOrNull
     val profileHints: JsonObject get() = session?.o("profileHints") ?: JsonObject(emptyMap())
     val authenticated: Boolean get() = userId != null
@@ -354,6 +357,7 @@ class BackendRepository(val baseUrl: String = BackendBuildConfig.BASE_URL, val m
             sendQueue.hide(); mutableTyping.value = emptyList()
             inboxPages = 0; activeThreadId = null
             imageCache.clear(); messageHistory.clear(); discoveryPages = 0; baseEventIds = emptySet(); baseEventCursor = JsonNull; mutableSnapshot.value = null
+            mapAreaQuery = null; mapAreaEventIds = emptySet()
             mutableMemoryFeed.value = null; memoryFeedQuery = null; memoryFeedPages = 0
             mutableNotificationFeed.value = null; notificationsActive = false; notificationPages = 0; notificationFilter = "all"
             catalogPages.clear(); baseCatalogIds.clear(); baseCatalogCursors = JsonObject(emptyMap())
@@ -398,13 +402,13 @@ class BackendRepository(val baseUrl: String = BackendBuildConfig.BASE_URL, val m
         }
         return response
     }
-    private suspend fun request(path: String, method: String = "GET", payload: JsonObject? = null, requestKey: String? = null, authenticatedRequest: Boolean = true): JsonObject {
+    private suspend fun request(path: String, method: String = "GET", payload: JsonObject? = null, requestKey: String? = null, authenticatedRequest: Boolean = true, cityScoped: Boolean = true): JsonObject {
         val headers = mutableMapOf("Content-Type" to "application/json")
         requestKey?.let { headers["Idempotency-Key"] = it }
         if (path.startsWith("/v1/commands/") && userId != null && mutableSnapshot.value?.s("userId") == userId) {
             headers["Prefer"] = "return=changes"
         }
-        val scoped = if (path == "/v1/bootstrap" || path.startsWith("/v1/commands/") || path.startsWith("/v1/events?") || path == "/v1/auth/contact/verify") {
+        val scoped = if (cityScoped && (path == "/v1/bootstrap" || path.startsWith("/v1/commands/") || path.startsWith("/v1/events?") || path == "/v1/auth/contact/verify")) {
             browseCity?.let { path + (if ('?' in path) "&" else "?") + "city=" + queryValue(it) } ?: path
         } else path
         return parse(authorizedRaw(scoped, method, payload?.toString()?.encodeToByteArray(), headers, authenticatedRequest))
@@ -421,9 +425,17 @@ class BackendRepository(val baseUrl: String = BackendBuildConfig.BASE_URL, val m
         baseCatalogCursors = base.o("nextCatalogCursors")
         baseEventIds = base.a("events").map { it.s("id") }.toSet()
         baseEventCursor = base["nextEventCursor"] ?: JsonNull
+        // A moved map keeps its listings: they are read again before the old ones go, so its pins do not blink.
+        mapAreaEventIds = emptySet()
+        val areaPage = if (discoveryActive) mapAreaQuery?.let { query ->
+            try { mapAreaPage(query) }
+            catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+            catch (_: BackendFailure) { null }
+        } else null
+        val first = if (areaPage != null) mergeMapArea(base, areaPage) else base
         // Always remove old pages first: access to a private community may have changed.
-        applySnapshot(base)
-        var updated = base
+        applySnapshot(first)
+        var updated = first
         var loaded = 0
         if (discoveryActive) {
             try {
@@ -474,7 +486,7 @@ class BackendRepository(val baseUrl: String = BackendBuildConfig.BASE_URL, val m
             catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
             catch (_: BackendFailure) { messageHistory.remove(id) }
         }
-        if (updated !== base) applySnapshot(updated)
+        if (updated !== first) applySnapshot(updated)
         if (notificationsActive) {
             try { refreshNotificationsLocked() }
             catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
@@ -486,18 +498,53 @@ class BackendRepository(val baseUrl: String = BackendBuildConfig.BASE_URL, val m
             .sortedWith(compareBy<JsonObject> { it.l("startsAtEpochMillis") }.thenBy { it.s("id") })
         return JsonObject(snapshot + ("events" to JsonArray(events)) + ("nextEventCursor" to (page["nextCursor"] ?: JsonNull)))
     }
+    private suspend fun mapAreaPage(query: String) = request("/v1/events?$query&limit=200", cityScoped = false)
+    /** Adds an area's listings to the snapshot. The event cursor still belongs to the browsed city's own pages. */
+    private fun mergeMapArea(snapshot: JsonObject, page: JsonObject): JsonObject {
+        val known = snapshot.a("events").map { it.s("id") }.toSet()
+        mapAreaEventIds = mapAreaEventIds + page.a("items").map { it.s("id") }.filterNot { it in known }
+        val events = (snapshot.a("events") + page.a("items")).associateBy { it.s("id") }.values.toList()
+            .sortedWith(compareBy<JsonObject> { it.l("startsAtEpochMillis") }.thenBy { it.s("id") })
+        return JsonObject(snapshot + ("events" to JsonArray(events)))
+    }
+    /**
+     * Loads the listings inside a map area, whatever their city, next to the browsed city's.
+     * Returns true when the area was read to its end, so a smaller area inside it needs no new request.
+     */
+    suspend fun showMapArea(south: Double, west: Double, north: Double, east: Double): Boolean = requestMutex.withLock {
+        require(listOf(south, west, north, east).all { it.isFinite() } && south <= north && west <= east)
+        if (mutableSnapshot.value == null) return@withLock false
+        fun degrees(value: Double) = (kotlin.math.round(value * 10000) / 10000).toString()
+        val query = "south=${degrees(south)}&west=${degrees(west)}&north=${degrees(north)}&east=${degrees(east)}"
+        val page = mapAreaPage(query)
+        val snapshot = mutableSnapshot.value ?: return@withLock false
+        mapAreaQuery = query
+        applySnapshot(mergeMapArea(snapshot, page))
+        page.s("nextCursor").isBlank()
+    }
+    /** Drops what a moved map loaded; the browsed city's listings stay. */
+    suspend fun clearMapArea() = requestMutex.withLock {
+        mapAreaQuery = null
+        val dropped = mapAreaEventIds - baseEventIds
+        mapAreaEventIds = emptySet()
+        if (dropped.isNotEmpty()) mutableSnapshot.value?.let { snapshot ->
+            applySnapshot(JsonObject(snapshot + ("events" to JsonArray(snapshot.a("events").filterNot { it.s("id") in dropped }))))
+        }
+    }
     suspend fun setBrowseCity(city: String) = requestMutex.withLock {
         val normalized = city.trim().ifBlank { null }
         if (browseCity == normalized) return@withLock
         val previous = browseCity
-        browseCity = normalized; discoveryPages = 0
+        // A new place was chosen: the map goes there and reports its own area again.
+        browseCity = normalized; discoveryPages = 0; mapAreaQuery = null
         try { applyServerSnapshot(request("/v1/bootstrap")) }
         catch (failure: Exception) { browseCity = previous; throw failure }
     }
     suspend fun setDiscoveryActive(active: Boolean) = requestMutex.withLock {
         discoveryActive = active
-        if (!active && discoveryPages > 0) {
-            discoveryPages = 0
+        if (!active) mapAreaQuery = null
+        if (!active && (discoveryPages > 0 || mapAreaEventIds.isNotEmpty())) {
+            discoveryPages = 0; mapAreaEventIds = emptySet()
             mutableSnapshot.value?.let { snapshot ->
                 applySnapshot(JsonObject(snapshot + ("events" to JsonArray(snapshot.a("events").filter { it.s("id") in baseEventIds })) + ("nextEventCursor" to baseEventCursor)))
             }
@@ -759,6 +806,11 @@ class BackendRepository(val baseUrl: String = BackendBuildConfig.BASE_URL, val m
     suspend fun activeSessions(): JsonObject = request("/v1/account/sessions")
     suspend fun verifyPhoneOtp(challengeId: String, code: String) = requestMutex.withLock {
         saveSession(request("/v1/auth/otp/verify", "POST", apiPayload("challengeId" to challengeId, "code" to code), authenticatedRequest = false))
+        applyServerSnapshot(request("/v1/bootstrap"))
+    }
+    suspend fun startEmailOtp(email: String): JsonObject = request("/v1/auth/email/start", "POST", apiPayload("email" to email), authenticatedRequest = false)
+    suspend fun verifyEmailOtp(challengeId: String, email: String, code: String) = requestMutex.withLock {
+        saveSession(request("/v1/auth/email/verify", "POST", apiPayload("challengeId" to challengeId, "email" to email, "code" to code), authenticatedRequest = false))
         applyServerSnapshot(request("/v1/bootstrap"))
     }
     suspend fun startContactOtp(phone: String): JsonObject = request("/v1/auth/contact/start", "POST", apiPayload("phone" to phone))

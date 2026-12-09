@@ -3,13 +3,15 @@ package com.matchora.app.state
 import kotlinx.datetime.*
 
 const val MILLIS_PER_DAY = 86_400_000L
-fun todayDate(): LocalDate = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
+/** Match times are entered, stored and shown in this zone (the server labels them the same way), whatever the phone is set to. */
+val EventTimeZone: TimeZone = TimeZone.of("Europe/Istanbul")
+fun todayDate(): LocalDate = Clock.System.now().toLocalDateTime(EventTimeZone).date
 fun pickerMillis(date: LocalDate): Long = date.toEpochDays().toLong() * MILLIS_PER_DAY
 fun pickerDate(millis: Long): LocalDate = LocalDate.fromEpochDays((millis / MILLIS_PER_DAY).toInt())
-fun eventStartMillis(date: LocalDate, hour: Int, minute: Int, zone: TimeZone = TimeZone.currentSystemDefault()): Long =
+fun eventStartMillis(date: LocalDate, hour: Int, minute: Int, zone: TimeZone = EventTimeZone): Long =
     LocalDateTime(date, LocalTime(hour, minute)).toInstant(zone).toEpochMilliseconds()
 fun eventDateLabel(date: LocalDate): String = "${date.dayOfMonth.toString().padStart(2, '0')}.${date.monthNumber.toString().padStart(2, '0')}.${date.year}"
-fun isFutureEvent(date: LocalDate, hour: Int, minute: Int, now: Long = Clock.System.now().toEpochMilliseconds(), zone: TimeZone = TimeZone.currentSystemDefault()): Boolean =
+fun isFutureEvent(date: LocalDate, hour: Int, minute: Int, now: Long = Clock.System.now().toEpochMilliseconds(), zone: TimeZone = EventTimeZone): Boolean =
     eventStartMillis(date, hour, minute, zone) > now
 
 fun cityMapCenter(city: String): EventGeoPoint = when (canonicalTurkishKey(city)) {
@@ -31,7 +33,7 @@ fun cityMapCenter(city: String): EventGeoPoint = when (canonicalTurkishKey(city)
     else -> EventGeoPoint(39.9208, 32.8541)
 }
 
-fun SportEvent.matchesDayFilter(filter: String, today: LocalDate = todayDate(), zone: TimeZone = TimeZone.currentSystemDefault()): Boolean {
+fun SportEvent.matchesDayFilter(filter: String, today: LocalDate = todayDate(), zone: TimeZone = EventTimeZone): Boolean {
     if (filter == "Tümü") return true
     val date = startsAtEpochMillis?.let { Instant.fromEpochMilliseconds(it).toLocalDateTime(zone).date }
         ?: return day.startsWith(filter, ignoreCase = true)

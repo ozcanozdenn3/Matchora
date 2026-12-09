@@ -1231,8 +1231,9 @@ fun ChatHubScreen(
                                 modifier = Modifier.weight(1f)
                             )
                             BackendChatMuteAction(active, iconOnly = true)
-                            // Group, team and match chats belong to their members; only a one-to-one chat can be deleted.
-                            if (active.type == ThreadType.DIRECT) TooltipBox(
+                            // Deleting is personal in every kind of chat: it empties this member's copy and takes it out of
+                            // their inbox. A group membership stays, and the chat opens again from its match or community page.
+                            TooltipBox(
                                 positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
                                 tooltip = { PlainTooltip { Text("Sohbeti sil") } },
                                 state = rememberTooltipState()

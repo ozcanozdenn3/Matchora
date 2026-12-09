@@ -89,10 +89,20 @@ class SocialClientTest {
         assertEquals("8 Kas", snapshot.reliabilityHistory.single().time)
     }
 
-    @Test fun guestPassportShowsAnExplicitSampleEvenWithTheLiveBackendEnabled() {
+    @Test fun guestPassportShowsTheRealEmptyProfileOnTheLiveBackendAndASampleOnlyInDemoMode() {
         val guest = UserProfile("Misafir Sporcu", "Ankara", "Çankaya", "", 2000, "", "", emptyList(), emptySet(), 100, 0f, 0, 0, null, null, "", emptyList())
-        val state = resolvePassportDisplayState(
+        val live = resolvePassportDisplayState(
             user = guest, isLoggedIn = false, liveMode = true,
+            historyOverride = emptyList(), reliabilityOverride = emptyList(), badgesOverride = emptyList(), missionsOverride = emptyList()
+        )
+        assertEquals("Misafir Sporcu", live.effectiveUser.name)
+        assertTrue(live.effectiveUser.skills.isEmpty())
+        assertTrue(live.history.isEmpty())
+        assertTrue(live.reliabilityRecords.isEmpty())
+        assertTrue(live.badges.isEmpty())
+        assertTrue(live.allMissions.isEmpty())
+        val state = resolvePassportDisplayState(
+            user = guest, isLoggedIn = false, liveMode = false,
             historyOverride = emptyList(), reliabilityOverride = emptyList(), badgesOverride = emptyList(), missionsOverride = emptyList()
         )
         assertEquals("Deniz Yılmaz", state.effectiveUser.name)
@@ -110,17 +120,18 @@ class SocialClientTest {
         assertEquals(0, guest.verifiedMatches)
     }
 
-    @Test fun guestPreviewNeverDisplaysThePreviousAccountsIdentityOrContactDetails() {
+    @Test fun guestPreviewNeverDisplaysThePreviousAccountsContactDetailsOrPhoto() {
         val previousUser = DemoData.me.copy(name = "Özel Hesap", phone = "+905551112233", email = "private@example.test", bio = "Özel açıklama")
         for (liveMode in listOf(true, false)) {
             val state = resolvePassportDisplayState(previousUser, false, liveMode, null, null, null, null)
-            assertEquals("Deniz Yılmaz", state.effectiveUser.name)
             assertEquals("", state.effectiveUser.phone)
             assertEquals("", state.effectiveUser.email)
             assertNull(state.effectiveUser.avatar)
-            assertNotEquals(previousUser.bio, state.effectiveUser.bio)
             assertEquals("Özel Hesap", previousUser.name)
         }
+        val demo = resolvePassportDisplayState(previousUser, false, false, null, null, null, null)
+        assertEquals("Deniz Yılmaz", demo.effectiveUser.name)
+        assertNotEquals(previousUser.bio, demo.effectiveUser.bio)
     }
 
     @Test fun signedInPassportKeepsRealProfileAndEmptyBackendResultsInsteadOfTheGuestSample() {

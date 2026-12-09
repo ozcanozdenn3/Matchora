@@ -107,7 +107,7 @@ actual fun rememberRegionCenter(city: String, district: String): DeviceLocation?
     var center by remember(regionCity, regionDistrict) { mutableStateOf(androidRegionCenterCache[cacheKey]) }
     LaunchedEffect(regionCity, regionDistrict) {
         if (regionCity.isBlank() || center != null || !Geocoder.isPresent()) return@LaunchedEffect
-        val query = listOf(regionDistrict, regionCity, "Türkiye").filter { it.isNotBlank() }.joinToString(", ")
+        val query = regionGeocodingQuery(regionCity, regionDistrict)
         val resolved = try {
             val address = boundedGeocode(geocodingScope, 12000) {
                 @Suppress("DEPRECATION")
@@ -170,10 +170,15 @@ actual fun rememberLocationRequester(requestPermission: Boolean, onResult: (Loca
                             @Suppress("DEPRECATION")
                             Geocoder(context, Locale("tr", "TR")).getFromLocation(location.latitude, location.longitude, 1)?.firstOrNull()
                         } else null
+                        val countryCode = com.matchora.app.state.normalizedCountryCode(address?.countryCode)
+                        val region = com.matchora.app.state.resolveGeocodedRegion(
+                            countryCode, address?.adminArea, address?.subAdminArea, address?.locality, address?.subLocality
+                        )
                         if (generation == requestGeneration) callback(LocationOutcome.Located(DeviceLocation(location.latitude, location.longitude,
-                            canonicalRegionCity(address?.adminArea ?: address?.locality ?: address?.subAdminArea),
-                            canonicalRegionDistrict(address?.subAdminArea ?: address?.locality ?: address?.subLocality) ?: "Merkez",
-                            capturedAt = System.currentTimeMillis() - ((android.os.SystemClock.elapsedRealtimeNanos() - location.elapsedRealtimeNanos) / 1000000L).coerceAtLeast(0))))
+                            canonicalRegionCity(region.city),
+                            canonicalRegionDistrict(region.district) ?: "Merkez",
+                            capturedAt = System.currentTimeMillis() - ((android.os.SystemClock.elapsedRealtimeNanos() - location.elapsedRealtimeNanos) / 1000000L).coerceAtLeast(0),
+                            countryCode = countryCode)))
                     }
                 }
             }
@@ -327,6 +332,24 @@ private const val REGION_MANUAL_NON_GPS_KEY = "region_manual_non_gps"
 private const val REGION_HAS_COORDS_KEY = "region_has_coords"
 private const val REGION_LAT_KEY = "region_lat"
 private const val REGION_LON_KEY = "region_lon"
+
+private const val REGION_COUNTRY_KEY = "region_country"
+
+actual fun loadPersistedRegionCountry(): String? {
+    val context = runCatching { AndroidBackendRuntime.context }.getOrNull() ?: return null
+    return context.getSharedPreferences(DEVICE_PREFS_NAME, android.content.Context.MODE_PRIVATE).getString(REGION_COUNTRY_KEY, null)
+}
+
+actual fun savePersistedRegionCountry(countryCode: String) {
+    val context = runCatching { AndroidBackendRuntime.context }.getOrNull() ?: return
+    context.getSharedPreferences(DEVICE_PREFS_NAME, android.content.Context.MODE_PRIVATE)
+        .edit().putString(REGION_COUNTRY_KEY, countryCode).apply()
+}
+
+actual fun deviceRegionCountryCode(): String? = Locale.getDefault().country
+
+actual fun localizedCountryName(countryCode: String, languageTag: String): String =
+    Locale("", countryCode).getDisplayCountry(Locale.forLanguageTag(languageTag)).takeIf { it.isNotBlank() } ?: countryCode
 
 actual fun loadPersistedRegionSelection(): PersistedRegionSelection? {
     val context = runCatching { AndroidBackendRuntime.context }.getOrNull() ?: return null

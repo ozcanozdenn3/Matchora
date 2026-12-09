@@ -36,3 +36,21 @@ test('accepted challenge attaches matching venue id and coordinates instead of a
   assert.ok(event.latitude!=null&&event.longitude!=null);
 });
 
+
+test('a map area lists what lies inside it whatever the city, and a broken area is refused',async t=>{
+  const f=await fixture(t);await f.grant(f.host);
+  const istanbul=(await f.cmd(f.host,'event.create',f.event({approximateLocation:{latitude:40.99,longitude:29.03}}))).result.id;
+  const mersin=(await f.cmd(f.host,'event.create',f.event({title:'Mersin maçı',venue:'Mezitli saha',city:'Mersin',area:'Mezitli',approximateLocation:{latitude:36.75,longitude:34.53}}))).result.id;
+  const unplaced=(await f.cmd(f.host,'event.create',f.event({title:'Yersiz maç',city:'Mersin',area:'Mezitli'}))).result.id;
+  const around=(latitude,longitude)=>({south:String(latitude-.2),west:String(longitude-.2),north:String(latitude+.2),east:String(longitude+.2)});
+  const ids=async filters=>(await f.service.events(f.guest,filters)).items.map(event=>event.id);
+  assert.deepEqual(await ids(around(36.8,34.6)),[mersin]);
+  assert.deepEqual(await ids(around(41,29)),[istanbul]);
+  assert.deepEqual(await ids(around(39.9,32.8)),[]);
+  assert.deepEqual((await ids({})).sort(),[istanbul,mersin,unplaced].sort());
+  const refused=filters=>assert.rejects(f.service.events(f.guest,filters),error=>error.code==='INVALID_AREA');
+  await refused({south:'36',west:'34',north:'37'});
+  await refused({south:'37',west:'34',north:'36',east:'35'});
+  await refused({south:'abc',west:'34',north:'37',east:'35'});
+  await refused({south:'36',west:'34',north:'91',east:'35'});
+});

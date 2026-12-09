@@ -19,6 +19,15 @@ class AppLanguageTest {
     }
 
     @Test
+    fun everyLanguageHasItsOwnFlag() {
+        assertEquals("🇹🇷", appLanguageFor("tr-TR").flag)
+        assertEquals("🇧🇷", appLanguageFor("pt-BR").flag)
+        assertEquals("🇸🇦", appLanguageFor("ar").flag)
+        assertEquals("🇨🇳", appLanguageFor("zh-Hans").flag)
+        assertEquals(15, supportedAppLanguages.map { it.flag }.filter { it.length == 4 }.distinct().size)
+    }
+
+    @Test
     fun matchesDeviceLanguageAndFallsBackToEnglish() {
         assertEquals("es-ES", appLanguageFor("es-MX").tag)
         assertEquals("pt-BR", appLanguageFor("pt-PT").tag)

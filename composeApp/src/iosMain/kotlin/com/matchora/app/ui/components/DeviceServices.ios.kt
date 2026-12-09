@@ -96,7 +96,7 @@ actual fun rememberRegionCenter(city: String, district: String): DeviceLocation?
     LaunchedEffect(regionCity, regionDistrict) {
         if (regionCity.isBlank() || center != null) return@LaunchedEffect
         val geocoder = CLGeocoder()
-        val query = listOf(regionDistrict, regionCity, "Türkiye").filter { it.isNotBlank() }.joinToString(", ")
+        val query = regionGeocodingQuery(regionCity, regionDistrict)
         try {
             val resolved = withTimeoutOrNull(12000) {
                 suspendCancellableCoroutine<DeviceLocation?> { continuation ->
@@ -202,9 +202,13 @@ private class IosLocationRequest(
             dispatch_async(dispatch_get_main_queue()) {
                 if (active) {
                     val place = placemarks?.firstOrNull() as? CLPlacemark
-                    val rawCity = place?.administrativeArea ?: place?.locality ?: place?.subAdministrativeArea ?: place?.name
-                    val rawDistrict = place?.subAdministrativeArea ?: place?.locality ?: place?.subLocality ?: "Merkez"
-                    finish(LocationOutcome.Located(DeviceLocation(latitude, longitude, canonicalRegionCity(rawCity), canonicalRegionDistrict(rawDistrict) ?: "Merkez", capturedAt)))
+                    val countryCode = com.matchora.app.state.normalizedCountryCode(place?.ISOcountryCode)
+                    val region = com.matchora.app.state.resolveGeocodedRegion(
+                        countryCode, place?.administrativeArea, place?.subAdministrativeArea, place?.locality, place?.subLocality, place?.name
+                    )
+                    finish(LocationOutcome.Located(DeviceLocation(
+                        latitude, longitude, canonicalRegionCity(region.city), canonicalRegionDistrict(region.district) ?: "Merkez", capturedAt, countryCode
+                    )))
                 }
             }
         }
@@ -324,6 +328,19 @@ private const val REGION_MANUAL_NON_GPS_KEY = "matchora.region.manual_non_gps"
 private const val REGION_HAS_COORDS_KEY = "matchora.region.has_coords"
 private const val REGION_LAT_KEY = "matchora.region.lat"
 private const val REGION_LON_KEY = "matchora.region.lon"
+
+private const val REGION_COUNTRY_KEY = "matchora.region.country"
+
+actual fun loadPersistedRegionCountry(): String? = NSUserDefaults.standardUserDefaults.stringForKey(REGION_COUNTRY_KEY)
+
+actual fun savePersistedRegionCountry(countryCode: String) {
+    NSUserDefaults.standardUserDefaults.setObject(countryCode, forKey = REGION_COUNTRY_KEY)
+}
+
+actual fun deviceRegionCountryCode(): String? = NSLocale.currentLocale.countryCode
+
+actual fun localizedCountryName(countryCode: String, languageTag: String): String =
+    NSLocale(localeIdentifier = languageTag).localizedStringForCountryCode(countryCode)?.takeIf { it.isNotBlank() } ?: countryCode
 
 actual fun loadPersistedRegionSelection(): PersistedRegionSelection? {
     val defaults = NSUserDefaults.standardUserDefaults

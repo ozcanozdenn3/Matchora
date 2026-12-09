@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -728,6 +729,8 @@ fun MTopBar(
 internal const val ENTRY_FEE = 5
 /** What joining a match or a community costs when the server's schedule is not loaded yet. */
 internal const val EVENT_JOIN_FEE = 5
+/** What publishing a listing costs when the server's schedule is not loaded yet. */
+internal const val LISTING_FEE = 10
 /** What the emergency player call adds to a listing when the server's schedule is not loaded yet. */
 internal const val EMERGENCY_CALL_FEE = 20
 
@@ -740,6 +743,9 @@ private fun myFee(key: String, fallback: Int): Int {
     val base = serverFee(key, fallback)
     return LocalBackendRepository.current?.snapshots?.collectAsState()?.value?.o("myFees")?.i(key, base) ?: base
 }
+
+@Composable
+internal fun listingFee(): Int = serverFee("listing", LISTING_FEE)
 
 @Composable
 internal fun eventJoinFee(): Int = serverFee("eventJoin", EVENT_JOIN_FEE)
@@ -1257,7 +1263,8 @@ fun AppLanguagePill(modifier: Modifier = Modifier, darkSurface: Boolean = false)
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Icon(Icons.Rounded.Language, contentDescription = appText("Uygulama Dili"), tint = contentTint, modifier = Modifier.size(14.dp))
+                val languageLabel = appText("Uygulama Dili")
+                UserText(currentLanguage.flag, Modifier.semantics { contentDescription = languageLabel }, fontSize = 13.sp, maxLines = 1)
                 Text(
                     text = currentLanguage.tag.substringBefore('-').uppercase(),
                     fontSize = 10.5.sp,
@@ -1277,6 +1284,7 @@ fun AppLanguagePill(modifier: Modifier = Modifier, darkSurface: Boolean = false)
             com.matchora.app.state.supportedAppLanguages.forEach { language ->
                 val isSelected = language.tag == currentLanguage.tag
                 DropdownMenuItem(
+                    leadingIcon = { UserText(language.flag, fontSize = 17.sp) },
                     text = {
                         Text(
                             text = language.label,

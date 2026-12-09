@@ -1,4 +1,5 @@
 import { smsConfigured,sendOtpSms } from './sms.mjs';
+import { mailConfigured,sendOtpEmail } from './mail.mjs';
 import { randomBytes, randomInt, randomUUID, createHash, createHmac, createVerify, timingSafeEqual } from 'node:crypto';
 import { ensure, fail, text, keys, choice, ApiError } from './errors.mjs';
 const FIREBASE_CERTS_URL = 'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
@@ -20,6 +21,16 @@ export function normalizePhone(value) {
   ensure(digits.length >= 7 && digits.length <= 15, 400, 'INVALID_PHONE', 'Geçerli cep telefonu gir.');
   return `+${digits}`;
 }
+const EMAIL_PATTERN = /^[^\s@<>()[\]\\,;:"]+@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/;
+export function normalizeEmail(value) {
+  ensure(typeof value === 'string' && value.trim().length <= 254, 400, 'INVALID_EMAIL', 'Geçerli bir e-posta adresi gir.');
+  const email = value.trim().toLowerCase();
+  ensure(EMAIL_PATTERN.test(email) && email.indexOf('@') <= 64, 400, 'INVALID_EMAIL', 'Geçerli bir e-posta adresi gir.');
+  return email;
+}
+// E-mail sign-in is switched on only after Matchora's own mail delivery has been set up.
+export const emailSignInConfigured = config => !!(config.emailSignIn && mailConfigured(config));
+const EMAIL_OTP_LIFETIME = 10 * 60000;
 export async function rateLimit(db, bucket, now, max = 60, window = 60000) {
   const result = await db.run(`INSERT INTO rate_limits(bucket,count,resets_at) VALUES(?,1,?)
     ON CONFLICT(bucket) DO UPDATE SET
@@ -29,7 +40,7 @@ export async function rateLimit(db, bucket, now, max = 60, window = 60000) {
   ensure(result.changes === 1, 429, 'RATE_LIMITED', 'Çok fazla deneme. Biraz sonra tekrar dene.');
 }
 export class Auth {
-  constructor(store, config, clock = Date.now, request = fetch) { this.store = store; this.config = config; this.clock = clock; this.request = request; }
+  constructor(store, config, clock = Date.now, request = fetch, mail = sendOtpEmail) { this.store = store; this.config = config; this.clock = clock; this.request = request; this.mail = mail; }
   async actor(token) {
     ensure(typeof token === 'string' && /^[a-f0-9]{64}$/.test(token), 401, 'UNAUTHENTICATED', 'Giriş yapmalısın.');
     const row = await this.store.get('SELECT s.*,u.role,u.status FROM sessions s JOIN users u ON u.id=s.user_id WHERE token_hash=?', [digest(token)]);
@@ -197,6 +208,44 @@ export class Auth {
       return this.issue(db, await this.upsertIdentity(db, `phone:${row.identity}`, row.identity));
     });
     if (result.error) fail(401, result.error, 'Kod geçersiz veya süresi dolmuş.'); return result;
+  }
+  // E-mail sign-in: Matchora makes the one-time code, mails it under its own name and checks it itself.
+  // The challenge ties the attempts to the device that asked for the code; only a hash of the address is kept with it.
+  // The code hash carries an "email:" prefix, so the phone code checks can never accept an e-mail challenge.
+  async startEmailOtp(payload, bucket) {
+    // While e-mail sign-in is switched off its routes do not exist.
+    ensure(this.config.emailSignIn, 404, 'NOT_FOUND', 'Bulunamadı.');
+    keys(payload, ['email']); const email = normalizeEmail(payload.email), challengeId = id(), now = this.clock();
+    ensure(emailSignInConfigured(this.config), 503, 'AUTH_NOT_CONFIGURED', 'Giriş servisi henüz bağlanmadı.');
+    const identity = `email:${digest(email)}`, code = randomInt(0, 1000000).toString().padStart(6, '0');
+    await this.store.transaction(async db => {
+      await rateLimit(db, `otp-${identity}`, now, 3, 15 * 60000);
+      await rateLimit(db, `otp-email-ip:${bucket}`, now, 20, 15 * 60000);
+      await db.run('UPDATE auth_challenges SET consumed=1 WHERE identity=? AND consumed=0', [identity]);
+      await db.run('INSERT INTO auth_challenges(id,identity,user_id,code_hash,expires_at,created_at) VALUES(?,?,?,?,?,?)', [challengeId, identity, null, sign(this.config.secret, `email:${challengeId}:${code}`), now + EMAIL_OTP_LIFETIME, now]);
+    });
+    // The answer is the same whether or not the address already has an account.
+    try { await this.mail(this.config, email, code, EMAIL_OTP_LIFETIME / 60000); }
+    catch (error) { await this.store.run('UPDATE auth_challenges SET consumed=1 WHERE id=?', [challengeId]); throw error; }
+    return { challengeId, expiresAt: now + EMAIL_OTP_LIFETIME, resendAfterSeconds: 60 };
+  }
+  async verifyEmailOtp(payload) {
+    ensure(this.config.emailSignIn, 404, 'NOT_FOUND', 'Bulunamadı.');
+    keys(payload, ['challengeId', 'email', 'code']); text(payload.challengeId, 'Challenge', 10, 100);
+    const email = normalizeEmail(payload.email);
+    ensure(typeof payload.code === 'string' && /^\d{6}$/.test(payload.code));
+    const result = await this.store.transaction(async db => {
+      const row = await db.get('SELECT * FROM auth_challenges WHERE id=?', [payload.challengeId]);
+      if (!row || row.user_id || row.consumed || Number(row.expires_at) <= this.clock() || row.attempts >= 5 || !secureEqual(row.identity, `email:${digest(email)}`)) return { error: 'OTP_EXPIRED' };
+      // Failed attempts must commit; throwing inside this transaction would roll them back.
+      await db.run('UPDATE auth_challenges SET attempts=attempts+1 WHERE id=?', [row.id]);
+      if (!secureEqual(row.code_hash, sign(this.config.secret, `email:${row.id}:${payload.code}`))) return { error: 'OTP_INVALID' };
+      await db.run('UPDATE auth_challenges SET consumed=1 WHERE id=?', [row.id]);
+      // The address was just proven with the code; it is its own identity and is never merged into another account.
+      return this.issue(db, await this.upsertIdentity(db, `email:${email}`, null, email));
+    });
+    if (result.error) fail(401, result.error, 'Kod geçersiz veya süresi dolmuş.');
+    return { ...result, profileHints: { name: '', email, phone: '' } };
   }
   async verifyContact(actor,payload) {
     ensure(actor?.id,401,'UNAUTHENTICATED','Giriş yapmalısın.');keys(payload,['challengeId','code']);text(payload.challengeId,'Challenge',10,100);ensure(/^\d{6}$/.test(payload.code));

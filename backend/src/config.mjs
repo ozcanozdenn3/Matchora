@@ -18,6 +18,10 @@ export function configFromEnv(env = globalThis.process?.env ?? globalThis.Deno?.
     storageBucket: env.MATCHORA_SUPABASE_STORAGE_BUCKET || env.SUPABASE_STORAGE_BUCKET || 'matchora-private',
     storagePath: env.STORAGE_PATH ?? './var/uploads', publicUrl: env.PUBLIC_API_URL,
     userInfoUrl: env.AUTH_USERINFO_URL, authPublicKey: env.AUTH_PUBLIC_KEY,
+    // E-mail sign-in stays off until Matchora's own SMTP sender below is set up.
+    emailSignIn: env.EMAIL_SIGN_IN_ENABLED === 'true',
+    mailHost: env.MAIL_SMTP_HOST, mailPort: env.MAIL_SMTP_PORT, mailUser: env.MAIL_SMTP_USER, mailPassword: env.MAIL_SMTP_PASSWORD,
+    mailFrom: env.MAIL_FROM || env.MAIL_SMTP_USER, mailFromName: env.MAIL_FROM_NAME || 'Matchora',
     authAdminKey: env.MATCHORA_SUPABASE_AUTH_ADMIN_KEY || env.SUPABASE_AUTH_ADMIN_KEY || env.MATCHORA_SUPABASE_SERVICE_ROLE_KEY || env.SUPABASE_SERVICE_ROLE_KEY,
     twilioAccountSid:env.TWILIO_ACCOUNT_SID,twilioAuthToken:env.TWILIO_AUTH_TOKEN,twilioFrom:env.TWILIO_FROM,twilioMessagingServiceSid:env.TWILIO_MESSAGING_SERVICE_SID,
     smsUrl: env.SMS_GATEWAY_URL, smsToken: env.SMS_GATEWAY_TOKEN,

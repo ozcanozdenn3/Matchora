@@ -21,6 +21,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.matchora.app.data.*
 import kotlinx.coroutines.launch
+import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.json.*
 import com.matchora.app.domain.EventStatus
 import com.matchora.app.state.*
@@ -61,7 +62,12 @@ fun AccountSettingsSheet(privacy: PrivacyPrefs, onPrivacy: (PrivacyPrefs) -> Uni
     val snapshot by (repository?.snapshots ?: kotlinx.coroutines.flow.MutableStateFlow<kotlinx.serialization.json.JsonObject?>(null)).collectAsState()
     val blockedPeople = remember(snapshot) { snapshot?.let(::blockedPlayerEntries).orEmpty() }
     val command = rememberBackendAction()
-    val pendingDeletion = (snapshot?.get("deletionRequest") as? kotlinx.serialization.json.JsonObject)?.get("status")?.toString() == "\"pending\""
+    val deletionRequest = snapshot?.get("deletionRequest") as? JsonObject
+    val pendingDeletion = deletionRequest?.s("status") == "pending"
+    // The day the server will carry the request out; until then it can be withdrawn below.
+    val deletionDay = deletionRequest?.l("execute_after")?.takeIf { pendingDeletion && it > 0 }?.let { stamp ->
+        com.matchora.app.state.eventDateLabel(kotlinx.datetime.Instant.fromEpochMilliseconds(stamp).toLocalDateTime(kotlinx.datetime.TimeZone.currentSystemDefault()).date)
+    }
     var deletionError by remember { mutableStateOf<String?>(null) }
     val deletionScope = rememberCoroutineScope()
     var exporting by remember { mutableStateOf(false) }
@@ -81,6 +87,7 @@ fun AccountSettingsSheet(privacy: PrivacyPrefs, onPrivacy: (PrivacyPrefs) -> Uni
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp)
                 ) {
+                    UserText(selectedLanguage.flag, Modifier.padding(end = 10.dp), style = MaterialTheme.typography.titleMedium)
                     Text(selectedLanguage.label, modifier = Modifier.weight(1f))
                     Icon(Icons.Rounded.ExpandMore, contentDescription = null)
                 }
@@ -92,6 +99,7 @@ fun AccountSettingsSheet(privacy: PrivacyPrefs, onPrivacy: (PrivacyPrefs) -> Uni
                     supportedAppLanguages.forEach { language ->
                         DropdownMenuItem(
                             text = { Text(language.label) },
+                            leadingIcon = { UserText(language.flag, style = MaterialTheme.typography.titleMedium) },
                             onClick = {
                                 languageMenuExpanded = false
                                 onAppLanguageChange(language.tag)
@@ -222,7 +230,8 @@ fun AccountSettingsSheet(privacy: PrivacyPrefs, onPrivacy: (PrivacyPrefs) -> Uni
             )
             val deletionLocked = if (repository?.enabled == true) pendingDeletion else deletionRequested
             MPremiumMenuRow(
-                text = if (deletionLocked) "Hesap silme talebi kaydedildi" else "Hesabımı silmek istiyorum",
+                text = if (deletionLocked) "Hesap silme talebi kaydedildi" else "Hesabımı sil",
+                subtitle = if (deletionLocked) deletionDay?.let { "Silinme tarihi: $it" } else "Hesabın ve kişisel verilerin kalıcı olarak silinir",
                 icon = Icons.Rounded.DeleteOutline,
                 onClick = { if (!deletionLocked) confirmDelete = true },
                 destructive = true
@@ -287,10 +296,10 @@ private fun PreferenceRow(title: String, detail: String, checked: Boolean, onCha
 fun MyActivitySheet(events: List<SportEvent>, joinedIds: Set<String>, waitlistedIds: Set<String>,
     pendingRequests: List<JoinRequest>, reservations: List<VenuePayment>, onOpenEvent: (SportEvent) -> Unit,
     onCancelReservation: (VenuePayment) -> Unit, onDismiss: () -> Unit,
-    onCreateListingForReservation: ((VenuePayment) -> Unit)? = null) {
+    onCreateListingForReservation: ((VenuePayment) -> Unit)? = null, initialSection: Int = 0) {
     val hasServerHistory = LocalBackendRepository.current != null
     var review by remember { mutableStateOf<VenuePayment?>(null) }
-    var section by remember { mutableIntStateOf(0) }
+    var section by remember { mutableIntStateOf(initialSection.coerceIn(0, 2)) }
     var cancel by remember { mutableStateOf<VenuePayment?>(null) }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MColors.Canvas, dragHandle = { MPremiumSheetHandle() }) {
         LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -312,7 +321,13 @@ fun MyActivitySheet(events: List<SportEvent>, joinedIds: Set<String>, waitlisted
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(payment.venue, style = MaterialTheme.typography.titleMedium)
                         Text(payment.description, style = MaterialTheme.typography.bodySmall, color = MColors.Ink500)
-                        Text("₺${payment.amountLabel} · ${payment.method} · ${payment.status.label}", color = MColors.BrandDeep, style = MaterialTheme.typography.labelMedium)
+                        // Until a payment is recorded, what matters is whether the venue has answered.
+                        val reservationState = when {
+                            payment.status != PaymentStatus.PENDING -> payment.status.label
+                            payment.bookingStatus == "confirmed" -> "Onaylandı · tesiste ödenecek"
+                            else -> "Tesis onayı bekleniyor"
+                        }
+                        Text("₺${payment.amountLabel} · ${payment.method} · ${appText(reservationState)}", color = MColors.BrandDeep, style = MaterialTheme.typography.labelMedium)
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)

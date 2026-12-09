@@ -274,13 +274,17 @@ data class Player(
     val company: String? = null,
     val jerseyNumber: Int? = null,
     val fairPlay: Float = 0f,
-    val city: String = "İstanbul"
+    val city: String = "İstanbul",
+    /** Rating in each sport of the passport; `rating` is the first sport's. */
+    val sportRatings: Map<Sport, Int> = emptyMap()
 ) {
     val initials: String get() = name.split(" ").mapNotNull { it.firstOrNull()?.uppercase() }.take(2).joinToString("")
     val firstName: String get() = name.substringBefore(" ")
     val tier: Tier get() = Tier.of(rating)
     val reliabilityLabel: String get() = if (reliabilityVisible && profileAvailable) "%$reliability" else "—"
     val ratingLabel: String get() = if (profileAvailable) "$rating MMR" else "—"
+    /** The rating that counts for a club or tournament of [sport]; the passport's first sport when the athlete has not added it. */
+    fun ratingLabelFor(sport: Sport): String = if (!profileAvailable) "—" else "${sportRatings[sport] ?: rating} MMR"
 }
 
 data class ScoreBreakdown(
@@ -294,6 +298,12 @@ data class ScoreBreakdown(
     // Belge §07 başlangıç ağırlıkları: zaman %30, mesafe %25, seviye %20, Reliability %15, tercih %10
     val total: Int get() = ((time * 30 + distance * 25 + level * 20 + reliability * 15 + preference * 10) / 100f).toInt()
 }
+
+/**
+ * Where a listing is drawn on a map and measured from: the exact meeting point when the server shares it with this
+ * athlete (the organiser and admitted athletes), otherwise the public approximate point.
+ */
+val SportEvent.mapLocation: EventGeoPoint? get() = meetingLocation ?: approximateLocation
 
 data class SportEvent(
     val id: String,
@@ -326,6 +336,8 @@ data class SportEvent(
     val boosted: Boolean = false,
     val circleOnly: Boolean = false,
     val isTeamEvent: Boolean = false,
+    /** Set on a tournament fixture: its teams and roster are fixed, its organiser may only move it. */
+    val tournamentId: String? = null,
     val homeParticipantIds: List<String> = emptyList(),
     val awayParticipantIds: List<String> = emptyList(),
     val customSportName: String? = null,
@@ -704,7 +716,10 @@ data class VenuePayment(
     val status: PaymentStatus,
     val bookingKey: String? = null,
     val bookingStatus: String = "pending",
-    val amountMinor: Int = amountTry * 100
+    val amountMinor: Int = amountTry * 100,
+    /** When the booked hour starts, and which venue it belongs to. */
+    val startsAtEpochMillis: Long? = null,
+    val venueId: String? = null
 )
 
 data class PaymentMethod(

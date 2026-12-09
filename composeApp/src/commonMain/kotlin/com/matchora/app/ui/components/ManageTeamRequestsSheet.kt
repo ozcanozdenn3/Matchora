@@ -134,7 +134,7 @@ fun ManageTeamRequestsSheet(
                                             )
                                             Spacer(modifier = Modifier.width(6.dp))
                                             Text(
-                                                text = "• ${req.player.ratingLabel}",
+                                                text = "• ${req.player.ratingLabelFor(team.sport)}",
                                                 fontSize = 11.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 color = MColors.Brand

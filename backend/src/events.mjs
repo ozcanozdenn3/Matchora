@@ -64,6 +64,8 @@ export const eventHandlers = {
     choice(p.status,['IN_PROGRESS','COMPLETED','CANCELLED'],'Durum');
     if (p.status === 'CANCELLED') {
       ensure(ACTIVE_EVENTS.includes(event.status) || event.status === 'IN_PROGRESS',409,'INVALID_STATE','Bu maç iptal edilemiyor.');
+      // Cancelling one fixture would leave its tournament unable to continue or close.
+      ensure(!await ctx.db.get('SELECT id FROM tournament_fixtures WHERE event_id=?',[event.id]),409,'OFFICIAL_EVENT','Resmi maçın planı organizasyon üzerinden yönetilmeli.');
       await cancelEvent(ctx,event);
     } else {
       ensure((p.status === 'IN_PROGRESS' && ACTIVE_EVENTS.includes(event.status)) ||

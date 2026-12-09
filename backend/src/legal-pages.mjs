@@ -245,6 +245,8 @@ export function guidelinesHtml(config = {}) {
 }
 
 export function deletionHtml(config = {}) {
+  // The waiting period the server really applies (DELETION_DELAY_MS), so the page and the app cannot drift apart.
+  const days = Math.max(1, Math.round(Number(config.deletionDelay ?? 7 * 86400000) / 86400000));
   const email = config.supportEmail || 'ozden9865@gmail.com';
   return layout('Hesap ve Veri Silme Rehberi (Account Deletion)', `
     <div class="tag">Google Play & KVKK/GDPR Veri Silme Politikası</div>
@@ -255,10 +257,11 @@ export function deletionHtml(config = {}) {
     <h2>Uygulama İçinden Hesabınızı Silme (Önerilen)</h2>
     <ol>
       <li>Matchora uygulamasını açın ve <strong>Profil</strong> sekmesine gidin.</li>
-      <li>Sağ üstteki <strong>Ayarlar (Çark ikonu)</strong> düğmesine dokunun.</li>
-      <li>Sayfanın altındaki <strong>Hesap Güvenliği</strong> bölümünden <strong>"Hesabımı Sil"</strong> seçeneğini seçin.</li>
-      <li>Onayınızı verin. Hesabınız anında kapatılır ve 7 günlük yasal bekleme süresinin ardından tüm kişisel verileriniz (profil, mesajlar, fotoğraflar, maç kayıtları) veritabanlarımızdan kalıcı olarak silinir.</li>
+      <li><strong>Hesap ayarları</strong> düğmesine dokunun.</li>
+      <li>Sayfanın altındaki <strong>Hesap</strong> bölümünden <strong>"Hesabımı sil"</strong> seçeneğini seçin.</li>
+      <li>Onayınızı verin. Silme talebiniz kaydedilir ve ${days} günlük bekleme süresi başlar; bu süre içinde aynı ekrandaki <strong>"Silme talebini geri çek"</strong> seçeneğiyle vazgeçebilirsiniz. Süre dolduğunda hesabınız kapatılır; profiliniz, mesajlarınız ve fotoğraflarınız kalıcı olarak silinir. Diğer sporcuları da ilgilendiren geçmiş maç ve işlem kayıtları, adınız ve iletişim bilgileriniz olmadan saklanır.</li>
     </ol>
+    <p>App Store veya Google Play üzerinden başlatılan abonelikler hesap silindiğinde kendiliğinden iptal olmaz; aboneliğinizi mağaza hesabınızdan ayrıca iptal etmeniz gerekir.</p>
 
     <h2>Web Üzerinden Veri Silme Talebi Gönderme</h2>
     <p>Uygulamayı sildiyseniz veya hesabınıza erişemiyorsanız, hesabınızda kayıtlı e-posta adresinizden <a href="mailto:${email}?subject=Hesap%20ve%20Veri%20Silme%20Talebi">${email}</a> adresine <strong>"Hesap ve Veri Silme Talebi"</strong> konulu bir e-posta göndererek silme talebinde bulunabilirsiniz.</p>

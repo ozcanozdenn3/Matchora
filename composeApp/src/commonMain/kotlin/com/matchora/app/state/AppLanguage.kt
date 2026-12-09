@@ -2,7 +2,11 @@ package com.matchora.app.state
 
 import androidx.compose.runtime.staticCompositionLocalOf
 
-data class AppLanguage(val tag: String, val label: String)
+data class AppLanguage(val tag: String, val label: String) {
+    /** The flag shown next to the language: the region in its tag, or the country it is most spoken in. */
+    val flag: String
+        get() = countryFlag(when (tag) { "ar" -> "SA"; "zh-Hans" -> "CN"; else -> tag.substringAfter('-', "") })
+}
 
 val supportedAppLanguages = listOf(
     AppLanguage("tr-TR", "Türkçe"),

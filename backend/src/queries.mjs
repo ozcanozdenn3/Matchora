@@ -144,6 +144,13 @@ export async function eventList(ctx,filters={}){
  const city=filters.city??ctx.discoveryCity;
  if(city){sql+=' AND city=?';params.push(canonicalTurkishCity(text(city,'İl',2,60)));}
  if(filters.sport){sql+=' AND sport=?';params.push(filters.sport);}
+ // A map asks for what lies in the area it shows, whatever the city. The public (rounded) point is what is compared.
+ const area=['south','west','north','east'].map(key=>filters[key]);
+ if(area.some(value=>value!=null)){
+  const [south,west,north,east]=area.map(value=>value==null||value===''?NaN:Number(value));
+  ensure([south,west,north,east].every(Number.isFinite)&&south>=-90&&north<=90&&south<=north&&west>=-180&&east<=180&&west<=east,400,'INVALID_AREA','Harita alanı geçersiz.');
+  sql+=' AND latitude BETWEEN ? AND ? AND longitude BETWEEN ? AND ?';params.push(south,north,west,east);
+ }
  sql+=' ORDER BY starts_at,id LIMIT ?';params.push(size+1);
  if(ctx.actor&&ctx.ownProfileRow===undefined)ctx.ownProfileRow=await ctx.db.get('SELECT * FROM profiles WHERE user_id=?',[ctx.actor.id]);
  if(ctx.actor&&ctx.matchSignalsEnabled===undefined){const prefs=await ctx.db.get('SELECT privacy FROM preferences WHERE user_id=?',[ctx.actor.id]);ctx.matchSignalsEnabled=!prefs||json(prefs.privacy).chemistrySignals!==false;}
@@ -197,7 +204,7 @@ export async function snapshot(ctx){
  const users=await ctx.db.all("SELECT user_id FROM profiles JOIN users ON users.id=profiles.user_id WHERE users.status='active' ORDER BY updated_at DESC LIMIT 200");
  await preloadPublicPlayers(ctx,users.map(u=>u.user_id));
  const players=[];for(const u of users)players.push(ctx.publicPlayers.get(u.user_id));
- const publicTeamPage=await catalogPage(ctx,'teams',{limit:100}),ownTeams=ctx.actor?await ctx.db.all("SELECT DISTINCT t.* FROM teams t LEFT JOIN team_members m ON m.team_id=t.id AND m.user_id=? WHERE t.captain_id=? OR m.status='joined' OR t.id IN (SELECT team_id FROM team_invites WHERE user_id=? AND status='pending')",[ctx.actor.id,ctx.actor.id,ctx.actor.id]):[];
+ const publicTeamPage=await catalogPage(ctx,'teams',{limit:100}),ownTeams=ctx.actor?await ctx.db.all("SELECT DISTINCT t.* FROM teams t LEFT JOIN team_members m ON m.team_id=t.id AND m.user_id=? WHERE t.captain_id=? OR m.status='joined' OR t.id IN (SELECT team_id FROM team_invites WHERE user_id=? AND status='pending') OR t.id IN (SELECT scope_id FROM join_requests WHERE scope='team' AND user_id=? AND status='pending')",[ctx.actor.id,ctx.actor.id,ctx.actor.id,ctx.actor.id]):[];
  const teams=await mergeOwnCatalog(ctx,'teams',publicTeamPage.items,ownTeams);
  const publicTournamentPage=await catalogPage(ctx,'tournaments',{limit:100}),ownTournaments=ctx.actor?await ctx.db.all("SELECT DISTINCT t.* FROM tournaments t LEFT JOIN tournament_members tm ON tm.tournament_id=t.id AND tm.status='joined' LEFT JOIN team_members m ON m.team_id=tm.team_id AND m.user_id=? AND m.status='joined' WHERE t.status IN ('open','running') AND (t.creator_id=? OR m.user_id=?)",[ctx.actor.id,ctx.actor.id,ctx.actor.id]):[];
  const tournaments=await mergeOwnCatalog(ctx,'tournaments',publicTournamentPage.items,ownTournaments);
@@ -235,7 +242,7 @@ export async function snapshot(ctx){
  const inbox=await chatInbox(ctx);result.threads=inbox.items;result.nextThreadCursor=inbox.nextCursor;result.unreadThreadCount=inbox.unreadThreadCount;result.blockedThreadIds=inbox.items.filter(t=>t.locked&&t.type==='DIRECT').map(t=>t.id);
  result.blockedUserIds=(await ctx.db.all('SELECT target_id FROM blocks WHERE user_id=?',[userId])).map(r=>r.target_id);
  const notificationFeed=await notificationPage(ctx,{limit:100});result.notifications=notificationFeed.items;result.nextNotificationCursor=notificationFeed.nextCursor;result.unreadNotificationCount=notificationFeed.unreadCount;
- for(const b of await ctx.db.all(`SELECT b.*,s.venue_id,s.payload,s.starts_at,p.status AS payment_status,v.payload AS venue_payload FROM bookings b JOIN venue_slots s ON s.id=b.slot_id JOIN venue_payments p ON p.booking_id=b.id JOIN venues v ON v.id=s.venue_id WHERE b.user_id=? AND (b.status IN ('pending','confirmed') OR b.id IN (SELECT id FROM bookings WHERE user_id=? ORDER BY created_at DESC,id DESC LIMIT 100)) ORDER BY b.created_at DESC`,[userId,userId])){result.venuePayments.push({id:b.id,venue:json(b.venue_payload).name,description:`${json(b.payload).court} · ${dateLabel(b.starts_at)} ${timeLabel(b.starts_at)}`,amountMinor:b.amount_minor,amountTry:Math.ceil(b.amount_minor/100),method:'Tesiste ödeme',time:dateLabel(b.created_at),bookingStatus:b.status,status:b.payment_status==='refunded'?'REFUNDED':b.status==='cancelled'?'CANCELLED':b.payment_status==='paid'?'PAID':'PENDING',bookingKey:`${b.venue_id}:${b.slot_id}`,cancellationDeadline:Number(b.cancellation_deadline)});}
+ for(const b of await ctx.db.all(`SELECT b.*,s.venue_id,s.payload,s.starts_at,p.status AS payment_status,v.payload AS venue_payload FROM bookings b JOIN venue_slots s ON s.id=b.slot_id JOIN venue_payments p ON p.booking_id=b.id JOIN venues v ON v.id=s.venue_id WHERE b.user_id=? AND (b.status IN ('pending','confirmed') OR b.id IN (SELECT id FROM bookings WHERE user_id=? ORDER BY created_at DESC,id DESC LIMIT 100)) ORDER BY b.created_at DESC`,[userId,userId])){result.venuePayments.push({id:b.id,venue:json(b.venue_payload).name,description:`${json(b.payload).court} · ${dateLabel(b.starts_at)} ${timeLabel(b.starts_at)}`,amountMinor:b.amount_minor,amountTry:Math.ceil(b.amount_minor/100),method:'Tesiste ödeme',time:dateLabel(b.created_at),bookingStatus:b.status,status:b.payment_status==='refunded'?'REFUNDED':b.status==='cancelled'?'CANCELLED':b.payment_status==='paid'?'PAID':'PENDING',bookingKey:`${b.venue_id}:${b.slot_id}`,venueId:b.venue_id,startsAtEpochMillis:Number(b.starts_at),cancellationDeadline:Number(b.cancellation_deadline)});}
  result.venueReviews=await ctx.db.all('SELECT id,booking_id,rating,comment,status,version FROM venue_reviews WHERE user_id=?',[userId]);
  if(result.venueReviews.some(r=>r.status==='rejected')){
   const reviewReasons=new Map(),rejIds=result.venueReviews.filter(r=>r.status==='rejected').map(r=>r.id);

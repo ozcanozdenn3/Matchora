@@ -27,11 +27,13 @@ fun CreateCommunitySheet(city: String, district: String, onDismiss: () -> Unit, 
     var access by remember(form) { mutableStateOf(draft.formEnum("access", CommunityAccess.OPEN)) }
     var sport by remember(form) { mutableStateOf(draft.formEnum("sport", Sport.FOOTBALL)) }
     var sports by remember(form) { mutableStateOf(draft.ss("sports").mapNotNull { runCatching { Sport.valueOf(it) }.getOrNull() }.ifEmpty { listOf(sport) }) }
+    // Football is only the starting value: the first sport the organiser picks replaces it instead of joining it.
+    var sportPicked by remember(form) { mutableStateOf(draft.b("sportPicked")) }
     var selectedCity by remember(form) { mutableStateOf(draft.s("city", city)) }
     var selectedDistrict by remember(form) { mutableStateOf(draft.s("district", district)) }
     var location by remember { mutableStateOf(false) }
     CreationDraftEffect(form) { apiPayload("name" to name, "description" to description, "type" to type,
-        "access" to access, "sport" to sport, "sports" to sports, "city" to selectedCity, "district" to selectedDistrict) }
+        "access" to access, "sport" to sport, "sports" to sports, "sportPicked" to sportPicked, "city" to selectedCity, "district" to selectedDistrict) }
     ActivitySheet("Topluluğunu oluştur", "Spor çevreni bir araya getir", { form.requestDismiss(onDismiss) }, Icons.Rounded.Hub,
         confirmDismiss = { form.confirmDismiss(onDismiss) }) {
         CreationFormBody(form) {
@@ -47,7 +49,9 @@ fun CreateCommunitySheet(city: String, district: String, onDismiss: () -> Unit, 
         SportPickerField(sport, { selected ->
             if (selected != null) {
                 sport = selected
-                if (selected !in sports && sports.size < 12) sports = sports + selected
+                // The latest pick leads the list, and the list's first sport is the community's main one.
+                sports = if (sportPicked) (listOf(selected) + (sports - selected)).take(12) else listOf(selected)
+                sportPicked = true
             }
         }, allowAll = false)
         if (sports.size > 1) {

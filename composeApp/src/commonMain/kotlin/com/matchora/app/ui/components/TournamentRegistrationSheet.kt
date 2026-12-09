@@ -35,14 +35,22 @@ fun TournamentRegistrationSheet(
     var roster by remember(selectedId) { mutableStateOf(selected?.memberIds?.take(tournament.rosterSize ?: 50)?.toSet().orEmpty()) }
     ActivitySheet(if (withdraw) "Turnuva kaydını çek" else "Takım ve maç kadrosu", tournament.name, onDismiss, Icons.Rounded.Groups) {
         if (options.isEmpty()) {
+            // A captain whose only team is already in (or was taken out by the organiser) does not need a second club.
+            val mine = teams.filter { it.captainId == DemoData.ME && it.sport == tournament.sport }.map { it.id }.toSet()
+            val alreadyIn = tournament.registrations.any { it.teamId in mine && it.status == "joined" }
+            val takenOut = tournament.registrations.any { it.teamId in mine && it.status == "removed" }
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = if (withdraw) "Kaptanı olduğun kayıtlı takım bulunamadı."
-                    else "Bu turnuvaya katılabilmek için '${tournament.sport.label}' branşında kaptanı olduğun bir takım gerekiyor.",
+                    text = when {
+                        withdraw -> "Kaptanı olduğun kayıtlı takım bulunamadı."
+                        alreadyIn -> "Takımın bu turnuvaya zaten kayıtlı. Kadroyu değiştirmek için önce kaydı geri çek."
+                        takenOut -> "Organizatör kaydını kaldırdı. Yeniden kayıt için organizatörün izni gerekiyor."
+                        else -> "Bu turnuvaya katılabilmek için '${tournament.sport.label}' branşında kaptanı olduğun bir takım gerekiyor."
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MColors.Ink600
                 )
-                if (!withdraw && onCreateNewTeam != null) {
+                if (!withdraw && !alreadyIn && !takenOut && onCreateNewTeam != null) {
                     MButton(
                         text = "Yeni Takım Kur 🛡️",
                         onClick = {

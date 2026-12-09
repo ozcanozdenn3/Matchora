@@ -62,7 +62,7 @@ fun CreateTournamentSheet(
     var tournamentCategory by remember(form) { mutableStateOf(draft.formEnum("category", primarySport.category)) }
     var selectedSport by remember(form) { mutableStateOf(draft.formEnum("sport", primarySport)) }
     var rosterSize by remember(form, selectedSport) {
-        val defaultSize = when (selectedSport) { Sport.FOOTBALL, Sport.BASKETBALL -> 5; Sport.VOLLEYBALL -> 6; Sport.PADEL -> 2; else -> 1 }
+        val defaultSize = defaultTournamentRoster(selectedSport)
         mutableIntStateOf(if (selectedSport.name == draft.s("sport", primarySport.name)) draft.i("rosterSize", defaultSize) else defaultSize)
     }
     var customSportName by remember(form) { mutableStateOf(draft.s("customSportName", "")) }
@@ -155,7 +155,7 @@ fun CreateTournamentSheet(
                         MFloatingInputBox(
                             label = "Özel Turnuva Branşı / Oyun Adı",
                             value = customSportName,
-                            onValueChange = { customSportName = it },
+                            onValueChange = { customSportName = it.take(80) },
                             icon = Icons.Rounded.AutoAwesome
                         )
                         TournamentFieldLabel("TURNUVA ORTAMI")
@@ -200,7 +200,7 @@ fun CreateTournamentSheet(
                         label = "Turnuva Adı",
                         value = title,
                         onValueChange = {
-                            title = it
+                            title = it.take(100)
                             titleCustomized = it.isNotBlank()
                         },
                         placeholder = "Örn: FC 25 $tournamentCity E-Kupa",
@@ -220,14 +220,14 @@ fun CreateTournamentSheet(
                     ) {
                         MPremiumTextField(
                             value = dates,
-                            onValueChange = { dates = it },
+                            onValueChange = { dates = it.take(160) },
                             label = "Tarih Aralığı",
                             placeholder = "25 - 28 Eki",
                             modifier = Modifier.weight(1f)
                         )
                         MPremiumTextField(
                             value = organizer,
-                            onValueChange = { organizer = it },
+                            onValueChange = { organizer = it.take(100) },
                             label = "Organizatör",
                             placeholder = "Kulüp / İsim",
                             modifier = Modifier.weight(1f)
@@ -238,7 +238,8 @@ fun CreateTournamentSheet(
 
             // Bölüm 2: Format, Kapasite & Saha / Platform
             item {
-                MCollapsibleSection(Icons.Rounded.AccountTree, "Format ve Organizasyon", summary = "Varsayılanlar hazır · istersen değiştir") {
+                // Open from the start: team count and roster size cannot be corrected once teams have registered.
+                MCollapsibleSection(Icons.Rounded.AccountTree, "Format ve Organizasyon", summary = "Varsayılanlar hazır · istersen değiştir", initiallyExpanded = true) {
 
                     TournamentFieldLabel("TURNUVA USULÜ")
                     MSegmentPillBar(
@@ -318,14 +319,14 @@ fun CreateTournamentSheet(
                         ) {
                             MPremiumTextField(
                                 value = platform,
-                                onValueChange = { platform = it },
+                                onValueChange = { platform = it.take(100) },
                                 label = "Oyun Platformu",
                                 placeholder = "PS5 / PC / Crossplay",
                                 modifier = Modifier.weight(1f)
                             )
                             MPremiumTextField(
                                 value = serverRegion,
-                                onValueChange = { serverRegion = it },
+                                onValueChange = { serverRegion = it.take(160) },
                                 label = "Sunucu / Lobi",
                                 placeholder = "TR Sunucusu · Discord",
                                 modifier = Modifier.weight(1f)
@@ -345,14 +346,14 @@ fun CreateTournamentSheet(
                     ) {
                         MPremiumTextField(
                             value = prizeToken,
-                            onValueChange = { prizeToken = it },
+                            onValueChange = { prizeToken = it.take(80) },
                             label = "Ödül Notu (bilgi amaçlı)",
                             placeholder = "Şampiyonluk ödülü",
                             modifier = Modifier.weight(1f)
                         )
                         MPremiumTextField(
                             value = prizeCash,
-                            onValueChange = { prizeCash = it },
+                            onValueChange = { prizeCash = it.take(120) },
                             label = "Sponsor / Ek Ödül",
                             placeholder = "Kupa & Madalya",
                             modifier = Modifier.weight(1f)
@@ -406,7 +407,7 @@ fun CreateTournamentSheet(
                     MFloatingInputBox(
                         label = "Katılım Şartı & Kısa Açıklama",
                         value = requirement,
-                        onValueChange = { requirement = it },
+                        onValueChange = { requirement = it.take(500) },
                         placeholder = "1.500+ MMR veya Açık Katılım",
                         subtitle = "Koşullar kayıtta ve fikstürde denetlenir. Ödül notu otomatik ödeme oluşturmaz.",
                         icon = Icons.Rounded.Gavel,
@@ -609,4 +610,18 @@ private fun CapacityPill(
             )
         }
     }
+}
+
+/**
+ * How many athletes a team fields in one match, as the starting value of the form. The server asks every team for exactly
+ * this many, so a team sport must not start at one.
+ */
+internal fun defaultTournamentRoster(sport: Sport): Int = when (sport) {
+    Sport.FOOTBALL, Sport.BASKETBALL, Sport.FUTSAL, Sport.ESPORTS_VALORANT, Sport.ESPORTS_LOL, Sport.ESPORTS_CS2 -> 5
+    Sport.VOLLEYBALL, Sport.ICE_HOCKEY -> 6
+    Sport.HANDBALL, Sport.RUGBY, Sport.WATER_POLO -> 7
+    Sport.BASEBALL, Sport.SOFTBALL -> 9
+    Sport.AMERICAN_FOOTBALL, Sport.CRICKET, Sport.HOCKEY -> 11
+    Sport.PADEL, Sport.BEACH_VOLLEYBALL -> 2
+    else -> 1
 }

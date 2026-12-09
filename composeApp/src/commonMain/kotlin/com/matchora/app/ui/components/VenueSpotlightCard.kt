@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
@@ -21,6 +22,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -111,41 +113,21 @@ fun VenueSpotlightCard(
                 }
             }
 
-            Column(
-                horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = accent.copy(alpha = .14f),
+                border = BorderStroke(0.8.dp, accent.copy(alpha = .32f)),
+                shadowElevation = 0.dp
             ) {
-                Surface(
-                    shape = RoundedCornerShape(7.dp),
-                    color = Color.White.copy(alpha = 0.10f),
-                    border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.18f))
-                ) {
-                    Text(
-                        text = venueDisplayId(venue.id),
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                        fontSize = 9.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = accent,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                }
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = accent.copy(alpha = .14f),
-                    border = BorderStroke(0.8.dp, accent.copy(alpha = .32f)),
-                    shadowElevation = 0.dp
-                ) {
-                    Text(
-                        text = "₺${venue.fromPriceLabel}",
-                        color = accent,
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                    )
-                }
+                Text(
+                    text = "₺${venue.fromPriceLabel}",
+                    color = accent,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                )
             }
         }
 
@@ -157,47 +139,28 @@ fun VenueSpotlightCard(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 LazyRow(
-                    modifier = Modifier.weight(1f).padding(end = 8.dp),
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    items(venue.amenities) { amenity ->
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = Color(0xFFF1F5F9),
-                            shadowElevation = 0.dp,
-                            border = BorderStroke(1.dp, Color(0xFFE2E8F0))
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.5.dp)
-                            ) {
-                                Icon(Icons.Rounded.Check, null, Modifier.size(11.dp), tint = MColors.Mint)
-                                Text(amenity, fontSize = 10.5.sp, color = MColors.Ink700, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                            }
+                    itemsIndexed(venue.amenities) { index, amenity ->
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (index > 0) UserText("·", fontSize = 11.sp, color = MColors.Ink400)
+                            Text(amenity, fontSize = 11.sp, color = MColors.Ink600, fontWeight = FontWeight.Medium, maxLines = 1)
                         }
                     }
                 }
-
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = if (availableCount > 0) Color(0xFFF0FDF4) else Color(0xFFF8FAFC),
-                    shadowElevation = 0.dp,
-                    border = BorderStroke(1.dp, if (availableCount > 0) Color(0xFFBBF7D0) else Color(0xFFE2E8F0))
-                ) {
-                    Text(
-                        text = if (availableCount > 0) "$availableCount boş saat" else "Dolu",
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (availableCount > 0) Color(0xFF15803D) else MColors.Ink500,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
-                }
+                Text(
+                    text = if (availableCount > 0) "$availableCount boş saat" else "Dolu",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (availableCount > 0) Color(0xFF15803D) else MColors.Ink500,
+                    maxLines = 1,
+                    softWrap = false
+                )
             }
 
             LazyRow(
@@ -252,7 +215,6 @@ fun VenueSpotlightCard(
 
             // Aksiyon Satırı: Detay & Saatler, Yol Tarifi ve Paylaşım
             if (onCardClick != null || onDirections != null || onShareVenue != null) {
-                val backendEnabled = LocalBackendRepository.current?.enabled == true
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -269,32 +231,18 @@ fun VenueSpotlightCard(
                     } else {
                         Spacer(Modifier.weight(1f))
                     }
-                    if (onDirections != null) {
-                        MPillActionButton(
-                            text = "Yol Tarifi",
-                            icon = Icons.Rounded.Directions,
-                            tone = MPillTone.BRAND,
-                            compact = true,
-                            onClick = onDirections
-                        )
-                    }
-                    if (onShareVenue != null) {
-                        FilledTonalButton(
-                            onClick = onShareVenue,
-                            shape = RoundedCornerShape(12.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                            modifier = Modifier.height(38.dp)
-                        ) {
-                            Icon(
-                                Icons.Rounded.Share,
-                                if (backendEnabled) "Paylaş" else "Paylaş (+2 TKN)",
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
+                    if (onDirections != null) VenueIconAction(Icons.Rounded.Directions, "Yol Tarifi", onDirections)
+                    if (onShareVenue != null) VenueIconAction(Icons.Rounded.Share, "Paylaş", onShareVenue)
                 }
             }
         }
     }
 }
 
+/** The card's side actions share one quiet look, so the row reads as a single line. */
+@Composable
+private fun VenueIconAction(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Surface(onClick = onClick, shape = RoundedCornerShape(12.dp), color = Color(0xFFF4F6FA), modifier = Modifier.size(38.dp)) {
+        Box(contentAlignment = Alignment.Center) { Icon(icon, label, Modifier.size(18.dp), tint = MColors.BrandDeep) }
+    }
+}

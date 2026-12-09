@@ -172,7 +172,8 @@ fun MFloatingInputBox(
     isError: Boolean = false,
     suggestions: List<String> = emptyList(),
     onSuggestionClick: ((String) -> Unit)? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    keyboardType: androidx.compose.ui.text.input.KeyboardType = androidx.compose.ui.text.input.KeyboardType.Text
 ) {
     var isFocused by remember { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
@@ -294,6 +295,7 @@ fun MFloatingInputBox(
                         singleLine = singleLine,
                         minLines = minLines,
                         maxLines = maxLines,
+                        keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
                         textStyle = MaterialTheme.typography.bodyMedium.copy(
                             fontSize = 13.5.sp,
                             fontWeight = if (singleLine) FontWeight.SemiBold else FontWeight.Medium,

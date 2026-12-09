@@ -12,6 +12,12 @@ export function coarseMemoryLocation(point, strict=true) {
  if(strict)ensure(valid,400,'INVALID_LOCATION','Konum noktası geçersiz.');
  return valid?{latitude:Math.round(point.latitude*100)/100,longitude:Math.round(point.longitude*100)/100}:null;
 }
+// A venue is a public business address, so its pin is kept exact (about one metre) for directions.
+export function venueLocation(point) {
+ if(point==null)return null;
+ ensure(Number.isFinite(point.latitude)&&Math.abs(point.latitude)<=90&&Number.isFinite(point.longitude)&&Math.abs(point.longitude)<=180,400,'INVALID_LOCATION','Konum noktası geçersiz.');
+ return{latitude:Math.round(point.latitude*1e5)/1e5,longitude:Math.round(point.longitude*1e5)/1e5};
+}
 export function publicMemoryPayload(payload, blockedIds=null) {
  const data=typeof payload==='string'?json(payload):payload;
  const comments=Array.isArray(data.comments)&&blockedIds?.size?data.comments.filter(c=>!blockedIds.has(c.authorId)):data.comments;

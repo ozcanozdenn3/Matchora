@@ -45,11 +45,13 @@ import org.maplibre.android.annotations.IconFactory
 @Composable
 actual fun NativeMapView(
     modifier: Modifier, latitude: Double, longitude: Double, zoomMeters: Double,
-    pins: List<MapPinData>, selectedPinId: String?, onPinSelected: (String) -> Unit, interactive: Boolean
+    pins: List<MapPinData>, selectedPinId: String?, onPinSelected: (String) -> Unit, interactive: Boolean,
+    onRegionChanged: ((MapRegion) -> Unit)?
 ) {
     if (BackendBuildConfig.MODE == "preview") {
         PreviewNativeMapView(modifier, latitude, longitude, zoomMeters, pins, selectedPinId, onPinSelected, interactive)
-    } else AndroidLiveMap(modifier, latitude, longitude, zoomMeters, pins, selectedPinId, onPinSelected, interactive)
+    } else AndroidLiveMap(modifier, latitude, longitude, zoomMeters, pins, selectedPinId, onPinSelected, interactive,
+        onRegionChanged = onRegionChanged)
 }
 
 private class AndroidMapLifetime { var destroyed = false; var viewportApplied = false }
@@ -61,13 +63,15 @@ internal fun AndroidLiveMap(
     modifier: Modifier, latitude: Double, longitude: Double, zoomMeters: Double,
     pins: List<MapPinData> = emptyList(), selectedPinId: String? = null,
     onPinSelected: (String) -> Unit = {}, interactive: Boolean = true,
-    onCenterChanged: ((Double, Double) -> Unit)? = null
+    onCenterChanged: ((Double, Double) -> Unit)? = null,
+    onRegionChanged: ((MapRegion) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current.density
     var viewportDp by remember { mutableDoubleStateOf(256.0) }
     val pinCallback by rememberUpdatedState(onPinSelected)
     val centerCallback by rememberUpdatedState(onCenterChanged)
+    val regionCallback by rememberUpdatedState(onRegionChanged)
     val lifetime = remember { AndroidMapLifetime() }
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var styleReady by remember { mutableStateOf(false) }
@@ -130,8 +134,13 @@ internal fun AndroidLiveMap(
                     markers[marker.id]?.let { pinCallback(it) }; false
                 }
                 native.addOnCameraIdleListener {
-                    if (styleReady && lifetime.viewportApplied && !lifetime.destroyed)
-                        native.cameraPosition.target?.let { centerCallback?.invoke(it.latitude, it.longitude) }
+                    if (styleReady && lifetime.viewportApplied && !lifetime.destroyed) native.cameraPosition.target?.let { target ->
+                        centerCallback?.invoke(target.latitude, target.longitude)
+                        regionCallback?.let { report ->
+                            val shown = native.projection.visibleRegion.latLngBounds
+                            report(MapRegion(target.latitude, target.longitude, shown.latitudeSpan, shown.longitudeSpan))
+                        }
+                    }
                 }
             }
         }

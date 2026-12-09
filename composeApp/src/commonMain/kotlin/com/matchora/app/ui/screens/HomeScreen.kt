@@ -1178,7 +1178,7 @@ private fun LiveMiniRadarView(
         events.filterNot { it.area.contains("online", ignoreCase = true) }
             .take(6)
             .mapNotNull { event ->
-                val location = event.approximateLocation?.let { it.latitude to it.longitude } ?: if (backendMode) return@mapNotNull null else demoCoordinatesForArea(event.area)
+                val location = event.mapLocation?.let { it.latitude to it.longitude } ?: if (backendMode) return@mapNotNull null else demoCoordinatesForArea(event.area)
                 MapPinData(
                     id = event.id,
                     title = event.title,

@@ -140,7 +140,7 @@ CODE_SUBSTRINGS = ("://", "[A-", "[a-", "(?", "\\d", "\\s", "{1,", "<!DOCTYPE", 
 # All-caps single words are treated as enum names unless listed here.
 FORCE_UI = {"SPORCU", "PROTOKOL", "DEMO"}
 # Files whose literals are data, not UI copy (place names, language self-names).
-SKIP_FILES = ("TurkishLocale.kt", "TurkeyCities.kt", "AppLanguage.kt", "AppUiTranslations.kt",
+SKIP_FILES = ("TurkishLocale.kt", "TurkeyCities.kt", "WorldProvinces.kt", "AppLanguage.kt", "AppUiTranslations.kt",
               "turkish-locale.mjs", "legal-pages.mjs")
 
 

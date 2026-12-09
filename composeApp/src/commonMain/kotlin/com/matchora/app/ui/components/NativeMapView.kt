@@ -25,6 +25,36 @@ data class MapPinData(
     val sportEmoji: String
 )
 
+/** What a map is showing right now: its centre and how many degrees it spans. */
+data class MapRegion(val latitude: Double, val longitude: Double, val latitudeSpan: Double, val longitudeSpan: Double)
+
+/** A box on the map. Listings are loaded for it and matched against it. */
+data class MapArea(val south: Double, val west: Double, val north: Double, val east: Double) {
+    fun contains(latitude: Double, longitude: Double): Boolean = latitude in south..north && longitude in west..east
+    fun contains(other: MapArea): Boolean = other.south >= south && other.north <= north && other.west >= west && other.east <= east
+
+    /** The same box with half its size added on every side, so that small moves stay inside what was already loaded. */
+    fun grown(): MapArea {
+        val latitude = (north - south) / 2
+        val longitude = (east - west) / 2
+        return MapArea((south - latitude).coerceAtLeast(-90.0), (west - longitude).coerceAtLeast(-180.0),
+            (north + latitude).coerceAtMost(90.0), (east + longitude).coerceAtMost(180.0))
+    }
+}
+
+/** A place is never smaller than this around the map's centre, however far the map is zoomed in. */
+private const val MAP_PLACE_MIN_KM = 15.0
+
+/** The place a map is looking at: everything on screen, and at least [MAP_PLACE_MIN_KM] around its centre. */
+fun MapRegion.area(): MapArea? {
+    if (!validMapCoordinate(latitude, longitude) || !latitudeSpan.isFinite() || !longitudeSpan.isFinite()) return null
+    val kmPerLongitudeDegree = 111.32 * cos(latitude * kotlin.math.PI / 180.0).coerceAtLeast(0.1)
+    val halfLatitude = maxOf(latitudeSpan / 2, MAP_PLACE_MIN_KM / 111.32)
+    val halfLongitude = maxOf(longitudeSpan / 2, MAP_PLACE_MIN_KM / kmPerLongitudeDegree)
+    return MapArea((latitude - halfLatitude).coerceAtLeast(-90.0), (longitude - halfLongitude).coerceAtLeast(-180.0),
+        (latitude + halfLatitude).coerceAtMost(90.0), (longitude + halfLongitude).coerceAtMost(180.0))
+}
+
 @Composable
 expect fun NativeMapView(
     modifier: Modifier = Modifier,
@@ -34,5 +64,7 @@ expect fun NativeMapView(
     pins: List<MapPinData>,
     selectedPinId: String?,
     onPinSelected: (String) -> Unit,
-    interactive: Boolean = true
+    interactive: Boolean = true,
+    /** Called when the map comes to rest after being moved or zoomed, by the athlete or by the app. */
+    onRegionChanged: ((MapRegion) -> Unit)? = null
 )

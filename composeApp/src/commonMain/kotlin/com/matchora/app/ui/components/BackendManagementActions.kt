@@ -440,6 +440,10 @@ fun BackendTournamentActions(tournament: TournamentInfo) {
     var editFeeNote by remember(tournament.id) { mutableStateOf(tournament.feeNote) }
     var editPrizeToken by remember(tournament.id) { mutableStateOf(tournament.prizeToken.orEmpty()) }
     var editPrizeCash by remember(tournament.id) { mutableStateOf(tournament.prizeCash.orEmpty()) }
+    var editCapacity by remember(tournament.id) { mutableIntStateOf(tournament.capacity) }
+    // Until fixtures are drawn the team count can follow the teams that actually registered.
+    val capacityOpen = tournament.bracket.isEmpty() && tournament.status.contains("açık", true)
+    val capacityChoices = ((if (tournament.isLeague) (2..16).toList() else listOf(2, 4, 8, 16, 32)).filter { it >= tournament.participants } + tournament.capacity).distinct().sorted()
     var date by remember { mutableStateOf(kotlinx.datetime.LocalDate.fromEpochDays(todayDate().toEpochDays() + 1)) }
     var hour by remember { mutableIntStateOf(20) }
     var minute by remember { mutableIntStateOf(0) }
@@ -473,12 +477,14 @@ fun BackendTournamentActions(tournament: TournamentInfo) {
                     editName = tournament.name; editDates = tournament.dates; editVenue = tournament.venue.orEmpty()
                     editRequirement = tournament.requirement; editFeeNote = tournament.feeNote
                     editPrizeToken = tournament.prizeToken.orEmpty(); editPrizeCash = tournament.prizeCash.orEmpty()
+                    editCapacity = tournament.capacity
                     editing = true
                 }
             )
         }
     }
     if (!ready) Text(if (tournament.bracket.isEmpty()) "Fikstür için ${tournament.participants}/${tournament.capacity} takım kaydı tamamlandı." else "İlerlemek için önceki maçların sonuçları doğrulanmalı.", style = MaterialTheme.typography.bodySmall)
+    if (!ready && capacityOpen && backend?.enabled == true && tournament.participants >= 2) Text("Kontenjan dolmadıysa turnuvayı düzenleyip takım sayısını düşürebilirsin.", style = MaterialTheme.typography.bodySmall, color = MColors.Ink600)
     if (show) AlertDialog(onDismissRequest = { show = false }, title = { Text("Turnuva planı") },
         text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             EventDateTimeField(date, hour, minute) { d, h, m -> date = d; hour = h; minute = m }
@@ -491,6 +497,7 @@ fun BackendTournamentActions(tournament: TournamentInfo) {
         text = { Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             MPremiumTextField(editName, { editName = it.take(100) }, label = "Turnuva adı")
             MPremiumTextField(editDates, { editDates = it.take(80) }, label = "Tarih aralığı")
+            if (capacityOpen && capacityChoices.size > 1) MFloatingDropdownBox("Takım sayısı", editCapacity, capacityChoices, { "$it Takım" }, { editCapacity = it }, icon = Icons.Rounded.Groups)
             VenueChoiceField("Tesis / saha", editVenue, { editVenue = it.take(160) }, liveVenueOptions, tournament.city)
             MPremiumTextField(editRequirement, { editRequirement = it.take(300) }, label = "Katılım şartı & kurallar")
             MPremiumTextField(editFeeNote, { editFeeNote = it.take(200) }, label = "Ödül & katılım notu")
@@ -501,6 +508,9 @@ fun BackendTournamentActions(tournament: TournamentInfo) {
                 "expectedVersion" to tournament.version,
                 "name" to editName.trim(),
                 "dates" to editDates.trim(),
+                "capacity" to editCapacity.takeIf { capacityOpen && it != tournament.capacity },
+                // The format line opens with the team count ("16 Takım · Tek Eleme"); keep it in step.
+                "format" to tournament.format.takeIf { capacityOpen && editCapacity != tournament.capacity && Regex("^\\d+ ").containsMatchIn(it) }?.replace(Regex("^\\d+"), editCapacity.toString()),
                 "venue" to editVenue.trim().ifBlank { null },
                 "requirement" to editRequirement.trim(),
                 "prizeToken" to editPrizeToken.trim().ifBlank { null },

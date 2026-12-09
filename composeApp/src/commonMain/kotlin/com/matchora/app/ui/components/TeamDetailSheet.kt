@@ -150,7 +150,7 @@ fun TeamDetailSheet(
                                                     text = if (team.captainId == DemoData.ME) "Kaptansın" else "Üyesin",
                                                     fontWeight = FontWeight.Bold,
                                                     color = Color.White,
-                                                    fontSize = 9.sp
+                                                    fontSize = 10.sp
                                                 )
                                             }
                                         }
@@ -165,10 +165,12 @@ fun TeamDetailSheet(
                                     )
                                     Text(
                                         text = "KULÜP ID: ${teamDisplayId(team.id)} · ${team.memberIds.size} Lisanslı Sporcu",
-                                        fontSize = 9.sp,
+                                        fontSize = 10.5.sp,
                                         fontWeight = FontWeight.Bold,
-                                        letterSpacing = 0.5.sp,
-                                        color = Color(0xFFFFD28C)
+                                        letterSpacing = 0.3.sp,
+                                        color = Color(0xFFFFD28C),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
@@ -190,340 +192,132 @@ fun TeamDetailSheet(
                 }
             }
 
-            // 2. Metrik Matrisi (4'lü Temiz Kart)
+            // 2. Rakamlar: dört ayrı kutu yerine tek kart
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                MDetailFigures(figures = listOf(
+                    MDetailFigure("${team.rating}", "MMR PUANI", MColors.Brand),
+                    MDetailFigure(team.record, "G / B / M"),
+                    MDetailFigure(if (team.fairPlay > 0) "${team.fairPlay}" else "—", "CENTİLMENLİK", Color(0xFFF59E0B), Icons.Rounded.Star),
+                    MDetailFigure("%${team.reliability}", "GÜVENİLİRLİK", MColors.Mint)
+                ))
+            }
+
+            // 3. Takım özeti: kenarlıksız, yumuşak renkli tek blok
+            item {
+                Column(
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MColors.MintTint).padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    // Tile 1: MMR
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = Color.White,
-                        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp)
-                        ) {
-                            Text("${team.rating}", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = MColors.Brand)
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text("MMR PUANI", fontSize = 8.sp, fontWeight = FontWeight.Bold, color = MColors.Ink500)
-                        }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Insights, null, tint = Color(0xFF166534), modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(8.dp))
+                        MDetailLabel(if (backendMode) "TAKIM ÖZETİ" else "DEMO · TAKIM ÖZETİ", Modifier.weight(1f), color = Color(0xFF166534))
+                        Text(if (matchCount > 0) "Uyum %$teamFit" else "Maç kaydı yok", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF15803D), maxLines = 1)
                     }
-                    // Tile 2: G / B / M
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = Color.White,
-                        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp)
-                        ) {
-                            Text(team.record, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MColors.Ink900)
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text("G / B / M", fontSize = 8.sp, fontWeight = FontWeight.Bold, color = MColors.Ink500)
-                        }
-                    }
-                    // Tile 3: Fair play with vector star
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = Color.White,
-                        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp)
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(if (team.fairPlay > 0) "${team.fairPlay}" else "—", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color(0xFFF59E0B))
-                                Spacer(modifier = Modifier.width(2.dp))
-                                Icon(Icons.Rounded.Star, null, tint = Color(0xFFF59E0B), modifier = Modifier.size(12.dp))
-                            }
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text("CENTİLMENLİK", fontSize = 8.sp, fontWeight = FontWeight.Bold, color = MColors.Ink500)
-                        }
-                    }
-                    // Tile 4: Güvenilirlik
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = Color.White,
-                        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp)
-                        ) {
-                            Text("%${team.reliability}", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MColors.Mint)
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text("GÜVENİLİRLİK", fontSize = 8.sp, fontWeight = FontWeight.Bold, color = MColors.Ink500)
-                        }
-                    }
+                    Text(teamInsight, fontSize = 12.sp, lineHeight = 17.sp, color = Color(0xFF14532D))
                 }
             }
 
-            // 3. Kulüp Kupa Vitrini (Club Trophy Cabinet)
+            // 4. Kulüp hakkında ve kupa dolabı: tek kart
             item {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = Color(0xFFFFFBEB),
-                    border = BorderStroke(1.dp, MColors.Gold.copy(alpha = 0.4f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
+                MCard(modifier = Modifier.fillMaxWidth(), elevation = 1.dp) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("🏆", fontSize = 16.sp)
-                            Spacer(modifier = Modifier.width(6.dp))
+                            MDetailLabel("KULÜP HAKKINDA", Modifier.weight(1f))
                             Text(
-                                text = if (backendMode) "KUPA DOLABI" else "KUPA DOLABI · DEMO",
-                                fontSize = 10.sp,
+                                text = if (team.recruitingOpen) "Kadro Alımı Açık" else "Kadro Kapalı",
+                                fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.5.sp,
-                                color = Color(0xFF92400E)
+                                color = if (team.recruitingOpen) MColors.Mint else MColors.Ink500,
+                                maxLines = 1
                             )
                         }
-                        Spacer(modifier = Modifier.height(8.dp))
+                        if (team.description.isNotBlank()) {
+                            Text(team.description, fontSize = 13.sp, lineHeight = 19.sp, color = MColors.Ink700)
+                        }
+                        MDetailTags(listOfNotNull(
+                            "Maç Saatleri: ${team.availability}",
+                            "Min Aranan: ${team.requiredMmr} MMR",
+                            team.homeVenue?.takeIf { it.isNotBlank() }
+                        ))
+                    }
+                    HorizontalDivider(color = MColors.LineSoft)
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        MDetailLabel(if (backendMode) "KUPA DOLABI" else "KUPA DOLABI · DEMO")
                         if (team.achievements.isNotEmpty()) {
-                            val achievementColors = listOf(Color(0xFFD97706), Color(0xFFB45309), MColors.Brand, MColors.Mint)
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                items(team.achievements.take(8).mapIndexed { index, title ->
-                                    title to achievementColors[index % achievementColors.size]
-                                }) { (achievement, color) ->
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(Color.White)
-                                            .border(1.dp, color.copy(alpha = 0.3f), RoundedCornerShape(8.dp))
-                                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                                    ) {
-                                        Text(achievement, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    }
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                team.achievements.take(8).forEach { achievement ->
+                                    MDetailTag(achievement, icon = Icons.Rounded.EmojiEvents, textColor = Color(0xFF92400E), backgroundColor = MColors.GoldTint)
                                 }
                             }
                         } else {
-                            Text("Kazanılan başarılar burada görünecek.", fontSize = 11.sp, color = MColors.Ink500)
+                            Text("Kazanılan başarılar burada görünecek.", fontSize = 12.sp, color = MColors.Ink500)
                         }
                     }
                 }
             }
 
-            // 4. AI Kadro Kimyası & Taktik Raporu
+            // 5. Kadro: her sporcuya ayrı kutu yerine ince çizgilerle ayrılmış tek liste
             item {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = Color(0xFFF0FDF4),
-                    border = BorderStroke(1.dp, MColors.Mint.copy(alpha = 0.4f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    MDetailLabel("TAKIM KADROSU (${rosterPlayers.size} Sporcu)", Modifier.weight(1f))
+                    Text("Kaptan: ${captainPlayer.name}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MColors.Brand, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            item {
+                MDetailRows(rosterPlayers, dividerInset = 62.dp) { player ->
+                    val isCaptain = player.id == team.captainId
+                    val isCoCaptain = player.id == team.coCaptainId
+                    val isSub = player.id in team.substituteIds
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = player.profileAvailable && player.id != DemoData.ME) { selectedPlayerProfile = player }
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier.size(36.dp).clip(CircleShape).background(player.color.copy(alpha = 0.2f)),
+                            contentAlignment = Alignment.Center
                         ) {
+                            val avatar = playerAvatarUploadId(player)
+                            if (avatar != null) BackendPhoto(avatar, player.name, Modifier.fillMaxSize())
+                            else Text(text = player.name.take(1), fontWeight = FontWeight.Bold, fontSize = 13.sp, color = player.color)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("🤖", fontSize = 16.sp)
-                                Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = if (backendMode) "TAKIM ÖZETİ" else "DEMO · TAKIM ÖZETİ",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = 0.5.sp,
-                                    color = Color(0xFF166534)
+                                    text = player.name,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 14.sp,
+                                    color = MColors.Ink900,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
+                                if (isCaptain) {
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("👑 Kaptan", fontSize = 11.sp, color = MColors.Brand, fontWeight = FontWeight.Bold, maxLines = 1)
+                                } else if (isCoCaptain) {
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("⭐ Yardımcı Kaptan", fontSize = 11.sp, color = MColors.BrandDeep, fontWeight = FontWeight.Bold, maxLines = 1)
+                                } else if (isSub) {
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Yedek", fontSize = 11.sp, color = MColors.Ink500, fontWeight = FontWeight.Bold, maxLines = 1)
+                                }
                             }
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(Color(0xFFDCFCE7))
-                                    .padding(horizontal = 6.dp, vertical = 2.dp)
-                            ) {
-                                Text(if (matchCount > 0) "Uyum %$teamFit" else "Maç kaydı yok", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF15803D))
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = teamInsight,
-                            fontSize = 11.sp,
-                            color = Color(0xFF14532D),
-                            lineHeight = 15.sp,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
-
-            // 5. Kulüp Hakkında & Hedef
-            item {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = Color.White,
-                    border = BorderStroke(1.dp, Color(0x10000000)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.premiumSurface().padding(14.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
                             Text(
-                                text = "KULÜP HAKKINDA",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 1.sp,
-                                color = MColors.Ink400
+                                text = if (player.profileAvailable) "${player.position?.takeIf { it.isNotBlank() } ?: "Sporcu"} · ${player.rating} MMR" else "Profil bilgisi bu listede bulunmuyor",
+                                fontSize = 12.sp,
+                                color = MColors.Ink500,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(if (team.recruitingOpen) MColors.MintTint else Color(0xFFF1F5F9))
-                                    .padding(horizontal = 6.dp, vertical = 2.dp)
-                            ) {
-                                Text(
-                                    text = if (team.recruitingOpen) "Kadro Alımı Açık" else "Kadro Kapalı",
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (team.recruitingOpen) MColors.Mint else MColors.Ink500
-                                )
-                            }
                         }
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = team.description,
-                            fontSize = 12.sp,
-                            color = MColors.Ink700,
-                            lineHeight = 16.sp
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = buildString {
-                                append("🗓️ Maç Saatleri: ${team.availability} · Min Aranan: ${team.requiredMmr} MMR")
-                                if (!team.homeVenue.isNullOrBlank()) append(" · 🏟️ ${team.homeVenue}")
-                            },
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MColors.Ink500
-                        )
-                    }
-                }
-            }
-
-            // 6. Oyuncu Kadrosu (Roster)
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "TAKIM KADROSU (${rosterPlayers.size} Sporcu)",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.sp,
-                        color = MColors.Ink400
-                    )
-                    Text(
-                        text = "Kaptan: ${captainPlayer.name}",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MColors.Brand
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    rosterPlayers.forEach { player ->
-                        val isCaptain = player.id == team.captainId
-                        val isCoCaptain = player.id == team.coCaptainId
-                        val isSub = player.id in team.substituteIds
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = Color.White,
-                            border = BorderStroke(1.dp, if (isCaptain) MColors.Brand.copy(alpha = .35f) else MColors.Line),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable(enabled = player.profileAvailable && player.id != DemoData.ME) {
-                                    selectedPlayerProfile = player
-                                }
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 11.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(modifier = Modifier.weight(1f).padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(38.dp)
-                                            .clip(CircleShape)
-                                            .background(player.color.copy(alpha = 0.2f)),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        val avatar = playerAvatarUploadId(player)
-                                        if (avatar != null) BackendPhoto(avatar, player.name, Modifier.fillMaxSize())
-                                        else Text(
-                                            text = player.name.take(1),
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 13.sp,
-                                            color = player.color
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.width(10.dp))
-                                    Column(modifier = Modifier.weight(1f, fill = false)) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Text(
-                                                text = player.name,
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = 13.sp,
-                                                color = MColors.Ink900,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            if (isCaptain) {
-                                                Spacer(modifier = Modifier.width(6.dp))
-                                                Text("👑 Kaptan", fontSize = 10.sp, color = MColors.Brand, fontWeight = FontWeight.Bold)
-                                            } else if (isCoCaptain) {
-                                                Spacer(modifier = Modifier.width(6.dp))
-                                                Text("⭐ Yardımcı Kaptan", fontSize = 10.sp, color = MColors.BrandDeep, fontWeight = FontWeight.Bold)
-                                            } else if (isSub) {
-                                                Spacer(modifier = Modifier.width(6.dp))
-                                                Text("Yedek", fontSize = 10.sp, color = MColors.Ink500, fontWeight = FontWeight.Bold)
-                                            }
-                                        }
-                                        Text(
-                                            text = if (player.profileAvailable) "${player.position ?: "Sporcu"} · ${player.rating} MMR" else "Profil bilgisi bu listede bulunmuyor",
-                                            fontSize = 11.sp,
-                                            color = MColors.Ink500,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(MColors.MintTint)
-                                        .padding(horizontal = 6.dp, vertical = 2.dp)
-                                ) {
-                                    Text(
-                                        text = "${appText(player.reliabilityLabel)} ${appText("Güvenilirlik")}",
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MColors.Mint
-                                    )
-                                }
-                            }
+                        if (player.reliabilityLabel != "—") {
+                            Spacer(Modifier.width(10.dp))
+                            MRowStat(Icons.Rounded.Shield, player.reliabilityLabel, MColors.Mint, "Güvenilirlik")
                         }
                     }
                 }
@@ -540,13 +334,12 @@ fun TeamDetailSheet(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
-                            Text("BENZERSİZ KULÜP ID", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = MColors.Ink400, letterSpacing = 0.5.sp)
-                            Text(teamDisplayId(team.id), fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = MColors.BrandDeep)
+                        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                            MDetailLabel("BENZERSİZ KULÜP ID")
+                            Text(teamDisplayId(team.id), fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = MColors.BrandDeep, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             FilledTonalButton(
@@ -558,9 +351,9 @@ fun TeamDetailSheet(
                                 shape = RoundedCornerShape(10.dp),
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
                             ) {
-                                Icon(Icons.Rounded.ContentCopy, null, modifier = Modifier.size(13.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text(if (copiedClubId) "Kopyalandı" else "Kopyala", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                Icon(Icons.Rounded.ContentCopy, null, modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text(if (copiedClubId) "Kopyalandı" else "Kopyala", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                             }
                             if (onShareTeam != null) {
                                 Button(
@@ -569,9 +362,9 @@ fun TeamDetailSheet(
                                     shape = RoundedCornerShape(10.dp),
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
                                 ) {
-                                    Icon(Icons.Rounded.Share, null, tint = Color.White, modifier = Modifier.size(13.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(if (backendMode) "Paylaş" else "Paylaş (+2 TKN)", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                    Icon(Icons.Rounded.Share, null, tint = Color.White, modifier = Modifier.size(15.dp))
+                                    Spacer(Modifier.width(5.dp))
+                                    Text(if (backendMode) "Paylaş" else "Paylaş (+2 TKN)", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
                                 }
                             }
                         }

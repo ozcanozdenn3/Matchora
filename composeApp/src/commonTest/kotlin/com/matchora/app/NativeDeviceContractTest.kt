@@ -2,6 +2,7 @@ package com.matchora.app
 
 import com.matchora.app.state.DemoData
 import com.matchora.app.state.EventGeoPoint
+import com.matchora.app.state.mapLocation
 import com.matchora.app.ui.components.*
 import kotlin.test.*
 
@@ -76,6 +77,21 @@ class NativeDeviceContractTest {
         val point = DeviceLocation(0.0, 0.0, null, null)
         assertEquals(0f, approximateDistanceKm(point, 0.0, 0.0))
         assertEquals(20015.086f, approximateDistanceKm(point, 0.0, 180.0), 1f)
+    }
+
+    @Test fun distanceIsShownWithOneDecimal() {
+        val origin = DeviceLocation(40.98, 29.04, null, null)
+        assertEquals("1.3", approximateDistanceKm(origin, 40.992, 29.04).toString())
+        assertEquals("0.0", approximateDistanceKm(origin, 40.98, 29.04).toString())
+    }
+
+    @Test fun listingIsDrawnAtTheExactPointWhenTheServerSharesIt() {
+        val approximate = EventGeoPoint(40.98, 29.04)
+        val exact = EventGeoPoint(40.98374, 29.04419)
+        val listing = DemoData.events.first().copy(approximateLocation = approximate, meetingLocation = null)
+        assertEquals(approximate, listing.mapLocation)
+        assertEquals(exact, listing.copy(meetingLocation = exact).mapLocation)
+        assertNull(listing.copy(approximateLocation = null).mapLocation)
     }
 
     @Test fun regionMatchingRespectsCityDistrictAndGpsOverride() {
