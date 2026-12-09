@@ -68,11 +68,12 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.matchora.app"
+        // The store identity (permanent on Google Play); the code namespace above stays com.matchora.app.
+        applicationId = "com.ozdentech.matchora"
         minSdk = 24
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = 9
+        versionName = "1.2"
     }
 
     signingConfigs {
@@ -137,7 +138,7 @@ val generateBackendConfig by tasks.registering {
         val project = firebase["project_info"] as? Map<*, *> ?: emptyMap<Any, Any>()
         val client = (firebase["client"] as? List<*>)?.filterIsInstance<Map<*, *>>()?.find {
             val info = it["client_info"] as? Map<*, *>
-            (info?.get("android_client_info") as? Map<*, *>)?.get("package_name") == "com.matchora.app"
+            (info?.get("android_client_info") as? Map<*, *>)?.get("package_name") == "com.ozdentech.matchora"
         } ?: emptyMap<Any, Any>()
         val info = client["client_info"] as? Map<*, *> ?: emptyMap<Any, Any>()
         val apiKey = ((client["api_key"] as? List<*>)?.firstOrNull() as? Map<*, *>)?.get("current_key")?.toString().orEmpty()
