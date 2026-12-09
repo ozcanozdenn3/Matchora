@@ -1,6 +1,6 @@
 import { ensure, text, integer, choice, keys, json } from './errors.mjs';
 import { legalConfiguration } from './legal.mjs';
-import { id } from './auth.mjs';
+import { id, reviewSignIn } from './auth.mjs';
 import { SPORTS } from './sports.mjs';
 import { canonicalTurkishCity } from './turkish-locale.mjs';
 import { row, profile, reward, encode, audit, notifyAdmins } from './model.mjs';
@@ -43,6 +43,11 @@ export const identityHandlers = {
         wonMatches: archive[skill.sport]?.wonMatches ?? 0, verifiedMatches: archive[skill.sport]?.verifiedMatches ?? 0, winRate: archive[skill.sport]?.winRate ?? 0, localRank: null })) };
     await ctx.db.run('INSERT INTO profiles(user_id,payload,version,updated_at) VALUES(?,?,1,?) ON CONFLICT(user_id) DO UPDATE SET payload=?,version=profiles.version+1,updated_at=?', [ctx.actor.id, encode(next), ctx.now, encode(next), ctx.now]);
     await reward(ctx, ctx.actor.id, 'welcome', ctx.config?.welcomeTokens ?? 200);
+    // Store reviewers cannot buy anything, so the review account gets Plus and a token balance of its own with its passport, once.
+    if (user.subject?.startsWith('email:') && reviewSignIn(ctx.config ?? {}, user.subject.slice(6))) {
+      await reward(ctx, ctx.actor.id, 'store_review', 1000);
+      await ctx.db.run("INSERT INTO subscriptions(user_id,product_id,original_transaction,status,expires_at,anchor_at,updated_at) VALUES(?,?,?,'active',?,?,?) ON CONFLICT(user_id) DO NOTHING", [ctx.actor.id, 'pro_yearly', `review:${ctx.actor.id}`, ctx.now + 3650 * 86400000, ctx.now, ctx.now]);
+    }
     if (fields.bio && fields.availability.length && fields.dominantSide) await reward(ctx, ctx.actor.id, 'passport_complete', 20);
     await audit(ctx, 'profile.save', ctx.actor.id); return { profile: next, version: old ? old.version + 1 : 1 };
   },

@@ -7,6 +7,7 @@ import { startOAuth,finishOAuth } from '../src/oauth.mjs';
 import { SupabaseMediaStore,cleanMedia } from '../src/storage.mjs';
 import { sendOtpSms } from '../src/sms.mjs';
 import { mailConfigured,otpEmail,sendOtpEmail } from '../src/mail.mjs';
+import { reviewSignIn } from '../src/auth.mjs';
 
 test('OAuth binds the callback to a private client secret and PKCE verifier; replay fails',async t=>{
  const f=await fixture(t);f.config.userInfoUrl='https://project.supabase.co/auth/v1/user';f.config.authPublicKey='public-key';
@@ -85,6 +86,51 @@ test('e-mail codes cannot be guessed without limit and a failed mail leaves no u
  await assert.rejects(f.auth.startEmailOtp({email:'unsent@example.invalid'},'test'),e=>e.code==='EMAIL_NOT_SENT'&&e.status===503);
  assert.equal((await f.store.get('SELECT COUNT(*) AS open FROM auth_challenges WHERE consumed=0 AND expires_at>?',[f.clock()])).open,0);
  assert.equal(await f.store.get("SELECT id FROM users WHERE subject LIKE 'email:%'"),undefined);
+});
+test('the store review address signs in with its fixed code, gets no mail, is never an admin and reaches paid features without buying',async t=>{
+ const f=await fixture(t),sent=emailSignIn(f),address='store-review@example.invalid',fixed='482915';
+ const verify=(challenge,code,email=address)=>f.auth.verifyEmailOtp({challengeId:challenge.challengeId,email,code});
+ const nextWindow=()=>f.advance(15*60000+1);
+ // Half a setting, a code that is not six digits or an admin address never switches it on: the address is then like any other.
+ for(const settings of [{reviewEmail:address},{reviewCode:fixed},{reviewEmail:address,reviewCode:'48291'},{reviewEmail:address,reviewCode:fixed,admins:new Set([`email:${address}`])}]){
+  const config={...f.config,reviewEmail:undefined,reviewCode:undefined,...settings};assert.equal(reviewSignIn(config,address),false);
+ }
+ assert.equal(reviewSignIn({...f.config,reviewEmail:address,reviewCode:fixed},'someone@example.invalid'),false);
+ const ordinary=await f.auth.startEmailOtp({email:address},'test');assert.equal(sent.length,1);
+ if(sent[0].code!==fixed)await assert.rejects(verify(ordinary,fixed),e=>e.code==='OTP_INVALID');
+ // Switched on: no mail goes out, the answer looks the same and only the fixed code opens the account.
+ Object.assign(f.config,{reviewEmail:address,reviewCode:fixed});nextWindow();
+ const first=await f.auth.startEmailOtp({email:' Store-Review@Example.invalid '},'test');
+ assert.deepEqual(Object.keys(first).sort(),['challengeId','expiresAt','resendAfterSeconds']);assert.equal(sent.length,1);
+ assert.ok(!(await f.store.get('SELECT code_hash FROM auth_challenges WHERE id=?',[first.challengeId])).code_hash.includes(fixed));
+ await assert.rejects(verify(first,'000000'),e=>e.code==='OTP_INVALID');
+ const session=await verify(first,fixed);
+ const user=await f.store.get('SELECT subject,email,phone,role FROM users WHERE id=?',[session.userId]);
+ assert.deepEqual({...user},{subject:`email:${address}`,email:address,phone:null,role:'user'});
+ // Reviewers cannot buy anything: with its passport the account gets Plus and a token balance of its own, once.
+ const balance=async id=>Number((await f.store.get('SELECT COALESCE(SUM(amount),0) AS total FROM wallet_entries WHERE user_id=?',[id])).total);
+ const reviewer=await f.auth.actor(session.accessToken);
+ const saved=await f.cmd(reviewer,'profile.save',f.passport('Store review'));assert.equal(saved.snapshot.subscription?.status,'active');
+ await f.cmd(reviewer,'profile.save',{...f.passport('Store review'),expectedVersion:1});
+ assert.equal(await balance(reviewer.id),f.config.welcomeTokens+1000);
+ const plus=await f.store.get('SELECT product_id,status,expires_at FROM subscriptions WHERE user_id=?',[reviewer.id]);
+ assert.equal(plus.status,'active');assert.ok(Number(plus.expires_at)>f.clock()+365*86400000);
+ // The same code works again with a new challenge, and five wrong guesses still close a challenge.
+ const again=await f.auth.startEmailOtp({email:address},'test');assert.equal((await verify(again,fixed)).userId,session.userId);
+ await assert.rejects(verify(again,fixed),e=>e.code==='OTP_EXPIRED');
+ nextWindow();const guessed=await f.auth.startEmailOtp({email:address},'test');
+ for(let i=0;i<5;i++)await assert.rejects(verify(guessed,'111111'),e=>e.code==='OTP_INVALID');
+ await assert.rejects(verify(guessed,fixed),e=>e.code==='OTP_EXPIRED');
+ // Every other address still gets its own random code by mail; the fixed code is worth nothing there.
+ const player=await f.auth.startEmailOtp({email:'player@example.invalid'},'test');assert.equal(sent.length,2);assert.equal(sent[1].to,'player@example.invalid');
+ if(sent[1].code!==fixed)await assert.rejects(verify(player,fixed,'player@example.invalid'),e=>e.code==='OTP_INVALID');
+ const ordinaryPlayer=await f.auth.actor((await verify(player,sent[1].code,'player@example.invalid')).accessToken);
+ await f.cmd(ordinaryPlayer,'profile.save',f.passport('Sporcu'));
+ assert.equal(await balance(ordinaryPlayer.id),f.config.welcomeTokens);assert.equal(await f.store.get('SELECT user_id FROM subscriptions WHERE user_id=?',[ordinaryPlayer.id]),undefined);
+ // A fixed code must not be guessable at leisure: the address gets twenty codes a day, whatever the shorter limits allow.
+ for(let asked=3;asked<20;asked++){nextWindow();await f.auth.startEmailOtp({email:address},'test');}
+ nextWindow();await assert.rejects(f.auth.startEmailOtp({email:address},'test'),e=>e.code==='RATE_LIMITED'&&e.status===429);
+ f.advance(24*3600000);assert.ok((await f.auth.startEmailOtp({email:address},'test')).challengeId);assert.equal(sent.length,2);
 });
 test('the sign-in code mail is addressed from Matchora and carries only the code',async()=>{
  const config={mailHost:'smtp.example.invalid',mailUser:'sender@example.invalid',mailPassword:'test-only-password',mailFrom:'sender@example.invalid',mailFromName:'Matcho"ra\r\n<x>'};

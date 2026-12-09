@@ -31,6 +31,9 @@ export function normalizeEmail(value) {
 // E-mail sign-in is switched on only after Matchora's own mail delivery has been set up.
 export const emailSignInConfigured = config => !!(config.emailSignIn && mailConfigured(config));
 const EMAIL_OTP_LIFETIME = 10 * 60000;
+// App store review teams cannot read a mailbox, so one address may be given a fixed code instead of a mailed one.
+// It needs both settings, is never an admin, and keeps every challenge, attempt and rate limit of an ordinary address.
+export const reviewSignIn = (config, email) => !!config.reviewEmail && email === config.reviewEmail && /^\d{6}$/.test(config.reviewCode ?? '') && !config.admins?.has(`email:${email}`);
 export async function rateLimit(db, bucket, now, max = 60, window = 60000) {
   const result = await db.run(`INSERT INTO rate_limits(bucket,count,resets_at) VALUES(?,1,?)
     ON CONFLICT(bucket) DO UPDATE SET
@@ -217,16 +220,21 @@ export class Auth {
     ensure(this.config.emailSignIn, 404, 'NOT_FOUND', 'Bulunamadı.');
     keys(payload, ['email']); const email = normalizeEmail(payload.email), challengeId = id(), now = this.clock();
     ensure(emailSignInConfigured(this.config), 503, 'AUTH_NOT_CONFIGURED', 'Giriş servisi henüz bağlanmadı.');
-    const identity = `email:${digest(email)}`, code = randomInt(0, 1000000).toString().padStart(6, '0');
+    const review = reviewSignIn(this.config, email);
+    const identity = `email:${digest(email)}`, code = review ? this.config.reviewCode : randomInt(0, 1000000).toString().padStart(6, '0');
     await this.store.transaction(async db => {
       await rateLimit(db, `otp-${identity}`, now, 3, 15 * 60000);
       await rateLimit(db, `otp-email-ip:${bucket}`, now, 20, 15 * 60000);
+      // A fixed code must not be guessable at leisure: twenty codes a day, five attempts each.
+      if (review) await rateLimit(db, 'otp-review-day', now, 20, 24 * 3600000);
       await db.run('UPDATE auth_challenges SET consumed=1 WHERE identity=? AND consumed=0', [identity]);
       await db.run('INSERT INTO auth_challenges(id,identity,user_id,code_hash,expires_at,created_at) VALUES(?,?,?,?,?,?)', [challengeId, identity, null, sign(this.config.secret, `email:${challengeId}:${code}`), now + EMAIL_OTP_LIFETIME, now]);
     });
-    // The answer is the same whether or not the address already has an account.
-    try { await this.mail(this.config, email, code, EMAIL_OTP_LIFETIME / 60000); }
-    catch (error) { await this.store.run('UPDATE auth_challenges SET consumed=1 WHERE id=?', [challengeId]); throw error; }
+    // The answer is the same whether or not the address already has an account. The review address has no mailbox: nothing is sent.
+    if (!review) {
+      try { await this.mail(this.config, email, code, EMAIL_OTP_LIFETIME / 60000); }
+      catch (error) { await this.store.run('UPDATE auth_challenges SET consumed=1 WHERE id=?', [challengeId]); throw error; }
+    }
     return { challengeId, expiresAt: now + EMAIL_OTP_LIFETIME, resendAfterSeconds: 60 };
   }
   async verifyEmailOtp(payload) {

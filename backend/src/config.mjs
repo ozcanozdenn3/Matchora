@@ -22,6 +22,8 @@ export function configFromEnv(env = globalThis.process?.env ?? globalThis.Deno?.
     emailSignIn: env.EMAIL_SIGN_IN_ENABLED === 'true',
     mailHost: env.MAIL_SMTP_HOST, mailPort: env.MAIL_SMTP_PORT, mailUser: env.MAIL_SMTP_USER, mailPassword: env.MAIL_SMTP_PASSWORD,
     mailFrom: env.MAIL_FROM || env.MAIL_SMTP_USER, mailFromName: env.MAIL_FROM_NAME || 'Matchora',
+    // Store review sign-in: one address with a fixed six-digit code, for reviewers who cannot receive mail. Off unless both are set.
+    reviewEmail: (env.REVIEW_SIGN_IN_EMAIL ?? '').trim().toLowerCase(), reviewCode: (env.REVIEW_SIGN_IN_CODE ?? '').trim(),
     authAdminKey: env.MATCHORA_SUPABASE_AUTH_ADMIN_KEY || env.SUPABASE_AUTH_ADMIN_KEY || env.MATCHORA_SUPABASE_SERVICE_ROLE_KEY || env.SUPABASE_SERVICE_ROLE_KEY,
     twilioAccountSid:env.TWILIO_ACCOUNT_SID,twilioAuthToken:env.TWILIO_AUTH_TOKEN,twilioFrom:env.TWILIO_FROM,twilioMessagingServiceSid:env.TWILIO_MESSAGING_SERVICE_SID,
     smsUrl: env.SMS_GATEWAY_URL, smsToken: env.SMS_GATEWAY_TOKEN,
