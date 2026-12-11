@@ -56,7 +56,7 @@ Simülatör Keychain yetkileri Xcode'un kullandığı Mach-O XML/DER bölümleri
 ## API
 
 - `GET /health`, `/v1/config`, `/v1/bootstrap?city=...`, `/v1/events?city=...&after=...&limit=100`, `/v1/events/:id`, `/v1/players/:id?sport=FOOTBALL` (gizlilik/engel kontrollü sporcu formu ve ortak maç/uyum).
-- `POST /v1/auth/oauth/start`, `/oauth/finish`: Apple/Google sistem tarayıcısı + PKCE.
+- `POST /v1/auth/oauth/start`, `/oauth/finish`: Apple/Google (ve `X_SIGN_IN_ENABLED=true` iken X) sistem tarayıcısı + PKCE.
 - `POST /v1/auth/exchange`, `/otp/start`, `/otp/verify`, `/contact/start`, `/contact/verify`, `/refresh`, `/logout`. Tüm auth yolları `/v1/auth` altındadır.
 - `POST /v1/auth/dev`: yalnız açıkça etkinleştirilmiş yerel geliştirme.
 - `POST /v1/commands/:operation`: Bearer oturumu, JSON ve `Idempotency-Key` gerekir.
@@ -74,7 +74,7 @@ Komut yanıtı `{ result, snapshot, replayed }`. Aynı anahtar/içerik eski sonu
 
 ## Kimlik ve SMS
 
-`AUTH_USERINFO_URL=https://PROJECT.supabase.co/auth/v1/user` ve `AUTH_PUBLIC_KEY` kullanılır. Supabase Auth Apple/Google sağlayıcıları ve `matchora://auth/callback**` redirect allowlist'i hazırlanmalıdır. Sunucu PKCE verifier'ı tutar; mobil akış ayrıca API'den aldığı özel istek doğrulamasını taşır. Browser callback'i tek başına oturum açamaz. Girişten gelen güvenilir isim/iletişim ipucu onboarding'e aktarılır.
+`AUTH_USERINFO_URL=https://PROJECT.supabase.co/auth/v1/user` ve `AUTH_PUBLIC_KEY` kullanılır. Supabase Auth Apple/Google sağlayıcıları (X kullanılacaksa o da; ayrıntı `supabase/README.md`) ve `matchora://auth/callback**` redirect allowlist'i hazırlanmalıdır. Sunucu PKCE verifier'ı tutar; mobil akış ayrıca API'den aldığı özel istek doğrulamasını taşır. Browser callback'i tek başına oturum açamaz. Girişten gelen güvenilir isim/iletişim ipucu onboarding'e aktarılır.
 
 Doğrudan SMS için `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` ve Messaging Service SID veya gönderici tanımlanabilir. Alternatif köprü `{ to, code, requestId }` JSON ve Bearer sunucu anahtarı alır. Kod altı hane, beş dakika ve beş deneme sınırındadır. Numara mevcut hesaba doğrulanarak bağlanır; ayrı telefon/sosyal hesapları otomatik birleştirme yoktur. WhatsApp entegre değildir.
 

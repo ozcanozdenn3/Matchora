@@ -231,7 +231,6 @@ fun SportsPassportScreen(
     onOpenSettings: () -> Unit = {},
     onOpenActivity: () -> Unit = {},
     onOpenWallet: () -> Unit,
-    onVerifyContact: () -> Unit,
     onVerifyPhoto: () -> Unit,
     onUpdateProfile: (UserProfile) -> Unit
 ) {
@@ -310,10 +309,8 @@ fun SportsPassportScreen(
                         }
                         if (effectiveUser.bio.isNotBlank()) Text(effectiveUser.bio, fontSize = 11.5.sp, lineHeight = 16.sp, color = Color(0xFFD0DADF), maxLines = 2, overflow = TextOverflow.Ellipsis)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            VerificationChip(
-                                label = if (VerificationLevel.BASIC in effectiveUser.verifications) "İletişim onaylı" else "İletişimi doğrula",
-                                verified = VerificationLevel.BASIC in effectiveUser.verifications,
-                                onClick = if (VerificationLevel.BASIC in effectiveUser.verifications) null else onVerifyContact)
+                            if (VerificationLevel.BASIC in effectiveUser.verifications)
+                                VerificationChip(label = "İletişim onaylı", verified = true, onClick = null)
                             val backendRepo = LocalBackendRepository.current
                             val passportWire = if (backendRepo != null) backendRepo.snapshots.collectAsState().value else null
                             val photoPending = passportWire?.a("supportRequests")?.any { it.s("category") == "Fotoğraf doğrulaması" && it.s("status") == "open" } == true
@@ -651,8 +648,7 @@ fun SportsPassportScreen(
                 onSave = { updated ->
                     onUpdateProfile(updated)
                     showProfileEditor = false
-                },
-                onVerifyContact = { showProfileEditor = false; onVerifyContact() }
+                }
             )
         }
     }
@@ -756,8 +752,7 @@ private fun SkillProfileEditorSheet(
 private fun ProfileEditorSheet(
     user: UserProfile,
     onDismiss: () -> Unit,
-    onSave: (UserProfile) -> Unit,
-    onVerifyContact: () -> Unit
+    onSave: (UserProfile) -> Unit
 ) {
     val backend = com.matchora.app.ui.components.LocalBackendRepository.current
     val phoneLocked = backend?.enabled == true
@@ -1018,11 +1013,8 @@ private fun ProfileEditorSheet(
                     }
                     else -> {
                         ProfileEditorSectionTitle("İletişim bilgilerin")
-                        ProfileEditField("Telefon", phone, { phone = it }, isError = phone.isNotBlank() && !phoneIsValid, readOnly = phoneLocked)
-                        if (phoneLocked) {
-                            Text("Telefon numaran doğrulama akışıyla hesabına bağlanır.", style = MaterialTheme.typography.bodySmall, color = MColors.Ink500)
-                            TextButton(onClick = onVerifyContact) { Text(if (phone.isBlank()) "Telefonumu doğrula" else "Telefon numaramı değiştir") }
-                        }
+                        if (!phoneLocked || phone.isNotBlank())
+                            ProfileEditField("Telefon", phone, { phone = it }, isError = phone.isNotBlank() && !phoneIsValid, readOnly = phoneLocked)
                         ProfileEditField("E-posta", email, { email = it }, isError = email.isNotBlank() && !emailIsValid)
                         HorizontalDivider(color = MColors.Line)
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

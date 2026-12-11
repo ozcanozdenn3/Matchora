@@ -54,7 +54,6 @@ kotlin {
             // OpenGL ES build: the default artifact renders with Vulkan and hides the app from devices without it.
             implementation("org.maplibre.gl:android-sdk-opengl:13.7.1")
             implementation("com.google.firebase:firebase-messaging:25.0.0")
-            implementation("com.google.firebase:firebase-auth:23.2.0")
             implementation("com.google.zxing:core:3.5.3")
             implementation("androidx.credentials:credentials:1.3.0")
             implementation("androidx.credentials:credentials-play-services-auth:1.3.0")

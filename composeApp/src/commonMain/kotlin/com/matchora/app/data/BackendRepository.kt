@@ -408,7 +408,7 @@ class BackendRepository(val baseUrl: String = BackendBuildConfig.BASE_URL, val m
         if (path.startsWith("/v1/commands/") && userId != null && mutableSnapshot.value?.s("userId") == userId) {
             headers["Prefer"] = "return=changes"
         }
-        val scoped = if (cityScoped && (path == "/v1/bootstrap" || path.startsWith("/v1/commands/") || path.startsWith("/v1/events?") || path == "/v1/auth/contact/verify")) {
+        val scoped = if (cityScoped && (path == "/v1/bootstrap" || path.startsWith("/v1/commands/") || path.startsWith("/v1/events?"))) {
             browseCity?.let { path + (if ('?' in path) "&" else "?") + "city=" + queryValue(it) } ?: path
         } else path
         return parse(authorizedRaw(scoped, method, payload?.toString()?.encodeToByteArray(), headers, authenticatedRequest))
@@ -781,6 +781,9 @@ class BackendRepository(val baseUrl: String = BackendBuildConfig.BASE_URL, val m
         val values = callbackParameters(callback)
         if (!callback.startsWith("matchora://auth/callback?") || values["flow"] != flow.s("flowId"))
             throw BackendFailure("OAUTH_STATE", "Giriş yanıtı bu isteğe ait değil. Tekrar dene.")
+        // "access_denied" is the person declining at the provider; any other error is a refusal they should be told about.
+        if (values["error"] != null && values["error"] != "access_denied")
+            throw BackendFailure("PROVIDER_REJECTED", "Giriş tamamlanamadı. Tekrar dene.")
         if (values["error"] != null || values["code"].isNullOrBlank())
             throw BackendFailure("AUTH_CANCELLED", "Giriş onaylanmadı. Tekrar deneyebilirsin.")
         requestMutex.withLock {
@@ -788,7 +791,6 @@ class BackendRepository(val baseUrl: String = BackendBuildConfig.BASE_URL, val m
             applyServerSnapshot(request("/v1/bootstrap"))
         }
     }
-    suspend fun startPhoneOtp(phone: String): JsonObject = request("/v1/auth/otp/start", "POST", apiPayload("phone" to phone), authenticatedRequest = false)
     suspend fun verifyPassport(code: String): JsonObject =
         request("/v1/passports/verify?code=${queryValue(code.trim())}", authenticatedRequest = false)
     suspend fun adminInbox(query: String = ""): JsonObject = request("/v1/admin/inbox" + (query.trim().takeIf { it.isNotEmpty() }?.let { "?q=${queryValue(it)}" } ?: ""))
@@ -804,23 +806,10 @@ class BackendRepository(val baseUrl: String = BackendBuildConfig.BASE_URL, val m
         return request("/v1/events/$eventId" + if (invite != null) "?invite=$invite" else "")
     }
     suspend fun activeSessions(): JsonObject = request("/v1/account/sessions")
-    suspend fun verifyPhoneOtp(challengeId: String, code: String) = requestMutex.withLock {
-        saveSession(request("/v1/auth/otp/verify", "POST", apiPayload("challengeId" to challengeId, "code" to code), authenticatedRequest = false))
-        applyServerSnapshot(request("/v1/bootstrap"))
-    }
     suspend fun startEmailOtp(email: String): JsonObject = request("/v1/auth/email/start", "POST", apiPayload("email" to email), authenticatedRequest = false)
     suspend fun verifyEmailOtp(challengeId: String, email: String, code: String) = requestMutex.withLock {
         saveSession(request("/v1/auth/email/verify", "POST", apiPayload("challengeId" to challengeId, "email" to email, "code" to code), authenticatedRequest = false))
         applyServerSnapshot(request("/v1/bootstrap"))
-    }
-    suspend fun startContactOtp(phone: String): JsonObject = request("/v1/auth/contact/start", "POST", apiPayload("phone" to phone))
-    suspend fun verifyContactOtp(challengeId: String, code: String) = requestMutex.withLock {
-        val result = request("/v1/auth/contact/verify", "POST", apiPayload("challengeId" to challengeId, "code" to code))
-        applyServerSnapshot(result.getValue("snapshot").jsonObject)
-    }
-    suspend fun verifyContactWithIdToken(idToken: String) = requestMutex.withLock {
-        val result = request("/v1/auth/contact/verify-id-token", "POST", apiPayload("idToken" to idToken))
-        applyServerSnapshot(result.getValue("snapshot").jsonObject)
     }
     suspend fun command(operation: String, payload: JsonObject, requestKey: String, expectedOwner: String? = null, expectedSendId: String? = null): JsonObject {
         pendingCommands++

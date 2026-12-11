@@ -7,21 +7,6 @@ import com.matchora.app.state.appLanguageFor
 data class PushDevice(val platform: String, val token: String, val languageTag: String)
 data class PendingNavigation(val destination: String, val targetId: String, val notificationId: String = "", val inviteCode: String = "")
 
-interface PhoneVerificationCallback {
-    fun onCodeSent(verificationId: String)
-    fun onError(error: String)
-}
-
-interface PhoneAuthCallback {
-    fun onSuccess(idToken: String, phoneNumber: String)
-    fun onError(error: String)
-}
-
-interface NativePhoneAuthDelegate {
-    fun startVerification(phoneNumber: String, callback: PhoneVerificationCallback)
-    fun verifyCode(verificationId: String, code: String, callback: PhoneAuthCallback)
-}
-
 object DeviceEventBridge {
     /** Simulator-only launch arguments (-mxTab, -mxSub, -mxSheet) used to open a screen directly for visual checks. */
     var launchHints: Map<String, String> = emptyMap()
@@ -32,7 +17,6 @@ object DeviceEventBridge {
     val currentLanguageTag: String get() = preferredLanguageTag
     private val navigationState = MutableStateFlow<PendingNavigation?>(null)
     val navigation = navigationState.asStateFlow()
-    var phoneAuthDelegate: NativePhoneAuthDelegate? = null
     fun updatePushToken(platform: String, token: String) {
         updatePushToken(platform, token, preferredLanguageTag)
     }

@@ -20,6 +20,8 @@ export function configFromEnv(env = globalThis.process?.env ?? globalThis.Deno?.
     userInfoUrl: env.AUTH_USERINFO_URL, authPublicKey: env.AUTH_PUBLIC_KEY,
     // E-mail sign-in stays off until Matchora's own SMTP sender below is set up.
     emailSignIn: env.EMAIL_SIGN_IN_ENABLED === 'true',
+    // X sign-in stays off until the X provider is connected in the sign-in service (Supabase Auth).
+    xSignIn: env.X_SIGN_IN_ENABLED === 'true',
     mailHost: env.MAIL_SMTP_HOST, mailPort: env.MAIL_SMTP_PORT, mailUser: env.MAIL_SMTP_USER, mailPassword: env.MAIL_SMTP_PASSWORD,
     mailFrom: env.MAIL_FROM || env.MAIL_SMTP_USER, mailFromName: env.MAIL_FROM_NAME || 'Matchora',
     // Store review sign-in: one address with a fixed six-digit code, for reviewers who cannot receive mail. Off unless both are set.

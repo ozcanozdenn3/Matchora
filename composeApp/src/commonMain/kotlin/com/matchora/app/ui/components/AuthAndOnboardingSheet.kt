@@ -28,6 +28,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
@@ -46,7 +48,7 @@ import com.matchora.app.ui.theme.MColors
 import com.matchora.app.ui.theme.MGradients
 import kotlinx.coroutines.delay
 
-enum class AuthStage { LOGIN_OPTIONS, PHONE_INPUT, PHONE_OTP, EMAIL_INPUT, EMAIL_OTP, PASSPORT_SETUP, LEGAL_REVIEW }
+enum class AuthStage { LOGIN_OPTIONS, EMAIL_INPUT, EMAIL_OTP, PASSPORT_SETUP, LEGAL_REVIEW }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -67,14 +69,13 @@ fun AuthAndOnboardingSheet(
     val legalRequired = backendConfig?.b("requiresAcceptance") == true
     // The server offers e-mail sign-in only once its code mails can be delivered.
     val emailSignIn = backendConfig?.o("auth")?.b("email") == true
+    // X is offered only once the server reports that provider connected.
+    val xSignIn = "x" in supportedSignInProviders(storePlatform, backendConfig?.o("auth"))
     var legalAccepted by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var authError by remember { mutableStateOf<String?>(null) }
     var stage by remember { mutableStateOf(initialStage) }
     var provider by remember { mutableStateOf(if (storePlatform == "ios") "Apple" else "Google") }
-    var selectedCountry by remember { mutableStateOf(defaultPhoneCountry) }
-    var phone by remember { mutableStateOf("") }
-    var sentPhone by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var sentEmail by remember { mutableStateOf("") }
     var challengeId by remember { mutableStateOf("") }
@@ -175,52 +176,6 @@ fun AuthAndOnboardingSheet(
             finally { busy = false }
         }
     }
-    fun sendPhoneCode() {
-        if (busy || externallyBusy) return
-        val normalized = normalizePhoneWithCountry(selectedCountry, phone) ?: return
-        if (sentPhone == normalized && resendSeconds > 0) return
-        if (backend == null) { authError = "Giriş servisi henüz bağlanmadı."; return }
-        scope.launch {
-            busy = true; authError = null; otpError = null
-            try {
-                if (backend.configuration == null) backend.refreshConfiguration()
-                if (isNativePhoneAuthSupported) {
-                    val verification = startNativePhoneVerification(normalized)
-                    if (verification.verificationId.startsWith("instant:")) {
-                        val nativeAuth = verifyNativePhoneCode(verification.verificationId, "")
-                        backend.exchangeIdToken("firebase", nativeAuth.idToken, null)
-                        draft = draft.copy(phone = nativeAuth.phoneNumber.ifBlank { normalized })
-                        provider = "Telefon"
-                        continueToPassport()
-                    } else {
-                        sentPhone = normalized
-                        challengeId = verification.verificationId
-                        resendSeconds = 60
-                        code = ""
-                        provider = "Telefon"
-                        stage = AuthStage.PHONE_OTP
-                    }
-                } else {
-                    val response = backend.startPhoneOtp(normalized)
-                    sentPhone = normalized
-                    challengeId = response.s("challengeId")
-                    resendSeconds = response.i("resendAfterSeconds", 60)
-                    code = response.s("developmentCode")
-                    provider = "Telefon"
-                    stage = AuthStage.PHONE_OTP
-                }
-            } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
-            catch (error: Exception) {
-                authError = when {
-                    error is BackendFailure && error.code == "AUTH_CANCELLED" -> null
-                    error is BackendFailure && error.code == "CONFIGURATION_REQUIRED" -> "Giriş servisi henüz bağlanmadı. Lütfen daha sonra tekrar dene."
-                    error is BackendFailure && error.code == "FIREBASE_PHONE_ERROR" -> formatFirebasePhoneAuthError(error.message)
-                    else -> error.message
-                }
-            }
-            finally { busy = false }
-        }
-    }
     fun sendEmailCode() {
         if (busy || externallyBusy) return
         val normalized = normalizeSignInEmail(email) ?: return
@@ -284,44 +239,10 @@ fun AuthAndOnboardingSheet(
                     } }, enabled = legalAccepted && !busy && !externallyBusy)
                 }
                 AuthStage.LOGIN_OPTIONS -> LoginOptionsView(
-                    { enter("Apple") }, { enter("Google") }, { authError = null; stage = AuthStage.PHONE_INPUT },
+                    { enter("Apple") }, { enter("Google") },
+                    if (xSignIn) ({ enter("X") }) else null,
                     if (emailSignIn) ({ authError = null; stage = AuthStage.EMAIL_INPUT }) else null,
                     { onContinueAsGuest() }, onDismiss, busy = busy || externallyBusy)
-                AuthStage.PHONE_INPUT -> PhoneInputView(
-                    selectedCountry = selectedCountry,
-                    onSelectCountry = { selectedCountry = it; authError = null },
-                    phone = phone,
-                    onChange = { phone = it; authError = null },
-                    onBack = { stage = AuthStage.LOGIN_OPTIONS; authError = null },
-                    onSend = ::sendPhoneCode,
-                    busy = busy || externallyBusy,
-                    cooldown = if (normalizePhoneWithCountry(selectedCountry, phone) == sentPhone) resendSeconds else 0
-                )
-                AuthStage.PHONE_OTP -> PhoneOtpView(sentPhone, code, otpError,
-                    { code = it; otpError = null }, { stage = AuthStage.PHONE_INPUT; authError = null }, {
-                        if (!busy && !externallyBusy && backend != null) scope.launch {
-                            busy = true; authError = null
-                            try {
-                                if (isNativePhoneAuthSupported) {
-                                    val nativeAuth = verifyNativePhoneCode(challengeId, code)
-                                    backend.exchangeIdToken("firebase", nativeAuth.idToken, null)
-                                    draft = draft.copy(phone = nativeAuth.phoneNumber.ifBlank { sentPhone })
-                                    continueToPassport()
-                                } else {
-                                    backend.verifyPhoneOtp(challengeId, code)
-                                    draft = draft.copy(phone = sentPhone)
-                                    continueToPassport()
-                                }
-                            }
-                            catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
-                            catch (error: Exception) {
-                                otpError = if (error is BackendFailure && error.code in setOf("INVALID_CODE", "FIREBASE_PHONE_ERROR")) {
-                                    formatFirebasePhoneAuthError(error.message)
-                                } else error.message
-                            }
-                            finally { busy = false }
-                        }
-                    }, busy = busy || externallyBusy, resendSeconds = resendSeconds, onResend = ::sendPhoneCode)
                 AuthStage.EMAIL_INPUT -> EmailInputView(
                     email = email,
                     onChange = { email = it; authError = null },
@@ -330,7 +251,7 @@ fun AuthAndOnboardingSheet(
                     busy = busy || externallyBusy,
                     cooldown = if (normalizeSignInEmail(email) == sentEmail) resendSeconds else 0
                 )
-                AuthStage.EMAIL_OTP -> PhoneOtpView(sentEmail, code, otpError,
+                AuthStage.EMAIL_OTP -> SignInCodeView(sentEmail, code, otpError,
                     { code = it; otpError = null }, { stage = AuthStage.EMAIL_INPUT; authError = null }, {
                         if (!busy && !externallyBusy && backend != null) scope.launch {
                             busy = true; authError = null
@@ -364,17 +285,15 @@ fun AuthAndOnboardingSheet(
 }
 
 @Composable
-private fun LoginOptionsView(onSelectApple: () -> Unit, onSelectGoogle: () -> Unit,
-    onSelectPhone: () -> Unit, onSelectEmail: (() -> Unit)?, onContinueAsGuest: () -> Unit, onDismiss: () -> Unit, busy: Boolean) {
+private fun LoginOptionsView(onSelectApple: () -> Unit, onSelectGoogle: () -> Unit, onSelectX: (() -> Unit)?,
+    onSelectEmail: (() -> Unit)?, onContinueAsGuest: () -> Unit, onDismiss: () -> Unit, busy: Boolean) {
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding()
         .padding(horizontal = 22.dp).padding(bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         AuthHeader("Matchora’ya Giriş", "Sporcu pasaportunla sahadaki yerini al.", onDismiss)
         Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 4.dp)) {
             if ("apple" in supportedSignInProviders(storePlatform)) ProviderButton("Apple ile devam et", onSelectApple, Color.Black, Color.White, enabled = !busy) { AppleLogoIcon(Modifier.size(20.dp)) }
             ProviderButton("Google ile devam et", onSelectGoogle, Color.White, MColors.Ink900, enabled = !busy) { GoogleLogoIcon(Modifier.size(19.dp)) }
-            ProviderButton("Telefon ile devam et", onSelectPhone, Color.White, MColors.Ink900, enabled = !busy) {
-                Icon(Icons.Rounded.PhoneAndroid, null, Modifier.size(20.dp), tint = MColors.BrandDeep)
-            }
+            if (onSelectX != null) ProviderButton("X ile devam et", onSelectX, Color.Black, Color.White, enabled = !busy) { XLogoIcon(Modifier.size(17.dp)) }
             if (onSelectEmail != null) ProviderButton("E-posta ile devam et", onSelectEmail, Color.White, MColors.Ink900, enabled = !busy) {
                 Icon(Icons.Rounded.Email, null, Modifier.size(20.dp), tint = MColors.BrandDeep)
             }
@@ -513,8 +432,8 @@ private fun PassportSetupView(draft: PassportDraft, onDraft: (PassportDraft) -> 
                                 MFloatingDropdownBox("Baskın ayak", draft.dominantFoot, listOf("Sağ ayak", "Sol ayak", "Her ikisi"), { it }, { onDraft(draft.copy(dominantFoot = it)) }, modifier = Modifier.weight(1f))
                             }
                             ProfileEditField("Forma numarası", draft.jerseyNumber, { onDraft(draft.copy(jerseyNumber = it.filter(Char::isDigit).take(2))) }, keyboardType = KeyboardType.Number)
-                            ProfileEditField("Telefon", draft.phone, { onDraft(draft.copy(phone = it.take(20))) }, keyboardType = KeyboardType.Phone, readOnly = phoneLocked)
-                            if (phoneLocked) Text("Telefonunu pasaportunu oluşturduktan sonra İletişimi doğrula bölümünden ekleyebilir veya değiştirebilirsin.", style = MaterialTheme.typography.bodySmall, color = MColors.Ink500)
+                            // With a server the number cannot be typed in; it is shown only when the account already carries one.
+                            if (!phoneLocked || draft.phone.isNotBlank()) ProfileEditField("Telefon", draft.phone, { onDraft(draft.copy(phone = it.take(20))) }, keyboardType = KeyboardType.Phone, readOnly = phoneLocked)
                             ProfileEditField("E-posta", draft.email, { onDraft(draft.copy(email = it.take(100))) }, keyboardType = KeyboardType.Email)
                             ProfileEditField("Kampüs / üniversite", draft.campus, { onDraft(draft.copy(campus = it.take(80))) })
                             ProfileEditField("Şirket / kurum", draft.company, { onDraft(draft.copy(company = it.take(80))) })
@@ -540,33 +459,6 @@ private fun PassportSetupView(draft: PassportDraft, onDraft: (PassportDraft) -> 
 }
 
 @Composable
-private fun PhoneInputView(
-    selectedCountry: PhoneCountryCode,
-    onSelectCountry: (PhoneCountryCode) -> Unit,
-    phone: String,
-    onChange: (String) -> Unit,
-    onBack: () -> Unit,
-    onSend: () -> Unit,
-    busy: Boolean,
-    cooldown: Int
-) {
-    val isPhoneValid = normalizePhoneWithCountry(selectedCountry, phone) != null
-    Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(22.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        AuthHeader("Telefon ile devam et", "Şifresiz SMS doğrulamasıyla giriş veya kayıt.", onBack)
-        PhoneNumberFieldWithCountryPicker(
-            selectedCountry = selectedCountry,
-            onSelectCountry = onSelectCountry,
-            localPhone = phone,
-            onLocalPhoneChange = onChange,
-            label = "Telefon numaran",
-            enabled = !busy
-        )
-        Text("Numarana 6 haneli tek kullanımlık bir SMS kodu göndereceğiz. Hesabın varsa doğrudan giriş yaparsın; yoksa sporcu pasaportunu oluşturursun.", style = MaterialTheme.typography.bodySmall, color = MColors.Ink600)
-        MButton(if (cooldown > 0) "Yeni kod için $cooldown sn bekle" else "Doğrulama kodu gönder", onSend, enabled = !busy && cooldown == 0 && isPhoneValid, icon = Icons.Rounded.Sms)
-    }
-}
-
-@Composable
 private fun EmailInputView(email: String, onChange: (String) -> Unit, onBack: () -> Unit, onSend: () -> Unit, busy: Boolean, cooldown: Int) {
     val isEmailValid = normalizeSignInEmail(email) != null
     Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(22.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -581,14 +473,13 @@ private fun EmailInputView(email: String, onChange: (String) -> Unit, onBack: ()
     }
 }
 
-/** The code step of the phone sign-in; the e-mail sign-in passes its own texts. */
+/** The code step of a sign-in by one-time code; [sentTo] is the address the code went to. */
 @Composable
-private fun PhoneOtpView(phone: String, code: String, error: String?, onCode: (String) -> Unit, onBack: () -> Unit,
+private fun SignInCodeView(sentTo: String, code: String, error: String?, onCode: (String) -> Unit, onBack: () -> Unit,
     onVerify: () -> Unit, busy: Boolean, resendSeconds: Int, onResend: () -> Unit,
-    title: String = "Numaranı doğrula", hint: String = "SMS ile gelen altı haneli doğrulama kodunu gir.",
-    label: String = "6 haneli SMS kodu") {
+    title: String, hint: String, label: String) {
     Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(22.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        AuthHeader(title, phone, onBack)
+        AuthHeader(title, sentTo, onBack)
         Text(hint, style = MaterialTheme.typography.bodySmall, color = MColors.Ink600)
         OutlinedTextField(code, { onCode(it.filter(Char::isDigit).take(6)) }, label = { Text(label) },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), isError = error != null,
@@ -755,6 +646,27 @@ private fun TimePickerMenu(
 private fun AppleLogoIcon(modifier: Modifier = Modifier, tint: Color = Color.White) {
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         Text("", fontSize = 21.sp, color = tint, fontWeight = FontWeight.Bold)
+    }
+}
+
+/** The X mark, drawn from its outline (24-unit grid) so that no font or image is needed. */
+@Composable
+private fun XLogoIcon(modifier: Modifier = Modifier, tint: Color = Color.White) {
+    Canvas(modifier = modifier) {
+        val u = size.minDimension / 24f
+        fun Path.outline(vararg points: Float) {
+            moveTo(points[0] * u, points[1] * u)
+            for (i in 2 until points.size step 2) lineTo(points[i] * u, points[i + 1] * u)
+            close()
+        }
+        val mark = Path().apply {
+            // The inner bar is a hole in the outer shape.
+            fillType = PathFillType.EvenOdd
+            outline(18.244f, 2.25f, 21.552f, 2.25f, 14.325f, 10.51f, 22.827f, 21.75f, 16.17f, 21.75f, 10.956f, 14.933f,
+                4.99f, 21.75f, 1.68f, 21.75f, 9.41f, 12.915f, 1.254f, 2.25f, 8.08f, 2.25f, 12.793f, 8.481f)
+            outline(17.083f, 19.77f, 18.916f, 19.77f, 7.084f, 4.126f, 5.117f, 4.126f)
+        }
+        drawPath(mark, tint)
     }
 }
 

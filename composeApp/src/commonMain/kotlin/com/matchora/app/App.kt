@@ -316,7 +316,6 @@ private fun MainAppShell(
     var checkInEvent by remember { mutableStateOf<SportEvent?>(null) }
     var checkInCode by remember { mutableStateOf("") }
     var hostCheckInCode by remember { mutableStateOf("") }
-    var showContactVerification by remember { mutableStateOf(false) }
     var showPhotoVerification by remember { mutableStateOf(false) }
     var showAccountSettings by remember { mutableStateOf(false) }
     var showVenueOperator by remember { mutableStateOf(false) }
@@ -2033,7 +2032,6 @@ private fun MainAppShell(
                         showToast("Çıkış yapıldı · Misafir modundasın", "ℹ️")
                      } },
                     onOpenWallet = { requireAccount { showWalletSheet = true  }},
-                    onVerifyContact = { showContactVerification = true },
                     onVerifyPhoto = { showPhotoVerification = true },
                     onUpdateProfile = { updatedProfile -> if (!(remoteProfile(updatedProfile))) {
                         profile = updatedProfile.copy(avatarRemovalRequested = false)
@@ -2081,7 +2079,7 @@ private fun MainAppShell(
             showSubmitJoinSheetForEvent = null; showManageJoinRequestsForEvent = null
             challengeTargetTeam = null; challengeSourceTeam = null; reportTargetName = null
             showMyActivity = false; showAccountSettings = false; showModeration = false; showVenueOperator = false
-            showContactVerification = false; showPhotoVerification = false; checkInEvent = null
+            showPhotoVerification = false; checkInEvent = null
             resultEvent = null; feedbackEvent = null
         }
     }
@@ -2849,13 +2847,6 @@ private fun MainAppShell(
             }
         )
     }
-    if (showContactVerification) ContactVerificationSheet(profile.phone,
-        backend = backend.takeIf { it.enabled },
-        onRecordRequest = { phone ->
-            profile = profile.copy(phone = phone, verifications = profile.verifications + VerificationLevel.BASIC)
-            supportRequests = listOf(SupportRequest(nextUniqueId("contact_verify"), "İletişim doğrulaması", "Telefon doğrulama talebi", "Hesap")) + supportRequests
-            showToast("Telefon doğrulama talebin kaydedildi", "✓")
-        }, onDismiss = { showContactVerification = false })
     if (showPhotoVerification) PhotoVerificationSheet(profile,
         onPhotoRequest = { photo, completed -> if (!remotePhotoVerification(photo, completed)) {
             profile = profile.copy(avatar = photo ?: profile.avatar)

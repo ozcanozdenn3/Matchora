@@ -27,6 +27,33 @@ test('expired OAuth requests and unavailable providers cannot create sessions',a
  const flow=await startOAuth(f.auth,{provider:'google'},'test');f.advance(301000);
  await assert.rejects(finishOAuth(f.auth,{flowId:flow.flowId,clientSecret:flow.clientSecret,code:'code-012345'}),e=>e.code==='OAUTH_EXPIRED');
 });
+test('X sign-in is offered and accepted only once it is switched on',async t=>{
+ const f=await fixture(t);f.config.userInfoUrl='https://project.supabase.co/auth/v1/user';f.config.authPublicKey='public';
+ assert.equal((await f.service.configuration()).auth.x,false);
+ await assert.rejects(startOAuth(f.auth,{provider:'x'},'test'),e=>e.code==='INVALID_INPUT');
+ f.config.xSignIn=true;
+ assert.equal((await f.service.configuration()).auth.x,true);
+ const flow=await startOAuth(f.auth,{provider:'x'},'test');
+ assert.equal(new URL(flow.url).searchParams.get('provider'),'x');
+ // Other names for the same service stay refused: only the provider that is actually connected is accepted.
+ await assert.rejects(startOAuth(f.auth,{provider:'twitter'},'test'),e=>e.code==='INVALID_INPUT');
+ // Switched on while the social sign-in service itself is not connected: still not offered.
+ f.config.authPublicKey=undefined;assert.equal((await f.service.configuration()).auth.x,false);
+});
+test('the X switch is read from the environment and is off unless it says true',async()=>{
+ const {configFromEnv}=await import('../src/config.mjs');
+ assert.equal(configFromEnv({}).xSignIn,false);
+ assert.equal(configFromEnv({X_SIGN_IN_ENABLED:'1'}).xSignIn,false);
+ assert.equal(configFromEnv({X_SIGN_IN_ENABLED:'true'}).xSignIn,true);
+});
+test('a sign-in service user without an e-mail address, as X may give, still signs in and gets no address suggested',async t=>{
+ const f=await fixture(t);Object.assign(f.config,{userInfoUrl:'https://project.supabase.co/auth/v1/user',authPublicKey:'public-key',xSignIn:true});
+ f.auth.request=async url=>url.includes('/token?')?Response.json({access_token:'verified-token-0123456789'}):Response.json({id:'x-user-without-mail',user_metadata:{name:'Deniz Örnek',user_name:'deniz_ornek'}});
+ const flow=await startOAuth(f.auth,{provider:'x'},'test');
+ const session=await finishOAuth(f.auth,{flowId:flow.flowId,clientSecret:flow.clientSecret,code:'auth-code-123'});
+ assert.equal((await f.auth.actor(session.accessToken)).id,session.userId);
+ assert.deepEqual(session.profileHints,{name:'Deniz Örnek',email:'',phone:''});
+});
 const emailSignIn=f=>{Object.assign(f.config,{emailSignIn:true,mailHost:'smtp.example.invalid',mailPort:'465',mailUser:'sender@example.invalid',mailPassword:'test-only-password',mailFrom:'sender@example.invalid',mailFromName:'Matchora'});const sent=[];f.auth.mail=async(config,to,code,minutes)=>{sent.push({to,code,minutes});};return sent;};
 test('e-mail sign-in mails its own code under the Matchora name and signs in with the proven address',async t=>{
  const f=await fixture(t),address='player@example.invalid';

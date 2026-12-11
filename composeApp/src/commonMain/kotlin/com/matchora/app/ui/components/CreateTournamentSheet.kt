@@ -58,7 +58,6 @@ fun CreateTournamentSheet(
     var formatCode by remember(form) { mutableStateOf(draft.s("formatCode", "KNOCKOUT")) }
     var liveCapacity by remember(form) { mutableIntStateOf(draft.i("liveCapacity", 16)) }
     var minRating by remember(form) { mutableIntStateOf(draft.i("minRating", 0)) }
-    var verifiedOnly by remember(form) { mutableStateOf(draft.b("verifiedOnly")) }
     var tournamentCategory by remember(form) { mutableStateOf(draft.formEnum("category", primarySport.category)) }
     var selectedSport by remember(form) { mutableStateOf(draft.formEnum("sport", primarySport)) }
     var rosterSize by remember(form, selectedSport) {
@@ -95,7 +94,7 @@ fun CreateTournamentSheet(
         "prizeCash" to prizeCash, "requirement" to requirement, "tournamentCity" to tournamentCity,
         "tournamentArea" to tournamentArea, "tournamentVenue" to tournamentVenue, "platform" to platform,
         "format" to format, "formatStyle" to formatStyle, "serverRegion" to serverRegion,
-        "liveCapacity" to liveCapacity, "minRating" to minRating, "verifiedOnly" to verifiedOnly,
+        "liveCapacity" to liveCapacity, "minRating" to minRating,
         "customIsGaming" to customIsGaming, "rosterSize" to rosterSize, "category" to tournamentCategory,
         "sport" to selectedSport, "scope" to tournamentNetworkScope
     ) }
@@ -371,39 +370,6 @@ fun CreateTournamentSheet(
                         }
                     }
 
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = Color(0xFFF8FAFC),
-                        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.VerifiedUser,
-                                contentDescription = null,
-                                tint = MColors.BrandDeep,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = "Telefonu doğrulanmış kadro",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MColors.Ink900,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Switch(
-                                checked = verifiedOnly,
-                                onCheckedChange = { verifiedOnly = it }
-                            )
-                        }
-                    }
-
                     MFloatingInputBox(
                         label = "Katılım Şartı & Kısa Açıklama",
                         value = requirement,
@@ -472,7 +438,7 @@ fun CreateTournamentSheet(
                             customSportName = if (selectedSport == Sport.CUSTOM) customSportName.trim() else null,
                             creatorId = DemoData.ME,
                             organizerLockTokens = lockAmount,
-                            formatCode = formatCode, minRating = minRating, verifiedOnly = verifiedOnly, rosterSize = rosterSize,
+                            formatCode = formatCode, minRating = minRating, verifiedOnly = false, rosterSize = rosterSize,
                             city = tournamentCity, area = tournamentArea,
                             networkScope = if (liveMode) EventNetworkScope.CITY else tournamentNetworkScope,
                             venue = tournamentVenue.trim(),

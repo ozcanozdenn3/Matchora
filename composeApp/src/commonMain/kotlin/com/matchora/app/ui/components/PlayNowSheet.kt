@@ -51,6 +51,9 @@ import kotlin.random.Random
 // 2) İlan oluştur: Eksik oyuncu veya yeni karşılaşma ilanı oluştur
 // ═══════════════════════════════════════════════════════════════════════════════
 
+/** Minimum reliability levels a host can ask of the players joining a listing; 0 means everyone. */
+private val adTrustLevels = listOf(0, 50, 60, 70, 80, 90)
+
 private fun formatTime(hour: Int, minute: Int): String {
     val hStr = if (hour < 10) "0$hour" else "$hour"
     val mStr = if (minute < 10) "0$minute" else "$minute"
@@ -218,7 +221,6 @@ fun PlayNowModalSheet(
     var customClock by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var adVenueBeforeMapPick by remember { mutableStateOf("") }
     var selectedMode by remember { mutableStateOf<PlayMode?>(null) }
-    var verifiedOnly by remember { mutableStateOf(false) }
     var maxDistanceKm by remember { mutableStateOf<Int?>(null) }
 
     val backendMode = LocalBackendRepository.current?.enabled == true
@@ -297,8 +299,7 @@ fun PlayNowModalSheet(
     var adMinute by remember(draftOwnerKey) { mutableIntStateOf(restored.i("minute", parsedInitialMinute ?: 30).coerceIn(0, 59)) }
     var adMode by remember(draftOwnerKey) { mutableStateOf(draftEnum(restored.s("mode"), PlayMode.SOCIAL)) }
     var listingIntent by remember(draftOwnerKey) { mutableStateOf(draftEnum(restored.s("intent"), ListingIntent.FIND_PLAYERS)) }
-    var adVerifiedOnly by remember(draftOwnerKey) { mutableStateOf(restored.b("verifiedOnly", false)) }
-    var adMinReliability by remember(draftOwnerKey) { mutableIntStateOf(restored.i("minReliability").coerceIn(0, 100)) }
+    var adMinReliability by remember(draftOwnerKey) { mutableIntStateOf(restored.i("minReliability").takeIf { it in adTrustLevels } ?: 0) }
     var adApprovalRequired by remember(draftOwnerKey) { mutableStateOf(restored.b("approvalRequired", true)) }
     var adFormError by remember { mutableStateOf<String?>(null) }
 
@@ -322,7 +323,7 @@ fun PlayNowModalSheet(
         "networkName" to adNetworkName, "date" to adCalendarDate.toString(), "city" to adCity,
         "point" to adPoint?.let { mapOf("latitude" to it.latitude, "longitude" to it.longitude) },
         "hour" to adHour, "minute" to adMinute, "mode" to adMode, "intent" to listingIntent,
-        "verifiedOnly" to adVerifiedOnly, "minReliability" to adMinReliability,
+        "minReliability" to adMinReliability,
         "approvalRequired" to adApprovalRequired, "platform" to esPlatform, "server" to esServer,
         "voice" to esVoiceComm, "gamerTag" to esGamerTag, "gamingFormat" to esAdType,
         "gamingRole" to esNeededRole, "urgent" to urgentPlayerFill,
@@ -389,7 +390,7 @@ fun PlayNowModalSheet(
     fun effectiveDistanceKm(event: SportEvent): Float? =
         origin?.let { ref -> event.mapLocation?.let { pt -> approximateDistanceKm(ref, pt.latitude, pt.longitude) } }
             ?: event.distanceKm
-    val filteredEvents = remember(backendMode, currentCity, currentArea, origin, allEvents, searchCategory, selectedSport, selectedMode, verifiedOnly, maxDistanceKm, customDate, customClock) {
+    val filteredEvents = remember(backendMode, currentCity, currentArea, origin, allEvents, searchCategory, selectedSport, selectedMode, maxDistanceKm, customDate, customClock) {
         val selectedClock = customClock?.let { (h, m) -> h * 60 + m }
         allEvents.filter { event ->
             (!backendMode || matchesTurkishPlace(event.city, currentCity)) &&
@@ -397,7 +398,6 @@ fun PlayNowModalSheet(
             (searchCategory == null || event.sport.category == searchCategory) &&
             (selectedSport == null || event.sport == selectedSport) &&
             (selectedMode == null || event.mode == selectedMode) &&
-            (!verifiedOnly || event.verifiedOnly) &&
             (maxDistanceKm?.toFloat()?.let { limit -> effectiveDistanceKm(event)?.let { distance -> distance <= limit } == true } ?: true) &&
             event.matchesDayFilter(customDate) &&
             (selectedClock == null || (parseClockMinutes(event.time)?.let { it >= selectedClock } ?: false))
@@ -519,15 +519,6 @@ fun PlayNowModalSheet(
                                     },
                                     onSelect = { selectedMode = it },
                                     icon = Icons.Rounded.EmojiEvents
-                                )
-
-                                MFloatingDropdownBox(
-                                    label = "Katılımcı Filtresi",
-                                    selectedValue = verifiedOnly,
-                                    options = listOf(false, true),
-                                    optionLabel = { if (it) "Yalnızca Doğrulanmış" else "Tüm Sporcular" },
-                                    onSelect = { verifiedOnly = it },
-                                    icon = Icons.Rounded.VerifiedUser
                                 )
 
                                 MFloatingDropdownBox(
@@ -680,7 +671,6 @@ fun PlayNowModalSheet(
                                     searchCategory = null
                                     selectedSport = null
                                     selectedMode = null
-                                    verifiedOnly = false
                                     maxDistanceKm = null
                                     customDate = "Tümü"
                                 }) { Text("Filtreleri temizle") }
@@ -1195,46 +1185,12 @@ fun PlayNowModalSheet(
                                     icon = Icons.Rounded.EmojiEvents
                                 )
 
-                                val trustOptions = remember {
-                                    listOf(
-                                        false to 0,
-                                        false to 50,
-                                        false to 60,
-                                        false to 70,
-                                        false to 80,
-                                        false to 90,
-                                        true to 0,
-                                        true to 50,
-                                        true to 60,
-                                        true to 70,
-                                        true to 75,
-                                        true to 80,
-                                        true to 85,
-                                        true to 90,
-                                        true to 95,
-                                        true to 100
-                                    )
-                                }
-                                val currentTrustSelection = (adVerifiedOnly to adMinReliability).let { current ->
-                                    if (current in trustOptions) current else (false to 0)
-                                }
                                 MFloatingDropdownBox(
                                     label = "Katılımcı Güveni",
-                                    selectedValue = currentTrustSelection,
-                                    options = trustOptions,
-                                    optionLabel = { (verified, minRel) ->
-                                        when {
-                                            !verified && minRel == 0 -> "Tüm Sporcular"
-                                            !verified -> "Min %$minRel Güven"
-                                            minRel == 0 -> "Doğrulanmış"
-                                            minRel == 100 -> "Doğrulanmış · %100"
-                                            else -> "Doğrulanmış · %$minRel+"
-                                        }
-                                    },
-                                    onSelect = { (verified, minRel) ->
-                                        adVerifiedOnly = verified
-                                        adMinReliability = minRel
-                                    },
+                                    selectedValue = adMinReliability,
+                                    options = adTrustLevels,
+                                    optionLabel = { minRel -> if (minRel == 0) "Tüm Sporcular" else "Min %$minRel Güven" },
+                                    onSelect = { adMinReliability = it },
                                     icon = Icons.Rounded.VerifiedUser
                                 )
                             }
@@ -1314,7 +1270,7 @@ fun PlayNowModalSheet(
                                         mode = adMode,
                                         levelRange = adLevelRange,
                                         minReliability = adMinReliability,
-                                        verifiedOnly = adVerifiedOnly,
+                                        verifiedOnly = false,
                                         pricePerPersonTry = fee!!,
                                         commitmentTokens = EVENT_JOIN_FEE,
                                         hostId = DemoData.ME,

@@ -3,8 +3,10 @@ import { digest,id,rateLimit,secureEqual } from './auth.mjs';
 import { ensure,keys,choice,text } from './errors.mjs';
 
 export function oauthConfigured(config){return !!(config.authPublicKey&&config.userInfoUrl?.endsWith('/auth/v1/user'));}
+/** X is offered only when it has been switched on and the social sign-in service is connected. */
+export function xSignInConfigured(config){return !!(config.xSignIn&&oauthConfigured(config));}
 export async function startOAuth(auth,p,bucket){
- keys(p,['provider']);const provider=choice(p.provider,['apple','google'],'Giriş sağlayıcısı');
+ keys(p,['provider']);const provider=choice(p.provider,['apple','google',...(auth.config.xSignIn?['x']:[])],'Giriş sağlayıcısı');
  ensure(oauthConfigured(auth.config),503,'AUTH_NOT_CONFIGURED','Sosyal giriş servisi henüz bağlanmadı.');
  const flowId=id(),clientSecret=randomBytes(32).toString('hex'),verifier=randomBytes(48).toString('base64url'),now=auth.clock();
  await auth.store.transaction(async db=>{

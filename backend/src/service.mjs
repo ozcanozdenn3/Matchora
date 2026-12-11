@@ -18,7 +18,7 @@ import { passportHandlers,verifyPassport } from './passport.mjs';
 import { storeConfiguration,storeHandlers } from './store-sync.mjs';
 import { managementHandlers } from './management.mjs';
 import { smsConfigured } from './sms.mjs';
-import { oauthConfigured } from './oauth.mjs';
+import { oauthConfigured,xSignInConfigured } from './oauth.mjs';
 import { accountHandlers,exportAccount } from './account.mjs';
 import { ApiError,ensure,keys,text,json } from './errors.mjs';
 import { digest,rateLimit,emailSignInConfigured } from './auth.mjs';
@@ -75,7 +75,7 @@ export class MatchoraService{
    return{result,snapshot:await snapshot(ctx),replayed:false};
   });}catch(error){if(error instanceof ApiError)throw error;if(error.code?.startsWith('SQLITE_CONSTRAINT')||error.code==='23505')throw new ApiError(409,'CONFLICT','Bu kayıt zaten var veya işlem mevcut duruma uygun değil.');throw error;}
  }
- async configuration(){return this.store.read(async db=>{const flag=await db.get('SELECT enabled FROM feature_flags WHERE name=?',['billing']),store=storeConfiguration(this.config);return{fees:this.config?.fees??FEES,ratingPolicy:RATING_POLICY,...await legalConfiguration(this.ctx(db)),auth:{social:oauthConfigured(this.config),email:emailSignInConfigured(this.config),phone:smsConfigured(this.config),development:this.config.devAuth},billing:!!this.config.billingSecret&&flag?.enabled!==0,store:{...store,enabled:store.enabled&&flag?.enabled!==0},supportEmail:this.config.supportEmail??null};});}
+ async configuration(){return this.store.read(async db=>{const flag=await db.get('SELECT enabled FROM feature_flags WHERE name=?',['billing']),store=storeConfiguration(this.config);return{fees:this.config?.fees??FEES,ratingPolicy:RATING_POLICY,...await legalConfiguration(this.ctx(db)),auth:{social:oauthConfigured(this.config),x:xSignInConfigured(this.config),email:emailSignInConfigured(this.config),phone:smsConfigured(this.config),development:this.config.devAuth},billing:!!this.config.billingSecret&&flag?.enabled!==0,store:{...store,enabled:store.enabled&&flag?.enabled!==0},supportEmail:this.config.supportEmail??null};});}
  async searchPlayers(actor,filters){return this.store.read(db=>searchPlayers(this.ctx(db,actor),filters));}
  async personalHistory(actor,kind,filters){return this.store.read(db=>personalHistory(this.ctx(db,actor),kind,filters));}
  async player(actor,userId,sport){return this.store.read(db=>playerDetails(this.ctx(db,actor),userId,sport));}
