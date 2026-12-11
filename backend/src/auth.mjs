@@ -65,6 +65,9 @@ export class Auth {
       // Never merge accounts based solely on a client-supplied email/phone.
       await db.run('INSERT INTO users(id,subject,phone,email,role,created_at) VALUES(?,?,?,?,?,?)', [userId, subject, phone, email, this.config.admins.has(subject) ? 'admin' : 'user', this.clock()]);
       await db.run('INSERT INTO preferences(user_id) VALUES(?)', [userId]); user = { id: userId, status: 'active' };
+    } else if (user.role !== 'admin' && user.status === 'active' && this.config.admins.has(subject)) {
+      // An identity listed as admin after its account was created gets the role the next time it proves itself.
+      await db.run("UPDATE users SET role='admin' WHERE id=?", [user.id]);
     }
     ensure(user.status === 'active', 403, 'ACCOUNT_DISABLED', 'Bu hesap kullanılamıyor.'); return user.id;
   }

@@ -27,7 +27,7 @@ test('production URLs reject embedded credentials and support contact must be va
 
 test('email OTP login routes are disabled and Firebase/phone sign-in allows any user while restricting admin role', async t => {
  const f = await fixture(t);
- f.config.admins = new Set(['phone:+905350705672']);
+ f.config.admins = new Set(['phone:+905000000001']);
  const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
  const certPem = publicKey.export({ type: 'spki', format: 'pem' }).toString();
  f.auth.request = async () => Response.json({ kid1: certPem }, { headers: { 'cache-control': 'max-age=3600' } });
@@ -47,14 +47,14 @@ test('email OTP login routes are disabled and Firebase/phone sign-in allows any 
   aud: 'matchora-c5ddc',
   iss: 'https://securetoken.google.com/matchora-c5ddc',
   sub: 'firebase-normal-user',
-  phone_number: '+905551112233',
+  phone_number: '+905000000002',
   iat: nowSec,
   exp: nowSec + 3600
  });
  const userRes = await post('/v1/auth/id-token', { provider: 'firebase', idToken: userJwt });
  assert.equal(userRes.status, 200);
  const userSession = await userRes.json();
- assert.equal(userSession.profileHints.phone, '+905551112233');
+ assert.equal(userSession.profileHints.phone, '+905000000002');
  const userBoot = await (await fetch(base + '/v1/bootstrap', { headers: { Authorization: `Bearer ${userSession.accessToken}` } })).json();
  assert.equal(userBoot.role, 'user');
  assert.equal(userBoot.profile, null);
@@ -63,7 +63,7 @@ test('email OTP login routes are disabled and Firebase/phone sign-in allows any 
   aud: 'matchora-c5ddc',
   iss: 'https://securetoken.google.com/matchora-c5ddc',
   sub: 'firebase-admin-user',
-  phone_number: '+905350705672',
+  phone_number: '+905000000001',
   iat: nowSec,
   exp: nowSec + 3600
  });

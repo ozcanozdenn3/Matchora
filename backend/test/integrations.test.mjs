@@ -233,3 +233,19 @@ test('memory plus chat rejects foreign threads and disabled chat without publish
  assert.equal((await f.store.get('SELECT COUNT(*) AS n FROM memories')).n,0);
  assert.equal((await f.store.get('SELECT COUNT(*) AS n FROM messages')).n,0);
 });
+
+test('an address listed as admin gets the admin role at its next e-mail sign-in, even when its account already exists',async t=>{
+ const f=await fixture(t),sent=emailSignIn(f),address='owner@example.invalid';
+ const signIn=async email=>{const challenge=await f.auth.startEmailOtp({email},'test');return f.auth.verifyEmailOtp({challengeId:challenge.challengeId,email,code:sent.at(-1).code});};
+ const role=async session=>(await f.auth.actor(session.accessToken)).role;
+ // The account is created as an ordinary one, before the address is listed.
+ const before=await signIn(address);assert.equal(await role(before),'user');
+ f.config.admins=new Set([`email:${address}`]);
+ const after=await signIn(address);
+ assert.equal(after.userId,before.userId);assert.equal(await role(after),'admin');
+ // Every other address stays ordinary, and so does a social sign-in that only shares the address.
+ assert.equal(await role(await signIn('player@example.invalid')),'user');
+ f.config.userInfoUrl='https://auth.example.invalid/user';
+ f.auth.request=async()=>Response.json({id:'social-user-0001',email:address,email_confirmed_at:'2026-11-03T09:00:00Z'});
+ assert.equal(await role(await f.auth.exchange({providerToken:'synthetic-provider-token-0001'})),'user');
+});
