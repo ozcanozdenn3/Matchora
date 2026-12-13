@@ -35,7 +35,7 @@ export async function scheduleEngagement(ctx) {
   const recent = await ctx.db.all("SELECT * FROM events WHERE status IN ('PUBLISHED','FILLING') AND starts_at>? AND created_at>=?", [ctx.now, ctx.now - 24 * 3600000]);
   for (const event of recent) {
     const details = json(event.payload);
-    if (details.emergency) continue;
+    if (details.emergency || details.official) continue;
     const occupied = await ctx.db.get("SELECT COUNT(*) AS n FROM event_members WHERE event_id=? AND status='joined'", [event.id]);
     if (occupied.n >= event.capacity) continue;
     for (const user of users) {

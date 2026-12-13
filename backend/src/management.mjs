@@ -9,6 +9,7 @@ import { registeredVenue } from './venue-match.mjs';
 export const managementHandlers={
  'event.update':async(ctx,p)=>{
   keys(p,['eventId','expectedVersion','title','venue','description','startsAtEpochMillis','capacity','approximateLocation','durationMin','pricePerPersonTry','levelRange','minReliability','verifiedOnly','neededRoles','emergency','approvalRequired','mode','format','gamePlatform','gameServer','voiceChannel','hostGameTag']);const event=await ownedEvent(ctx,p.eventId);
+  ensure(!json(event.payload).official,409,'OFFICIAL_LISTING','Resmi etkinlik bilgisi yalnızca kaynak listesinden güncellenir.');
   // A tournament fixture keeps its teams, roster and rules. Its organiser may only move it to another time or pitch,
   // also after it passed unplayed, so one missed match does not freeze the whole tournament.
   const fixture=await ctx.db.get('SELECT id FROM tournament_fixtures WHERE event_id=?',[event.id]);

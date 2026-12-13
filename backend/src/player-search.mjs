@@ -42,7 +42,7 @@ export async function searchPlayers(ctx, filters = {}) {
   }
   const postgres = ctx.db instanceof PostgresStore;
   const field = name => postgres ? `(p.payload::jsonb->>'${name}')` : `json_extract(p.payload,'$.${name}')`;
-  const conditions = ["u.status='active'",'p.updated_at<=?','p.user_id<>?',
+  const conditions = ["u.status='active'","u.subject NOT LIKE 'system:%'",'p.updated_at<=?','p.user_id<>?',
     'NOT EXISTS(SELECT 1 FROM blocks b WHERE (b.user_id=? AND b.target_id=p.user_id) OR (b.target_id=? AND b.user_id=p.user_id))'];
   const parameters = [watermark,ctx.actor.id,ctx.actor.id,ctx.actor.id];
   if (query) {

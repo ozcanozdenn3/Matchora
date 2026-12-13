@@ -8,6 +8,7 @@ import { grantProgressRewards } from './progression.mjs';
 import { scheduleReminders } from './reminders.mjs';
 import { grantSubscriptionMonths } from './billing.mjs';
 import { id } from './auth.mjs';
+import { scheduleOfficialEvents } from './official-events.mjs';
 const TRANSACTIONAL_PUSH=/^(cancel|booking|booking-cancel|booking-complete|booking-confirm|booking-payment|account-booking-cancel|refund|request|request-review|result-submitted|event-remove|venue-archive|support|challenge-expired):/;
 const validTimeZone=zone=>{if(typeof zone!=='string'||!zone||zone.length>64)return false;try{new Intl.DateTimeFormat('en-GB',{timeZone:zone});return true;}catch{return false;}};
 const pushTimeZone=devices=>[...devices].sort((a,b)=>Number(b.updated_at)-Number(a.updated_at)).map(d=>d.time_zone).find(validTimeZone)??'Europe/Istanbul';
@@ -153,7 +154,7 @@ async function finishPush(service,job,status,{nextAt=service.clock(),attempt=fal
   [status,nextAt,attempt?1:0,status==='delivered'?service.clock():null,job.id,job.claimToken]));
 }
 export async function runJobs(service){
- const objects=await service.store.transaction(async db=>{const ctx={db,actor:null,now:service.clock(),config:service.config};await expireRecords(ctx);await scheduleReminders(ctx);await grantSubscriptionMonths(ctx);await finalizeResults(ctx);await finalizeCompletedTournaments(ctx);return processDeletions(ctx);});
+ const objects=await service.store.transaction(async db=>{const ctx={db,actor:null,now:service.clock(),config:service.config};await expireRecords(ctx);await scheduleReminders(ctx);await grantSubscriptionMonths(ctx);await finalizeResults(ctx);await finalizeCompletedTournaments(ctx);await scheduleOfficialEvents(ctx);return processDeletions(ctx);});
  await service.store.transaction(db=>scheduleEngagement({db,actor:null,now:service.clock(),config:service.config}));
  await cleanMedia(service);
  await processIdentityDeletions(service,service.identityRequest ?? fetch);

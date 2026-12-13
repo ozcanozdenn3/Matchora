@@ -201,7 +201,7 @@ export async function snapshot(ctx){
  const visibleEventRows=[];for(const e of eventRows)if(await canSeeEvent(ctx,e))visibleEventRows.push(e);
  if(visibleEventRows.length)await preloadEvents(ctx,visibleEventRows);
  const events=[];for(const e of visibleEventRows)events.push(await eventView(ctx,e));
- const users=await ctx.db.all("SELECT user_id FROM profiles JOIN users ON users.id=profiles.user_id WHERE users.status='active' ORDER BY updated_at DESC LIMIT 200");
+ const users=await ctx.db.all("SELECT user_id FROM profiles JOIN users ON users.id=profiles.user_id WHERE users.status='active' AND users.subject NOT LIKE 'system:%' ORDER BY updated_at DESC LIMIT 200");
  await preloadPublicPlayers(ctx,users.map(u=>u.user_id));
  const players=[];for(const u of users)players.push(ctx.publicPlayers.get(u.user_id));
  const publicTeamPage=await catalogPage(ctx,'teams',{limit:100}),ownTeams=ctx.actor?await ctx.db.all("SELECT DISTINCT t.* FROM teams t LEFT JOIN team_members m ON m.team_id=t.id AND m.user_id=? WHERE t.captain_id=? OR m.status='joined' OR t.id IN (SELECT team_id FROM team_invites WHERE user_id=? AND status='pending') OR t.id IN (SELECT scope_id FROM join_requests WHERE scope='team' AND user_id=? AND status='pending')",[ctx.actor.id,ctx.actor.id,ctx.actor.id,ctx.actor.id]):[];

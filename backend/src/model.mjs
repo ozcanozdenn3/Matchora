@@ -96,6 +96,7 @@ export async function reward(ctx, userId, key, amount) {
 }
 export function assertMutableEventRoster(event) {
   const settings = json(event.payload);
+  ensure(!settings.official, 409, 'OFFICIAL_LISTING', 'Resmi etkinlik: kayıt düzenleyicinin sayfasından yapılır.');
   ensure(!settings.isTeamEvent && !settings.challengeId && !settings.tournamentId, 409, 'FIXED_ROSTER', 'Resmi maç kadrosu takım veya turnuva kaydından belirlenir.');
 }
 export async function eventEligibility(ctx, event) {
