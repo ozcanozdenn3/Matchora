@@ -22,7 +22,9 @@ data class MapPinData(
     val subtitle: String,
     val latitude: Double,
     val longitude: Double,
-    val sportEmoji: String
+    val sportEmoji: String,
+    /** The viewer is on this listing's roster (or hosts it): the map marks it so it is easy to find among the others. */
+    val joined: Boolean = false
 )
 
 /** What a map is showing right now: its centre and how many degrees it spans. */

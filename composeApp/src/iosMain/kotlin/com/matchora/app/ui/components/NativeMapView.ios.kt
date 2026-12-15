@@ -56,8 +56,9 @@ private class MapCoordinator(
             marker.glyphText = pin.sportEmoji
         }
         
-        // Matchora Vibrant Brand Orange: #E05A12
-        marker.markerTintColor = UIColor(red = 0.88, green = 0.35, blue = 0.07, alpha = 1.0)
+        // Matchora brand orange (#E05A12); green for a listing the viewer is on the roster of. Views are reused, so both branches set it.
+        marker.markerTintColor = if (pin?.joined == true) UIColor(red = 0.06, green = 0.66, blue = 0.41, alpha = 1.0)
+            else UIColor(red = 0.88, green = 0.35, blue = 0.07, alpha = 1.0)
         return marker
     }
 }

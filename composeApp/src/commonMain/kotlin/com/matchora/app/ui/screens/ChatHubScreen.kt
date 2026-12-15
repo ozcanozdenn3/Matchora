@@ -64,6 +64,15 @@ private enum class ShowcaseFeedMode(val label: String) {
     MINE("Paylaşımlarım")
 }
 
+/** What the bar at the bottom of a chat room offers: the composer, or the reason there is none. */
+internal enum class ChatComposerState { OPEN, BLOCKED_BY_ME, CLOSED }
+
+internal fun chatComposerState(locked: Boolean, blocked: Boolean, blockedByMe: Boolean): ChatComposerState = when {
+    !(locked || blocked) -> ChatComposerState.OPEN
+    blockedByMe -> ChatComposerState.BLOCKED_BY_ME
+    else -> ChatComposerState.CLOSED
+}
+
 internal fun resolveChatParticipantPlayer(
     name: String,
     threadId: String?,
@@ -1119,13 +1128,16 @@ fun ChatHubScreen(
                 if (backend != null && activePending.isNotEmpty()) item(key = "pending_sends") { PendingSendsPanel(backend, active.id) }
             }
 
-            Surface(color = Color.White, shadowElevation = 8.dp) {
-                Column(Modifier.navigationBarsPadding().padding(horizontal = 14.dp, vertical = 10.dp)) {
-                    replyTarget?.let { reply -> Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) { Text("↪ ${reply.senderName}: ${reply.text}", Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis); IconButton(onClick = { replyTarget = null }) { Icon(Icons.Rounded.Close, "Yanıtı iptal et") } } }
-                    if (active.locked || active.id in blockedThreadIds) {
+            val composerState = chatComposerState(active.locked, active.id in blockedThreadIds, active.id in ownBlockedThreadIds)
+            // The bar spans the whole width: without a text field to stretch it, it used to shrink to the width of its one sentence.
+            Surface(modifier = Modifier.fillMaxWidth(), color = Color.White, shadowElevation = 8.dp) {
+                Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 14.dp, vertical = 10.dp)) {
+                    if (composerState == ChatComposerState.OPEN) replyTarget?.let { reply -> Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) { Text("↪ ${reply.senderName}: ${reply.text}", Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis); IconButton(onClick = { replyTarget = null }) { Icon(Icons.Rounded.Close, "Yanıtı iptal et") } } }
+                    if (composerState != ChatComposerState.OPEN) {
                         Text(
-                            text = if (active.id in ownBlockedThreadIds) "Bu sohbet engellendi. Bilgi menüsünden engeli kaldırabilirsin." else "Bu sohbete erişimin kapalı.",
-                            modifier = Modifier.padding(12.dp),
+                            text = if (composerState == ChatComposerState.BLOCKED_BY_ME) "Bu sohbet engellendi. Bilgi menüsünden engeli kaldırabilirsin." else "Bu sohbete erişimin kapalı.",
+                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                            textAlign = TextAlign.Center,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MColors.Ink500
                         )

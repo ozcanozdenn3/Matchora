@@ -52,12 +52,10 @@ fun NotificationDeliveryControls(preferences: NotificationPrefs, onChange: (Noti
         MFloatingDropdownBox("Sessiz saat bitişi", preferences.quietTo, (times + preferences.quietTo).distinct().sorted(), { it }, { onChange(preferences.copy(quietTo = it)) })
         if (preferences.quietFrom == preferences.quietTo) Text("Başlangıç ve bitiş aynı olduğunda sessiz saat uygulanmaz.", style = MaterialTheme.typography.bodySmall, color = MColors.Ink500)
     }
-    MFloatingDropdownBox("Günlük cihaz bildirimi sınırı", preferences.dailyCap, (listOf(1, 3, 6, 10, 20, 50, 100) + preferences.dailyCap).distinct().sorted(), { "$it bildirim" }, { onChange(preferences.copy(dailyCap = it)) })
     if (preferences.emergencyFill) {
         MFloatingDropdownBox("Yakındaki acil çağrılar", preferences.emergencyRadiusKm, (listOf(1, 3, 5, 10, 25, 50) + preferences.emergencyRadiusKm).distinct().sorted(), { "En fazla $it km" }, { onChange(preferences.copy(emergencyRadiusKm = it)) })
         Text("Güncel yaklaşık konumun varsa bu mesafe uygulanır. Konum yoksa seçtiğin ilçedeki çağrılar gösterilir.", style = MaterialTheme.typography.bodySmall, color = MColors.Ink500)
     }
-    Text("Sınır cihaz bildirimlerini düzenler; tüm hareketler uygulamadaki bildirim kutusunda bulunur. Ödeme bildirimleri günlük kotanın dışındadır.", style = MaterialTheme.typography.bodySmall, color = MColors.Ink500)
 }
 
 fun AppNotification.matchesFilter(filter: NotifFilterCategory): Boolean {

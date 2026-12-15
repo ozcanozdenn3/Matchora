@@ -133,13 +133,13 @@ fun DiscoverMapScreen(
     }
 
     // Every loaded listing that passes the filters, whatever its city: the map draws all of them.
-    val discoverableEvents = remember(networkEvents, selectedSport, searchQuery, activeAiFilterLabel) {
+    val discoverableEvents = remember(networkEvents, selectedSport, searchQuery, activeAiFilterLabel, joinedEventIds) {
         networkEvents.filter { ev ->
             val isDiscoverable = ev.status in setOf(
                 com.matchora.app.domain.EventStatus.PUBLISHED,
                 com.matchora.app.domain.EventStatus.FILLING,
                 com.matchora.app.domain.EventStatus.FULL
-            )
+            ) || (ev.status == com.matchora.app.domain.EventStatus.IN_PROGRESS && (ev.id in joinedEventIds || ev.hostId == DemoData.ME))
             val matchSport = selectedSport == null || ev.sport == selectedSport
             val matchAi = activeAiFilterLabel == null || when (activeAiFilterLabel) {
                 "FOOTBALL_TONIGHT" -> ev.matchesDayFilter("Bugün")
@@ -165,21 +165,26 @@ fun DiscoverMapScreen(
 
     val deviceLocation by DeviceLocationState.current.collectAsState()
     val regionCenter = rememberRegionCenter(currentCity, currentDistrict)
-    val mapPinDataList = remember(mapEvents, backendMode) {
+    val mapPinDataList = remember(mapEvents, backendMode, joinedEventIds) {
         mapEvents.filterNot { it.area.contains("online", ignoreCase = true) }
             .mapNotNull { event ->
                 val point = event.mapLocation?.let { it.latitude to it.longitude } ?: if (backendMode) return@mapNotNull null else demoCoordinatesForArea(event.area)
+                val hosted = event.hostId == DemoData.ME
+                val joined = hosted || event.id in joinedEventIds
+                val status = when {
+                    event.freeSpots > 0 -> "${event.freeSpots} boş · ${event.time}"
+                    event.waitlistCount > 0 -> "Dolu · ${event.waitlistCount} bekleme"
+                    else -> "Dolu · ${event.time}"
+                }
                 MapPinData(
                     id = event.id,
                     title = event.title,
-                    subtitle = when {
-                        event.freeSpots > 0 -> "${event.freeSpots} boş · ${event.time}"
-                        event.waitlistCount > 0 -> "Dolu · ${event.waitlistCount} bekleme"
-                        else -> "Dolu · ${event.time}"
-                    },
+                    // Colour alone is not enough on a map: the callout of the user's own listings says so too.
+                    subtitle = if (hosted) "İlanın · $status" else if (joined) "Katıldın · $status" else status,
                     latitude = point.first,
                     longitude = point.second,
-                    sportEmoji = event.sport.emoji
+                    sportEmoji = event.sport.emoji,
+                    joined = joined
                 )
             }
     }
@@ -433,8 +438,8 @@ fun DiscoverMapScreen(
                             color = Color.White,
                             shadowElevation = if (isSelected) 10.dp else 4.dp,
                             border = BorderStroke(
-                                width = if (isSelected) 2.dp else 1.dp,
-                                color = if (isSelected) Color(0xFF4E7566) else Color(0xFFD0DDD6)
+                                width = if (isSelected || ev.hostId == DemoData.ME || ev.id in joinedEventIds) 2.dp else 1.dp,
+                                color = if (ev.hostId == DemoData.ME || ev.id in joinedEventIds) MColors.Mint else if (isSelected) Color(0xFF4E7566) else Color(0xFFD0DDD6)
                             ),
                             modifier = Modifier
                                 .width(308.dp)
@@ -492,7 +497,9 @@ fun DiscoverMapScreen(
                                         }
                                     }
 
-                                    if (ev.score.reasons.isNotEmpty()) {
+                                    if (ev.hostId == DemoData.ME || ev.id in joinedEventIds) {
+                                        MBadge(if (ev.hostId == DemoData.ME) "İlanın" else "Katıldın", MColors.Mint, MColors.MintTint)
+                                    } else if (ev.score.reasons.isNotEmpty()) {
                                         MChemistryBadge(percent = ev.score.total, label = "Uyum")
                                     } else {
                                         Text("Yeni ilan", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = MColors.Ink500)
@@ -707,7 +714,7 @@ fun DiscoverMapScreen(
                                     text = listBadge,
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = MColors.Brand
+                                    color = if (ev.hostId == DemoData.ME || ev.id in joinedEventIds) MColors.Mint else MColors.Brand
                                 )
                             }
                         }

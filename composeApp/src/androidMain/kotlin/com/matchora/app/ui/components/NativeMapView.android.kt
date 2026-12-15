@@ -170,15 +170,21 @@ internal fun AndroidLiveMap(
         val native = map ?: return@LaunchedEffect
         if (!styleReady) return@LaunchedEffect
         native.removeAnnotations(); markers.clear()
-        val icons = mutableMapOf<Pair<String, Boolean>, org.maplibre.android.annotations.Icon>()
+        val icons = mutableMapOf<Triple<String, Boolean, Boolean>, org.maplibre.android.annotations.Icon>()
         pins.filter { validMapCoordinate(it.latitude, it.longitude) }.distinctBy { it.id }.forEach { pin ->
-            val icon = icons.getOrPut(pin.sportEmoji to (pin.id == selectedPinId)) {
+            val icon = icons.getOrPut(Triple(pin.sportEmoji, pin.id == selectedPinId, pin.joined)) {
                 val bitmap = android.graphics.Bitmap.createBitmap(72, 80, android.graphics.Bitmap.Config.ARGB_8888)
                 val canvas = android.graphics.Canvas(bitmap)
                 val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-                paint.color = if (pin.id == selectedPinId) android.graphics.Color.rgb(224, 90, 18) else android.graphics.Color.WHITE
+                // Brand orange, or green for a listing the viewer is on the roster of.
+                val accent = if (pin.joined) android.graphics.Color.rgb(15, 169, 104) else android.graphics.Color.rgb(224, 90, 18)
+                paint.color = if (pin.id == selectedPinId) accent else android.graphics.Color.WHITE
                 canvas.drawCircle(36f, 36f, 32f, paint)
-                paint.color = android.graphics.Color.rgb(224, 90, 18); canvas.drawCircle(36f, 74f, 5f, paint)
+                if (pin.joined && pin.id != selectedPinId) {
+                    paint.color = accent; paint.style = android.graphics.Paint.Style.STROKE; paint.strokeWidth = 6f
+                    canvas.drawCircle(36f, 36f, 29f, paint); paint.style = android.graphics.Paint.Style.FILL
+                }
+                paint.color = accent; canvas.drawCircle(36f, 74f, 5f, paint)
                 paint.textSize = 32f; paint.textAlign = android.graphics.Paint.Align.CENTER
                 canvas.drawText(pin.sportEmoji, 36f, 47f, paint)
                 IconFactory.getInstance(context).fromBitmap(bitmap)

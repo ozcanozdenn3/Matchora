@@ -64,6 +64,35 @@ enum class NetworkMode(val label: String, val icon: String, val badge: String) {
     TRAVEL("Seyahat", "✈️", "Misafir Sporcu Pasaportu")
 }
 
+/** What the card under the sports radar shows: the user's own upcoming rosters when there are any, otherwise the feed's pick. */
+internal data class HomeSpotlight(val events: List<SportEvent>, val mine: Boolean)
+
+private val liveEventStatuses = setOf(EventStatus.PUBLISHED, EventStatus.FILLING, EventStatus.FULL, EventStatus.IN_PROGRESS)
+
+/** The user is on the roster (or is its host) and the listing has not ended: the server's own idea of an active listing. */
+internal fun SportEvent.isMineAndUpcoming(joinedEventIds: Set<String>, currentUserId: String, nowMillis: Long): Boolean {
+    if (id !in joinedEventIds && hostId != currentUserId) return false
+    if (status !in liveEventStatuses) return false
+    val start = startsAtEpochMillis?.takeIf { it > 0 }
+    return if (start != null) start + durationMin * 60_000L > nowMillis else (startsInMin ?: 1) + durationMin > 0
+}
+
+internal fun homeSpotlight(
+    allEvents: List<SportEvent>,
+    discoverable: List<SportEvent>,
+    joinedEventIds: Set<String>,
+    currentUserId: String,
+    nowMillis: Long
+): HomeSpotlight {
+    val mine = allEvents
+        .filter { it.isMineAndUpcoming(joinedEventIds, currentUserId, nowMillis) }
+        .sortedWith(compareBy<SportEvent> { event ->
+            event.startsAtEpochMillis?.takeIf { it > 0 } ?: (nowMillis + (event.startsInMin ?: 0) * 60_000L)
+        }.thenBy { it.id })
+    if (mine.isNotEmpty()) return HomeSpotlight(mine, true)
+    return HomeSpotlight(listOfNotNull(discoverable.firstOrNull { it.emergency } ?: discoverable.firstOrNull()), false)
+}
+
 @Composable
 fun HomeScreen(
     paddingValues: PaddingValues,
@@ -144,9 +173,15 @@ fun HomeScreen(
         }
     }
     val noMatchAfterFiltering = scopedEvents.isNotEmpty() && filteredEvents.isEmpty()
-    val emergencyEvent = filteredEvents.firstOrNull { it.emergency }
-    val featuredEvent = filteredEvents.firstOrNull { !it.emergency } ?: filteredEvents.firstOrNull()
-    val activeMatch = emergencyEvent ?: featuredEvent
+    // Under the radar: the rosters the user is in, soonest first; with none, the feed's urgent call or first listing.
+    // It reads every loaded event, not only the filtered ones, so a roster in another city or sport never disappears from here.
+    val spotlight = remember(events, filteredEvents, joinedEventIds) {
+        homeSpotlight(events, filteredEvents, joinedEventIds, DemoData.ME, kotlinx.datetime.Clock.System.now().toEpochMilliseconds())
+    }
+    var spotlightPage by remember(spotlight.events.map { it.id }) { mutableIntStateOf(0) }
+    val spotlightIndex = spotlightPage.coerceIn(0, (spotlight.events.size - 1).coerceAtLeast(0))
+    val activeMatch = spotlight.events.getOrNull(spotlightIndex)
+    val mineAccent = MColors.Mint
     val listState = rememberLazyListState()
     val scrollToTopTrigger = LocalScrollToTopTrigger.current
     LaunchedEffect(scrollToTopTrigger) {
@@ -253,6 +288,7 @@ fun HomeScreen(
                             currentCity = currentCity,
                             currentDistrict = currentDistrict,
                             scopeLabel = activeNetworkMode.label,
+                            joinedEventIds = joinedEventIds,
                             onOpenMap = onOpenMap
                         )
 
@@ -316,8 +352,7 @@ fun HomeScreen(
                 }
             }
 
-            if (filteredEvents.isEmpty()) {
-                item {
+            val emptyStateCard: @Composable () -> Unit = {
                     Surface(
                         shape = RoundedCornerShape(16.dp),
                         color = Color.White,
@@ -374,8 +409,9 @@ fun HomeScreen(
                             )
                         }
                     }
-                }
             }
+            // With a roster of their own the user sees it first; the "nothing here" card moves below it.
+            if (filteredEvents.isEmpty() && !spotlight.mine) item { emptyStateCard() }
 
             // ═══════════════════════════════════════════════════════════════════
             // KART TİPİ 2: ⚡ SPOTLIGHT HERO MAÇ KARTI (TAMAMEN FARKLI TASARIM)
@@ -385,14 +421,14 @@ fun HomeScreen(
                     Surface(
                         shape = RoundedCornerShape(20.dp),
                         color = Color.White,
-                        border = BorderStroke(1.dp, if (activeMatch.emergency) Color(0xFFFF4D00).copy(alpha = 0.35f) else Color(0x18000000)),
+                        border = BorderStroke(1.dp, if (spotlight.mine) mineAccent.copy(alpha = 0.55f) else if (activeMatch.emergency) Color(0xFFFF4D00).copy(alpha = 0.35f) else Color(0x18000000)),
                         shadowElevation = 4.dp,
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { onSelectEvent(activeMatch) }
                     ) {
                         Column(
-                            modifier = Modifier.feedCardFinish(Color(0xFFFFF5EA), if (activeMatch.emergency) MColors.BrandDeep else MColors.Sky, 2)
+                            modifier = Modifier.feedCardFinish(if (spotlight.mine) MColors.MintTint else Color(0xFFFFF5EA), if (spotlight.mine) mineAccent else if (activeMatch.emergency) MColors.BrandDeep else MColors.Sky, 2)
                         ) {
                             // Üst Vurgu Çubuğu
                             Box(
@@ -401,12 +437,21 @@ fun HomeScreen(
                                     .height(3.5.dp)
                                     .background(
                                         Brush.horizontalGradient(
-                                            listOf(MColors.Brand, Color(0xFFF97316), Color(0xFFFBBF24))
+                                            if (spotlight.mine) listOf(mineAccent, mineAccent.copy(alpha = 0.55f))
+                                            else listOf(MColors.Brand, Color(0xFFF97316), Color(0xFFFBBF24))
                                         )
                                     )
                             )
 
                             Column(modifier = Modifier.padding(14.dp)) {
+                                // Several rosters: page through them; each page is tappable like the card itself.
+                                if (spotlight.mine && spotlight.events.size > 1) {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                                        IconButton(onClick = { spotlightPage = (spotlightIndex - 1 + spotlight.events.size) % spotlight.events.size }, modifier = Modifier.size(32.dp)) { Icon(Icons.Rounded.ChevronLeft, "Önceki etkinlik") }
+                                        Text("${spotlightIndex + 1}/${spotlight.events.size}", style = MaterialTheme.typography.labelSmall, color = MColors.Ink500)
+                                        IconButton(onClick = { spotlightPage = (spotlightIndex + 1) % spotlight.events.size }, modifier = Modifier.size(32.dp)) { Icon(Icons.Rounded.ChevronRight, "Sonraki etkinlik") }
+                                    }
+                                }
                                 // Rozetler ve Zaman
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -417,7 +462,9 @@ fun HomeScreen(
                                         modifier = Modifier.weight(1f).padding(end = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        if (activeMatch.emergency) {
+                                        if (spotlight.mine) {
+                                            MBadge(if (activeMatch.hostId == DemoData.ME) "İlanın" else "Katıldın", MColors.Mint, MColors.MintTint)
+                                        } else if (activeMatch.emergency) {
                                             Surface(
                                                 shape = RoundedCornerShape(8.dp),
                                                 color = Color(0xFFFFF1EA),
@@ -611,6 +658,7 @@ fun HomeScreen(
                     }
                 }
             }
+            if (filteredEvents.isEmpty() && spotlight.mine) item { emptyStateCard() }
 
             // ═══════════════════════════════════════════════════════════════════
             // ═══════════════════════════════════════════════════════════════════
@@ -1166,6 +1214,7 @@ private fun LiveMiniRadarView(
     currentCity: String,
     currentDistrict: String,
     scopeLabel: String,
+    joinedEventIds: Set<String> = emptySet(),
     onOpenMap: () -> Unit
 ) {
     val backendMode = LocalBackendRepository.current?.enabled == true
@@ -1174,8 +1223,9 @@ private fun LiveMiniRadarView(
     val selectedRegionLocation = deviceLocation?.takeIf {
         it.matchesSelectedRegion(currentCity, currentDistrict)
     }
-    val previewPins = remember(events, backendMode) {
+    val previewPins = remember(events, backendMode, joinedEventIds) {
         events.filterNot { it.area.contains("online", ignoreCase = true) }
+            .sortedByDescending { it.hostId == DemoData.ME || it.id in joinedEventIds }
             .take(6)
             .mapNotNull { event ->
                 val location = event.mapLocation?.let { it.latitude to it.longitude } ?: if (backendMode) return@mapNotNull null else demoCoordinatesForArea(event.area)
@@ -1185,7 +1235,8 @@ private fun LiveMiniRadarView(
                     subtitle = if (event.freeSpots > 0) "${event.freeSpots} boş · ${event.time}" else "Dolu · ${event.time}",
                     latitude = location.first,
                     longitude = location.second,
-                    sportEmoji = event.sport.emoji
+                    sportEmoji = event.sport.emoji,
+                    joined = event.hostId == DemoData.ME || event.id in joinedEventIds
                 )
             }
     }
@@ -1257,7 +1308,8 @@ private fun CompactEventDirectory(
     onSelectEvent: (SportEvent) -> Unit
 ) {
     var page by remember(city, selectedSport, events.map { it.id }) { mutableIntStateOf(0) }
-    val groups = events.groupBy { it.sport }.entries.toList()
+    // The listing shown for each sport is the first of its group, so the user's own rosters go first and their badge is seen.
+    val groups = events.sortedByDescending { it.hostId == DemoData.ME || it.id in joinedEventIds }.groupBy { it.sport }.entries.toList()
     val pageCount = ((groups.size + 2) / 3).coerceAtLeast(1)
     val currentPage = page.coerceIn(0, pageCount - 1)
     MCard(Modifier.fillMaxWidth()) {
