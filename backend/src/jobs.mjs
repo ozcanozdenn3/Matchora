@@ -100,8 +100,6 @@ export async function processDeletions(ctx){const objects=[];
 }
 const PUSH_LEASE_MS=60000;
 const PUSH_MAX_AGE_MS=12*3600000;
-// Time-critical or transactional pushes are never dropped by the daily cap.
-const URGENT_PUSH=/^(reminder|offer|cancel|request|request-review|booking|booking-payment|booking-confirm|booking-cancel|refund|result-submitted):/;
 async function claimPush(service){
  return service.store.transaction(async db=>{
   const now=service.clock();
@@ -129,15 +127,11 @@ async function claimPush(service){
    if(payload.expiresAt&&Number(payload.expiresAt)<=now||muted){await db.run("UPDATE outbox SET status='skipped',claim_token=NULL WHERE id=?",[job.id]);continue;}
    const devices=await db.all('SELECT * FROM push_devices WHERE user_id=?',[job.user_id]);
    if(!devices.length){await db.run("UPDATE outbox SET status='skipped',claim_token=NULL WHERE id=?",[job.id]);continue;}
-   // Quiet hours and the daily cap run on the recipient's own clock (the zone their device reported), not the server's.
+   // Quiet hours run on the recipient's own clock (the zone their device reported), not the server's.
    const clock=new Intl.DateTimeFormat('en-GB',{timeZone:pushTimeZone(devices),hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(now);
    const clockPart=type=>clock.find(p=>p.type===type)?.value??'00',hour=`${clockPart('hour')}:${clockPart('minute')}`;
    const from=settings.quietFrom??'23:00',to=settings.quietTo??'08:00',quiet=from>to?(hour>=from||hour<to):(hour>=from&&hour<to);
    if(settings.quietHours!==false&&quiet){await db.run('UPDATE outbox SET next_at=? WHERE id=?',[now+30*60000,job.id]);continue;}
-   const dayStart=now-(Number(clockPart('hour'))*3600+Number(clockPart('minute'))*60+Number(clockPart('second')))*1000-now%1000;
-   // Active claims reserve quota so simultaneous workers cannot both take the last daily slot.
-   const delivered=await db.get("SELECT COUNT(*) AS n FROM outbox WHERE user_id=? AND ((status='delivered' AND delivered_at>=?) OR (status='processing' AND next_at>?))",[job.user_id,dayStart,now]);
-   if(Number(delivered.n)>=(settings.dailyCap??6)&&notification?.category!=='wallet'&&!URGENT_PUSH.test(notification?.dedupe??'')){await db.run("UPDATE outbox SET status='skipped',claim_token=NULL WHERE id=?",[job.id]);continue;}
    const claimToken=id();
    await db.run("UPDATE outbox SET status='processing',claim_token=?,next_at=? WHERE id=? AND status='pending'",[claimToken,now+PUSH_LEASE_MS,job.id]);
    return{...job,payload,devices,claimToken};
@@ -182,8 +176,8 @@ export async function runJobs(service){
      else continue;
     }catch(error){
      attempted++;failed++;
-     // Tokens the provider rejects as malformed or foreign to this app can never succeed.
-     if(/^(APNS_400|FCM_400|FCM_404)$/.test(error?.message??''))await service.store.transaction(db=>db.run('DELETE FROM push_devices WHERE token=? AND user_id=?',[device.token,job.user_id]));
+     // A dead token is reported as an answer (invalid), never thrown: a thrown code is a setup or provider problem and keeps the device.
+     console.error('[PUSH_ERROR]',device.platform,String(error?.message??'').slice(0,60));
      continue;
     }
     attempted++;if(result.sent)accepted++;if(result.invalid)await service.store.transaction(db=>db.run('DELETE FROM push_devices WHERE token=? AND user_id=?',[device.token,job.user_id]));

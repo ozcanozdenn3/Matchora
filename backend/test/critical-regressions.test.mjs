@@ -136,34 +136,30 @@ test('a stale push worker cannot overwrite a successor claim after a provider re
   assert.equal(job.attempts, 0); assert.equal(job.delivered_at, null);
 });
 
-test('daily push quota counts actual delivery dates for yesterday backlog and concurrent claims', async t => {
-  const f = await fixture(t); await queuedPushes(f, 3, 1);
+test('pushes have no daily cap: a busy day delivers every one exactly once, whatever an old dailyCap preference says', async t => {
+  const f = await fixture(t); await queuedPushes(f, 12, 1);
   await f.store.run('UPDATE outbox SET created_at=?', [f.clock() - 2 * 3600000]);
-  let delivered = 0, overlapping = false;
-  t.mock.method(globalThis, 'fetch', async () => {
-    delivered++;
+  const delivered = []; let overlapping = false;
+  t.mock.method(globalThis, 'fetch', async (_url, options) => {
+    delivered.push(options.headers['Idempotency-Key']);
     if (!overlapping) { overlapping = true; await runJobs(f.service); }
     return { ok: true };
   });
   await runJobs(f.service); await runJobs(f.service);
-  assert.equal(delivered, 1);
-  assert.equal((await f.store.get("SELECT COUNT(*) AS n FROM outbox WHERE status='delivered' AND delivered_at=?", [f.clock()])).n, 1);
-  // Pushes over the daily cap are dropped (they stay in the in-app feed) instead of arriving a day late.
-  assert.equal((await f.store.get("SELECT COUNT(*) AS n FROM outbox WHERE status='skipped'")).n, 2);
-  f.advance(86400000); await runJobs(f.service);
-  assert.equal(delivered, 1);
-  assert.equal((await f.store.get("SELECT COUNT(*) AS n FROM outbox WHERE status='pending'")).n, 0);
+  assert.equal(delivered.length, 12); assert.equal(new Set(delivered).size, 12);
+  assert.equal((await f.store.get("SELECT COUNT(*) AS n FROM outbox WHERE status='delivered'")).n, 12);
+  assert.equal((await f.store.get("SELECT COUNT(*) AS n FROM outbox WHERE status IN ('skipped','pending','processing')")).n, 0);
 });
 
-test('a push that waited longer than twelve hours is dropped, and urgent pushes ignore the daily cap', async t => {
+test('a push that waited longer than twelve hours is dropped, and the rest go out whatever an old dailyCap says', async t => {
   const f = await fixture(t); await queuedPushes(f, 2, 1);
   await f.store.run("UPDATE outbox SET created_at=? WHERE payload LIKE '%Duyuru 0%'", [f.clock() - 13 * 3600000]);
-  f.advance(1000); // claim order is by creation time; keep the cancellation last so the cap is already used
+  f.advance(1000); // claim order is by creation time; keep the cancellation last so the stale ones are claimed first
   await notify({ db: f.store, now: f.clock() }, f.host.id, 'matches', 'Maç iptal edildi', 'Teslimat testi', 'PASSPORT', '', 'cancel:critical-push');
   let delivered = 0;
   t.mock.method(globalThis, 'fetch', async () => { delivered++; return { ok: true }; });
   await runJobs(f.service);
-  // The stale one is skipped; the fresh one uses the single daily slot; the cancellation still goes out.
+  // The stale one is skipped; the fresh one and the cancellation go out.
   assert.equal(delivered, 2);
   assert.equal((await f.store.get("SELECT COUNT(*) AS n FROM outbox WHERE status='skipped'")).n, 1);
 });

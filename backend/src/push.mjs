@@ -33,6 +33,13 @@ export function apnsToken(config,now=Date.now()){
  return `${unsigned}.${sign('sha256',Buffer.from(unsigned),{key:createPrivateKey(config.apnsPrivateKey.replace(/\\n/g,'\n')),dsaEncoding:'ieee-p1363'}).toString('base64url')}`;
 }
 export function apnsPayload(notification){return{aps:{alert:{title:notification.title,body:notification.body},sound:'default'},destination:notification.destination,targetId:notification.targetId,notificationId:notification.notificationId};}
+/** What APNs' answer means. Only a token Apple calls dead is invalidated; a wrong topic, key or rate limit says nothing about the device, so those fail loudly with their reason. A sandbox/production mix-up comes back as BadDeviceToken and cannot be told apart from a dead token. */
+export function apnsOutcome(status,body=''){
+ if(status===200)return{sent:true};
+ let reason='';try{reason=String(JSON.parse(body).reason??'').replace(/[^A-Za-z]/g,'').slice(0,40);}catch{}
+ if(status===410||(status===400&&reason==='BadDeviceToken'))return{invalid:true};
+ throw new Error(reason?`APNS_${status}_${reason}`:`APNS_${status}`);
+}
 export async function sendApns(config,device,notification,jobId){
  if(!/^[a-fA-F0-9]{64,200}$/.test(device.token))return{invalid:true};
  const h2Spec=['node','http2'].join(':');
@@ -43,7 +50,7 @@ export async function sendApns(config,device,notification,jobId){
   session.once('error',error=>{clearTimeout(timer);reject(error);});
   request=session.request({':method':'POST',':path':`/3/device/${device.token}`,authorization:`bearer ${apnsToken(config)}`,'apns-topic':config.apnsBundleId,'apns-push-type':'alert','apns-priority':'10','apns-id':jobId});
   let status=0,body='';request.on('response',headers=>{status=Number(headers[':status']);});request.setEncoding('utf8');request.on('data',chunk=>{if(body.length<2048)body+=chunk;});request.once('error',error=>{clearTimeout(timer);reject(error);});
-  request.on('end',()=>{clearTimeout(timer);if(status===200)resolve({sent:true});else if(status===410)resolve({invalid:true});else reject(new Error(`APNS_${status}`));});request.end(JSON.stringify(apnsPayload(notification)));
+  request.on('end',()=>{clearTimeout(timer);try{resolve(apnsOutcome(status,body));}catch(error){reject(error);}});request.end(JSON.stringify(apnsPayload(notification)));
  });}finally{session.close();}
 }
 let cachedGoogleToken=null;
@@ -58,7 +65,9 @@ async function googleToken(config,fetcher){
 export async function sendFcm(config,device,notification,fetcher=fetch){
  const token=await googleToken(config,fetcher);
  const response=await fetcher(`https://fcm.googleapis.com/v1/projects/${encodeURIComponent(config.fcmProjectId)}/messages:send`,{method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify({message:{token:device.token,notification:{title:notification.title,body:notification.body},data:{destination:notification.destination??'ACCOUNT',targetId:notification.targetId??'',notificationId:notification.notificationId??''},android:{notification:{channel_id:'matchora_activity'}}}}),signal:AbortSignal.timeout(8000),redirect:'error'});
- if(response.ok)return{sent:true};const error=await response.json().catch(()=>({}));if(error.error?.details?.some(d=>d.errorCode==='UNREGISTERED'))return{invalid:true};throw new Error(`FCM_${response.status}`);
+ if(response.ok)return{sent:true};const error=await response.json().catch(()=>({}));
+ // A malformed registration token can never work; a wrong project, key or payload says nothing about the device.
+ if(error.error?.details?.some(d=>d.errorCode==='UNREGISTERED')||(response.status===400&&/registration token/i.test(String(error.error?.message??''))))return{invalid:true};throw new Error(`FCM_${response.status}`);
 }
 export const apnsConfigured=config=>!!(config.apnsKeyId&&config.apnsTeamId&&config.apnsPrivateKey&&config.apnsBundleId);
 export const fcmConfigured=config=>!!(config.fcmProjectId&&config.fcmClientEmail&&config.fcmPrivateKey);

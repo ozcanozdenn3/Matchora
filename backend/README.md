@@ -84,7 +84,7 @@ Sharp gerçek görseli çözümleyip metadata'yı temizler, yeniden boyutlandır
 
 Android FCM SDK/servisi eklidir. `composeApp/google-services.json` dosyasını doğru Android paketine ekle; Gradle gerekli public tanımları üretir. Preview'da servis başlatılmaz. iOS token ve bildirim tıklaması Swift delegate üzerinden KMP'ye gelir; daha önce izin verildiyse açılışta APNs kaydı yenilenir. İmzalı APNs entitlement/provisioning gerekir.
 
-Sunucu doğrudan APNs HTTP/2 ve FCM HTTP v1 gönderir veya `PUSH_GATEWAY_URL/TOKEN` köprüsünü kullanır. Outbox, tercih, sessiz saat, günlük sınır, tekrar deneme ve geçersiz cihaz tokenı temizliği vardır. Gerçek anahtarlarla cihaz testi yapılmadı.
+Sunucu doğrudan APNs HTTP/2 ve FCM HTTP v1 gönderir veya `PUSH_GATEWAY_URL/TOKEN` köprüsünü kullanır. Outbox, tercih, sessiz saat, tekrar deneme ve geçersiz cihaz tokenı temizliği vardır. Gerçek anahtarlarla cihaz testi yapılmadı.
 
 ## Mağaza
 
