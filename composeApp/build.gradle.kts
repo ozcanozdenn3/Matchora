@@ -71,8 +71,8 @@ android {
         applicationId = "com.ozdentech.matchora"
         minSdk = 24
         targetSdk = 36
-        versionCode = 10
-        versionName = "1.2"
+        versionCode = 11
+        versionName = "1.3"
     }
 
     signingConfigs {
