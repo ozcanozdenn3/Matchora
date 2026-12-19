@@ -40,7 +40,8 @@ export const handlers={...identityDeletionHandlers,...venueApplicationHandlers,.
 export function canonical(value){if(Array.isArray(value))return `[${value.map(canonical).join(',')}]`;if(value&&typeof value==='object')return `{${Object.keys(value).sort().map(k=>`${JSON.stringify(k)}:${canonical(value[k])}`).join(',')}}`;return JSON.stringify(value);}
 export class MatchoraService{
  constructor(store,config,media,clock=Date.now){this.store=store;this.config=config;this.media=media;this.clock=clock;}
- ctx(db,actor=null,scope={}){return{db,actor,now:this.clock(),config:this.config,discoveryCity:scope.city?text(scope.city,'İl',2,60):undefined};}
+ // legacyCatalog: the request came from an app that only knows the 63 released branch codes (see sport-compat.mjs).
+ ctx(db,actor=null,scope={}){return{db,actor,now:this.clock(),config:this.config,discoveryCity:scope.city?text(scope.city,'İl',2,60):undefined,legacyCatalog:scope.legacyCatalog===true};}
  async commandReceipt(actor,payload){
   ensure(actor?.id,401,'UNAUTHENTICATED','Giriş yapmalısın.');
   keys(payload,['operation','payload','requestKey']);
@@ -182,7 +183,7 @@ export class MatchoraService{
    }
   }
   const venueApplications=(await db.all("SELECT a.*,p.payload AS applicant_payload,u.phone AS applicant_phone FROM venue_applications a LEFT JOIN profiles p ON p.user_id=a.user_id JOIN users u ON u.id=a.user_id WHERE a.status='pending' ORDER BY a.created_at LIMIT 100")).map(a=>{const {applicant_payload,applicant_phone,...base}=a;const pData=applicant_payload?json(applicant_payload):null;return{...base,...json(a.payload),applicantName:pData?.name??'Başvuran',applicantPhone:applicant_phone??''};});
-  const memories=(await db.all("SELECT m.*,p.payload AS author_payload FROM memories m LEFT JOIN profiles p ON p.user_id=m.author_id WHERE m.status='pending' ORDER BY m.created_at LIMIT 100")).map(m=>{const d=json(m.payload),ap=m.author_payload?json(m.author_payload):null;const {author_payload,...base}=m;return{...base,authorName:ap?.name??'Sporcu',caption:d.caption??'',sport:d.sport??'',venue:d.venue??'',area:d.area??'',city:d.city??'',sceneTheme:d.sceneTheme??'NIGHT_TURF'};});
+  const memories=(await db.all("SELECT m.*,p.payload AS author_payload FROM memories m LEFT JOIN profiles p ON p.user_id=m.author_id WHERE m.status='pending' ORDER BY m.created_at LIMIT 100")).map(m=>{const d=json(m.payload),ap=m.author_payload?json(m.author_payload):null;const {author_payload,...base}=m;return{...base,authorName:ap?.name??'Sporcu',caption:d.caption??'',sport:d.sport??'',...(d.customSportName?{customSportName:d.customSportName}:{}),venue:d.venue??'',area:d.area??'',city:d.city??'',sceneTheme:d.sceneTheme??'NIGHT_TURF'};});
   const results=[];
   for(const r of await db.all("SELECT r.*,e.payload AS event_payload,e.status AS event_status FROM results r JOIN events e ON e.id=r.event_id WHERE r.status='disputed' OR (r.status='pending' AND r.dispute_until<=?) ORDER BY r.created_at LIMIT 100",[this.clock()])){
    const ep=json(r.event_payload),rp=json(r.payload),dispute=await db.get("SELECT rep.details,p.payload AS rep_payload FROM reports rep LEFT JOIN profiles p ON p.user_id=rep.user_id WHERE rep.target_type='event' AND rep.target_id=? AND rep.reason='Skor itirazı' ORDER BY rep.created_at DESC LIMIT 1",[r.event_id]);

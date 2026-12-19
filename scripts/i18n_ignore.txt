@@ -88,3 +88,64 @@ Matchora giriş kodun: {{0}}
 Kod {{0}} dakika geçerli. Kodu kimseyle paylaşma. Bu isteği sen yapmadıysan bu e-postayı yok sayabilirsin.
 Your Matchora sign-in code: {{0}}
 The code is valid for {{0}} minutes. Do not share it with anyone. If you did not ask for it, you can ignore this email.
+Aerobics
+Amputee Football
+Arm Wrestling
+Artistic Swimming
+Axe Throwing
+Backgammon
+Beach Soccer
+Beach Tennis
+Biathlon
+Board Games
+Bocce / Pétanque
+Bodybuilding
+Brazilian Jiu-Jitsu
+Bridge
+Calisthenics
+Camping
+Checkers
+Cross-Country Skiing
+Dodgeball
+Dragon Boat
+Drone Racing
+Flag Football
+Football Tennis
+Freediving
+Indoor Cycling
+Jereed
+Jump Rope
+Kitesurfing
+Korfball
+Lacrosse
+Mancala
+Motocross
+Mountain Biking
+Mountaineering
+Netball
+Oil Wrestling
+Open Water Swimming
+Paragliding
+Parkour
+Rhythmic Gymnastics
+Shooting
+Sim Racing
+Sitting Volleyball
+Sledding
+Speedcubing
+Sport Fishing
+Stand-Up Paddle (SUP)
+Table Football
+Tabletop RPG
+Trail Running
+Trampoline
+Trivia
+Ultimate Frisbee
+VR Games
+Walking
+Water Skiing / Wakeboarding
+Wheelchair Basketball
+Windsurfing
+Word Games
+X-Matchora-Catalog
+Authorization,Content-Type,Idempotency-Key,Prefer,X-Matchora-Catalog

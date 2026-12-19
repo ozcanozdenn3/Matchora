@@ -1,6 +1,5 @@
 package com.matchora.app.ui.screens
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -28,7 +27,6 @@ import com.matchora.app.data.s
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Offset
@@ -39,6 +37,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -234,12 +233,13 @@ fun SportsPassportScreen(
     onVerifyPhoto: () -> Unit,
     onUpdateProfile: (UserProfile) -> Unit
 ) {
-    var showReliabilityDetail by remember { mutableStateOf(false) }
     var selectedBadgeForDetail by remember { mutableStateOf<BadgeInfo?>(null) }
     var showQrPassSheet by remember { mutableStateOf(false) }
     var showProfileEditor by remember { mutableStateOf(false) }
-    var showAllMatches by remember { mutableStateOf(false) }
     var showMissions by remember { mutableStateOf(false) }
+    // Tab of the personal history sheet opened by "Tümünü gör" on a history card; null while closed.
+    var openHistoryKind by remember(LocalBackendRepository.current?.userId) { mutableStateOf<String?>(null) }
+    val requireAccount = LocalRequireAccount.current
 
     val liveMode = LocalBackendRepository.current != null
     val passportDisplay = resolvePassportDisplayState(
@@ -440,187 +440,69 @@ fun SportsPassportScreen(
 
                 if (isLoggedIn && passportDisplay.allMissions.isNotEmpty()) item {
                     val completed = passportDisplay.allMissions.count { it.claimed || it.progress >= it.target }
-                    PassportSectionCard(title = "Haftalık görevler", detail = "$completed/${passportDisplay.allMissions.size}") {
-                        com.matchora.app.ui.components.MPillActionButton("Görevleri gör", { showMissions = true }, icon = Icons.Rounded.TaskAlt,
-                            tone = com.matchora.app.ui.components.MPillTone.NEUTRAL, compact = true)
+                    PassportSectionCard(
+                        title = "Haftalık görevler",
+                        detail = "$completed/${passportDisplay.allMissions.size}",
+                        onSeeAll = { showMissions = true }
+                    ) {
+                        PassportRows(passportDisplay.allMissions) { mission ->
+                            PassportRow(
+                                title = mission.title,
+                                meta = passportMissionMeta(mission),
+                                value = "+${mission.rewardPoints} TKN",
+                                valueColor = if (mission.claimed || mission.progress >= mission.target) MColors.Mint else MColors.BrandDeep,
+                                progress = mission.progress.coerceAtMost(mission.target).toFloat() / mission.target.coerceAtLeast(1),
+                                onClick = { showMissions = true }
+                            ) { Text(mission.emoji, fontSize = 17.sp) }
+                        }
                     }
                 }
 
                 item {
-                    PassportSectionCard(title = "Güvenilirlik geçmişi", detail = "%${effectiveUser.reliability}") {
-                        PersonalHistoryButton("reliability", "Tüm güvenilirlik geçmişi")
-                        Surface(
-                            onClick = { showReliabilityDetail = !showReliabilityDetail },
-                            shape = RoundedCornerShape(13.dp),
-                            color = Color.White,
-                            shadowElevation = 5.dp,
-                            border = BorderStroke(1.dp, Color(0xFFE4E9F2)),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 3.dp, vertical = 2.dp)
-                                .shadow(
-                                    elevation = 7.dp,
-                                    shape = RoundedCornerShape(13.dp),
-                                    ambientColor = Color(0x2E0B1220),
-                                    spotColor = Color(0x3E0B1220)
-                                )
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                    val records = passportDisplay.reliabilityRecords
+                    PassportSectionCard(
+                        title = "Güvenilirlik geçmişi",
+                        detail = "%${effectiveUser.reliability}",
+                        // Same sheet and account gate as PersonalHistoryButton; no link without a backend.
+                        onSeeAll = if (liveMode && records.isNotEmpty()) ({ requireAccount { openHistoryKind = "reliability" } }) else null
+                    ) {
+                        if (records.isEmpty()) PassportEmptyNote("Henüz güvenilirlik hareketin yok.")
+                        PassportRows(records) { record ->
+                            PassportRow(
+                                title = record.title,
+                                meta = "${record.time} · ${record.note}",
+                                value = "${passportSignedDelta(record.delta)} puan",
+                                valueColor = passportDeltaColor(record.delta)
                             ) {
-                                Text("Son hareketler", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = MColors.Ink800)
                                 Icon(
-                                    if (showReliabilityDetail) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
-                                    null,
-                                    tint = MColors.Ink500,
-                                    modifier = Modifier.size(18.dp)
+                                    imageVector = when {
+                                        record.delta > 0 -> Icons.Rounded.Check
+                                        record.delta < 0 -> Icons.Rounded.Close
+                                        else -> Icons.Rounded.Remove
+                                    },
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                    tint = passportDeltaColor(record.delta)
                                 )
-                            }
-                        }
-                        AnimatedVisibility(visible = showReliabilityDetail) {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 9.dp)) {
-                                if (passportDisplay.reliabilityRecords.isEmpty()) Text("Henüz güvenilirlik hareketin yok.", fontSize = 12.sp, color = MColors.Ink500)
-                                passportDisplay.reliabilityRecords.forEach { record ->
-                                    Surface(
-                                        shape = RoundedCornerShape(13.dp),
-                                        color = Color.White,
-                                        shadowElevation = 5.dp,
-                                        border = BorderStroke(1.dp, Color(0xFFE4E9F2)),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 3.dp, vertical = 1.dp)
-                                            .shadow(
-                                                elevation = 7.dp,
-                                                shape = RoundedCornerShape(13.dp),
-                                                ambientColor = Color(0x2C0B1220),
-                                                spotColor = Color(0x3C0B1220)
-                                            )
-                                    ) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = 12.dp, vertical = 9.dp),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                                Text(record.title, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MColors.Ink900)
-                                                Text("${record.time} · ${record.note}", fontSize = 11.5.sp, color = MColors.Ink500)
-                                            }
-                                            val deltaLabel = when {
-                                                record.delta > 0 -> "+${record.delta}"
-                                                else -> record.delta.toString()
-                                            }
-                                            Surface(
-                                                shape = RoundedCornerShape(8.dp),
-                                                color = when {
-                                                    record.delta > 0 -> Color(0xFFEAF8F1)
-                                                    record.delta < 0 -> Color(0xFFFFF0F0)
-                                                    else -> MColors.SurfaceMuted
-                                                }
-                                            ) {
-                                                Text(
-                                                    "$deltaLabel puan",
-                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                                    fontSize = 11.5.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = when {
-                                                        record.delta > 0 -> MColors.Mint
-                                                        record.delta < 0 -> MColors.Rose
-                                                        else -> MColors.Ink500
-                                                    }
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
                             }
                         }
                     }
                 }
 
                 item {
-                    PassportSectionCard(title = "Son maçlar", detail = "${history.size} kayıt") {
-                        PersonalHistoryButton("matches", "Tüm maç geçmişi")
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (history.isEmpty()) Text("İlk doğrulanmış maçından sonra sportif geçmişin burada oluşur.", color = MColors.Ink500, style = MaterialTheme.typography.bodySmall)
-                            history.take(if (showAllMatches) Int.MAX_VALUE else 3).forEach { match ->
-                                Surface(
-                                    shape = RoundedCornerShape(15.dp),
-                                    color = Color.White,
-                                    shadowElevation = 6.dp,
-                                    border = BorderStroke(1.dp, Color(0xFFE4E9F2)),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 3.dp, vertical = 2.dp)
-                                        .shadow(
-                                            elevation = 9.dp,
-                                            shape = RoundedCornerShape(15.dp),
-                                            ambientColor = Color(0x320B1220),
-                                            spotColor = Color(0x460B1220)
-                                        )
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFFAFBFD))))
-                                            .padding(horizontal = 11.dp, vertical = 9.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(36.dp)
-                                                .shadow(3.dp, RoundedCornerShape(10.dp), ambientColor = Color(0x200B1220), spotColor = Color(0x2E0B1220))
-                                                .clip(RoundedCornerShape(10.dp))
-                                                .background(Color(0xFFF8FAFC))
-                                                .border(0.8.dp, Color(0xFFE4E9F2), RoundedCornerShape(10.dp)),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Text(match.sport.emoji, fontSize = 17.sp)
-                                        }
-                                        Spacer(Modifier.width(10.dp))
-                                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                            Text(
-                                                match.title,
-                                                fontSize = 12.5.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MColors.Ink900,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Text("${match.date} · ${match.result}", fontSize = 11.5.sp, color = MColors.Ink500, maxLines = 1)
-                                        }
-                                        Surface(
-                                            shape = RoundedCornerShape(8.dp),
-                                            color = if (match.ratingDelta > 0) Color(0xFFEAF8F1) else if (match.ratingDelta < 0) Color(0xFFFFF0F0) else MColors.SurfaceMuted,
-                                            border = BorderStroke(
-                                                0.7.dp,
-                                                if (match.ratingDelta > 0) MColors.Mint.copy(alpha = 0.25f) else if (match.ratingDelta < 0) MColors.Rose.copy(alpha = 0.25f) else MColors.Line
-                                            )
-                                        ) {
-                                            Text(
-                                                if (match.ratingDelta > 0) "+${match.ratingDelta}" else match.ratingDelta.toString(),
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = if (match.ratingDelta > 0) MColors.Mint else if (match.ratingDelta < 0) MColors.Rose else MColors.Ink500
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        if (history.size > 3) {
-                            Spacer(Modifier.height(10.dp))
-                            ExpandPassportRows(
-                                expanded = showAllMatches,
-                                label = if (showAllMatches) "Daha az göster" else "Diğer ${history.size - 3} maçı göster",
-                                onClick = { showAllMatches = !showAllMatches }
-                            )
+                    PassportSectionCard(
+                        title = "Son maçlar",
+                        detail = "${history.size} kayıt",
+                        onSeeAll = if (liveMode && history.isNotEmpty()) ({ requireAccount { openHistoryKind = "matches" } }) else null
+                    ) {
+                        if (history.isEmpty()) PassportEmptyNote("İlk doğrulanmış maçından sonra sportif geçmişin burada oluşur.")
+                        PassportRows(history) { match ->
+                            PassportRow(
+                                title = match.title,
+                                meta = "${match.date} · ${match.result}",
+                                value = "${passportSignedDelta(match.ratingDelta)} MMR",
+                                valueColor = passportDeltaColor(match.ratingDelta)
+                            ) { Text(match.sport.emoji, fontSize = 17.sp) }
                         }
                     }
                 }
@@ -638,6 +520,7 @@ fun SportsPassportScreen(
             )
         }
         if (showMissions) com.matchora.app.ui.components.MissionsSheet(passportDisplay.allMissions) { showMissions = false }
+        openHistoryKind?.let { kind -> PersonalHistorySheet(kind) { openHistoryKind = null } }
         if (showQrPassSheet) {
             AthleteQrPassSheet(user = user, onDismiss = { showQrPassSheet = false })
         }
@@ -679,7 +562,7 @@ private fun SkillProfileEditorSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             MSheetHeading(
-                title = "${skill.sport.emoji} ${skill.sport.label}",
+                title = "${skill.sport.emoji} ${skill.displaySportLabel}",
                 subtitle = "Oyun tarzını ve seviyeni güncelle.",
                 icon = Icons.Rounded.Sports,
                 onDismiss = onDismiss
@@ -890,7 +773,14 @@ private fun ProfileEditorSheet(
                                     sportsSkills = sportsSkills + SportSkill(picked, SkillLevel.INTERMEDIATE, 1200, 0, 0, null, com.matchora.app.state.positionsForSport(picked).firstOrNull())
                                 }
                             },
-                            allowAll = false
+                            allowAll = false,
+                            customName = sportsSkills.firstOrNull()?.customSportName,
+                            addsToList = true,
+                            // A passport holds the manual branch once: a typed name adds it, or renames the one already there.
+                            onManualName = { name, _ ->
+                                sportsSkills = if (sportsSkills.any { it.sport == Sport.CUSTOM }) sportsSkills.map { if (it.sport == Sport.CUSTOM) it.copy(customSportName = name) else it }
+                                else sportsSkills + SportSkill(Sport.CUSTOM, SkillLevel.INTERMEDIATE, 1200, 0, 0, null, com.matchora.app.state.positionsForSport(Sport.CUSTOM).firstOrNull(), customSportName = name)
+                            }
                         )
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             sportsSkills.forEach { skill ->
@@ -902,7 +792,7 @@ private fun ProfileEditorSheet(
                                 ) {
                                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                                            Text("${skill.sport.emoji} ${skill.sport.label}", fontWeight = FontWeight.Bold, color = MColors.Ink900)
+                                            Text("${skill.sport.emoji} ${sportLabelText(skill.sport, skill.customSportName)}", Modifier.weight(1f).padding(end = 8.dp), fontWeight = FontWeight.Bold, color = MColors.Ink900)
                                             if (sportsSkills.size > 1) {
                                                 MPillActionButton(
                                                     text = "Kaldır",
@@ -1160,75 +1050,148 @@ private fun VerificationChip(label: String, verified: Boolean, onClick: (() -> U
     }
 }
 
-@Composable
-private fun ExpandPassportRows(expanded: Boolean, label: String, onClick: () -> Unit) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 2.dp, vertical = 2.dp)
-            .shadow(
-                elevation = 7.dp,
-                shape = RoundedCornerShape(12.dp),
-                ambientColor = Color(0x2E0B1220),
-                spotColor = Color(0x3E0B1220)
-            )
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(12.dp),
-        color = Color.White,
-        shadowElevation = 5.dp,
-        border = BorderStroke(1.dp, Color(0xFFE4E9F2))
-    ) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 11.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
-        ) {
-            Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MColors.Ink800)
-            Spacer(Modifier.width(6.dp))
-            Icon(if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, tint = MColors.Brand, modifier = Modifier.size(18.dp))
-        }
-    }
+// Passport section cards share one flat look: a header with a quiet value, rows split by hairlines
+// (no card per row, no inner shadows) and one "Tümünü gör" link at the bottom.
+
+/** Rows a card shows before "Tümünü gör". */
+private const val PASSPORT_CARD_ROWS = 3
+
+/** Signed row value: "+3", "−2" or "0". */
+internal fun passportSignedDelta(delta: Int): String = when {
+    delta > 0 -> "+$delta"
+    delta < 0 -> "−${-delta}"
+    else -> "0"
 }
 
+/** Green for a gain, red for a loss, grey for no change. */
+private fun passportDeltaColor(delta: Int): Color = when {
+    delta > 0 -> MColors.Mint
+    delta < 0 -> MColors.Rose
+    else -> MColors.Ink500
+}
+
+/** Meta line of a mission row: progress capped at the target, then where the reward stands. */
+internal fun passportMissionMeta(mission: Mission): String {
+    val status = when {
+        mission.claimed -> "Ödül yüklendi ✓"
+        mission.progress >= mission.target -> "Tamamlandı"
+        else -> "Devam ediyor"
+    }
+    return "${mission.progress.coerceAtMost(mission.target)}/${mission.target} · $status"
+}
+
+/** White card with a hairline border. [onSeeAll] adds the "Tümünü gör" link under a full-width hairline. */
 @Composable
 private fun PassportSectionCard(
     title: String,
     detail: String,
+    onSeeAll: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = Color.White,
         border = BorderStroke(1.dp, MColors.Line),
-        shadowElevation = 2.dp,
+        shadowElevation = 1.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(horizontal = 13.dp, vertical = 12.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(title, modifier = Modifier.weight(1f).padding(end = 8.dp), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MColors.Ink900)
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = Color.White,
-                    shadowElevation = 3.dp,
-                    border = BorderStroke(0.8.dp, Color(0xFFE4E9F2)),
-                    modifier = Modifier.shadow(
-                        elevation = 4.dp,
-                        shape = RoundedCornerShape(8.dp),
-                        ambientColor = Color(0x240B1220),
-                        spotColor = Color(0x340B1220)
-                    )
+        Column {
+            Column(modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 13.dp, bottom = if (onSeeAll != null) 2.dp else 13.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(detail, Modifier.padding(horizontal = 8.dp, vertical = 4.dp), fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = MColors.Ink600)
+                    Text(title, modifier = Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MColors.Ink900, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(detail, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MColors.Ink500, maxLines = 1)
+                }
+                Spacer(Modifier.height(8.dp))
+                content()
+            }
+            if (onSeeAll != null) {
+                HorizontalDivider(color = MColors.LineSoft)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(role = Role.Button, onClick = onSeeAll)
+                        .heightIn(min = 42.dp)
+                        .padding(horizontal = 14.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("Tümünü gör", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = MColors.BrandDeep, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            Spacer(Modifier.height(10.dp))
-            content()
         }
     }
+}
+
+/** At most three flat rows, split by hairlines that start after the leading square. */
+@Composable
+private fun <T> PassportRows(entries: List<T>, row: @Composable (T) -> Unit) {
+    Column(Modifier.fillMaxWidth()) {
+        entries.take(PASSPORT_CARD_ROWS).forEachIndexed { index, entry ->
+            if (index > 0) HorizontalDivider(Modifier.padding(start = 46.dp), color = MColors.LineSoft)
+            row(entry)
+        }
+    }
+}
+
+/** One flat row: an emoji or icon in a soft square, a one-line title, a grey meta line and a short coloured value. */
+@Composable
+private fun PassportRow(
+    title: String,
+    meta: String,
+    value: String,
+    valueColor: Color,
+    progress: Float? = null,
+    onClick: (() -> Unit)? = null,
+    lead: @Composable () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClick = onClick) else Modifier)
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(Modifier.size(36.dp).background(MColors.SurfaceMuted, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) { lead() }
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, color = MColors.Ink900, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(meta, fontSize = 11.5.sp, lineHeight = 15.sp, color = MColors.Ink500, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (progress != null) {
+                Spacer(Modifier.height(2.dp))
+                PassportProgressBar(progress, done = progress >= 1f)
+            }
+        }
+        Spacer(Modifier.width(10.dp))
+        Text(value, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = valueColor, maxLines = 1)
+    }
+}
+
+/** Slim progress bar under a mission row; turns green when the target is reached. */
+@Composable
+private fun PassportProgressBar(fraction: Float, done: Boolean = false) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(4.dp)
+            .clip(RoundedCornerShape(2.dp))
+            .background(MColors.SurfaceSunken)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(fraction.coerceIn(0f, 1f))
+                .fillMaxHeight()
+                .background(if (done) MColors.Mint else MColors.Brand, RoundedCornerShape(2.dp))
+        )
+    }
+}
+
+/** Empty state of a card: one grey sentence, no box. */
+@Composable
+private fun PassportEmptyNote(text: String) {
+    Text(text, fontSize = 12.sp, lineHeight = 17.sp, color = MColors.Ink500)
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -1276,7 +1239,7 @@ private fun PassportHighlightsCard(onOpenAuth: () -> Unit) {
 
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(
-                        Triple(Icons.Rounded.SportsSoccer, "63 Spor Branşı", "Futboldan tenise tüm oyunlar"),
+                        Triple(Icons.Rounded.SportsSoccer, "180+ Spor ve Oyun", "Futboldan e-spora tüm branşlar"),
                         Triple(Icons.Rounded.MyLocation, "Canlı GPS Radar", "Yakınındaki açık maçlar"),
                         Triple(Icons.Rounded.Tune, "Seviye & Mevki", "Dengeli ve adil eşleşme"),
                         Triple(Icons.Rounded.FlashOn, "Hızlı Kadro", "Eksik oyuncuyu anında bul"),

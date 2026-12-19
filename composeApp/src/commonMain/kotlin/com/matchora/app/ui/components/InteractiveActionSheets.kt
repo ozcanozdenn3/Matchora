@@ -280,6 +280,8 @@ fun PlayerProfileSheet(
     }
     val serverPlayer = details?.o("player")
     val selectedSkill = serverPlayer?.a("skills")?.firstOrNull { it.s("sport") == sport.name }
+    // The athlete's own name for a branch that is not in the catalog.
+    val typedSport = selectedSkill?.s("customSportName")?.ifBlank { null } ?: player.customSportName
     val isVerifiedAthlete = if (isPreview) player.verified else ("PHOTO" in serverPlayer?.ss("verifications").orEmpty()) || player.verified
     val displayArea = if (isPreview) player.area else serverPlayer?.s("area")?.ifBlank { null } ?: player.area
     val displayMatches = if (isPreview) player.verifiedMatches else serverPlayer?.i("verifiedMatches", player.verifiedMatches) ?: player.verifiedMatches
@@ -355,7 +357,7 @@ fun PlayerProfileSheet(
                                     val locationSegment = displayArea.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
                                     val rankSegment = if (rank > 0) " · ${appText("$rank. sırada")}" else ""
                                     Text(
-                                        text = "${sport.emoji} ${appText(sport.label)}$locationSegment$rankSegment",
+                                        text = "${sport.emoji} ${sportLabelText(sport, typedSport)}$locationSegment$rankSegment",
                                         fontSize = 12.sp,
                                         color = Color(0xFFD0D9E4),
                                         maxLines = 1,
@@ -434,7 +436,7 @@ fun PlayerProfileSheet(
                         val companyText = serverPlayer?.s("company")?.ifBlank { null } ?: player.company?.ifBlank { null }
                         val jerseyNum = serverPlayer?.i("jerseyNumber", -1)?.takeIf { it >= 0 } ?: player.jerseyNumber
                         val profileTags = listOfNotNull(
-                            if (isPreview) player.sports.firstOrNull()?.label ?: sport.label else sport.label,
+                            if (isPreview) player.sports.firstOrNull()?.label ?: sport.label else sportDisplayLabel(sport, typedSport),
                             activeRole,
                             sideText?.let { "Baskın yön: ${appText(it)}" },
                             jerseyNum?.let { "#$it" },
@@ -1174,7 +1176,7 @@ fun SkillBreakdownDialog(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(skill.sport.emoji, fontSize = 24.sp)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("${appText(skill.sport.label)} derecesi", fontWeight = FontWeight.Bold)
+                Text("${sportLabelText(skill.sport, skill.customSportName)} derecesi", fontWeight = FontWeight.Bold)
             }
         },
         text = {

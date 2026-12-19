@@ -1,11 +1,15 @@
 package com.matchora.app.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -15,9 +19,15 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.matchora.app.data.*
 import kotlinx.coroutines.launch
@@ -115,80 +125,116 @@ fun AccountSettingsSheet(privacy: PrivacyPrefs, onPrivacy: (PrivacyPrefs) -> Uni
         MSegmentedControl(listOf("Gizlilik", "Bildirim", "Destek"), section, { section = it })
         when (section) {
             0 -> {
-                SettingsGroup("Görünürlük") {
+                SettingsSection("Görünürlük", footnote = "Konumun ilçe düzeyinde paylaşılır; canlı kesin konumun profilinde gösterilmez.") {
                     PreferenceRow("Sıralamada görün", "Yerel lig tablolarındaki sporcu kartın", privacy.showInRankings) { onPrivacy(privacy.copy(showInRankings = it)) }
+                    SettingsDivider()
                     PreferenceRow("Güvenilirlik puanı", "Sporcu kartında göster", privacy.showReliability) { onPrivacy(privacy.copy(showReliability = it)) }
+                    SettingsDivider()
                     PreferenceRow("Puan geçmişi", "Maçlarla oluşan gelişimini paylaş", privacy.showRatingHistory) { onPrivacy(privacy.copy(showRatingHistory = it)) }
+                    SettingsDivider()
                     PreferenceRow("Akıllı eşleşme sinyalleri", "Oyun tercihlerini eşleşmede kullan", privacy.chemistrySignals) { onPrivacy(privacy.copy(chemistrySignals = it)) }
+                    SettingsDivider()
+                    SettingsChoiceRow("Mesaj istekleri", privacy.dmPolicy, listOf("Ortak etkinlik sonrası", "Herkes", "Kapalı"), { it }) { onPrivacy(privacy.copy(dmPolicy = it)) }
                 }
-                MFloatingDropdownBox("Mesaj istekleri", privacy.dmPolicy, listOf("Ortak etkinlik sonrası", "Herkes", "Kapalı"), { it }, { onPrivacy(privacy.copy(dmPolicy = it)) }, icon = Icons.Rounded.ChatBubbleOutline)
-                Text("Konumun ilçe düzeyinde paylaşılır; canlı kesin konumun profilinde gösterilmez.", style = MaterialTheme.typography.bodySmall, color = MColors.Ink500)
-                SettingsGroup(if (repository?.enabled == true) "Engellenen sporcular" else "Engellenen sohbetler") {
+                SettingsSection(if (repository?.enabled == true) "Engellenen sporcular" else "Engellenen sohbetler") {
                     if (repository?.enabled == true) {
-                        if (blockedPeople.isEmpty()) Text("Engellediğin sporcu yok.", color = MColors.Ink500, style = MaterialTheme.typography.bodySmall)
-                        blockedPeople.forEach { player -> Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(player.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                            TextButton(onClick = { command("user.block", apiPayload("userId" to player.userId, "blocked" to false)) }) { Text("Engeli kaldır") }
-                        } }
+                        if (blockedPeople.isEmpty()) SettingsEmptyRow("Engellediğin sporcu yok.")
+                        blockedPeople.forEachIndexed { index, player ->
+                            if (index > 0) SettingsDivider()
+                            SettingsActionRow(player.name, "Engeli kaldır") { command("user.block", apiPayload("userId" to player.userId, "blocked" to false)) }
+                        }
                     } else {
-                        if (blockedChats.isEmpty()) Text("Engellediğin sohbet yok.", color = MColors.Ink500, style = MaterialTheme.typography.bodySmall)
-                        blockedChats.forEach { thread -> Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(thread.title, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                            TextButton(onClick = { onUnblock(thread.id) }) { Text("Engeli kaldır") }
-                        } }
+                        if (blockedChats.isEmpty()) SettingsEmptyRow("Engellediğin sohbet yok.")
+                        blockedChats.forEachIndexed { index, thread ->
+                            if (index > 0) SettingsDivider()
+                            SettingsActionRow(thread.title, "Engeli kaldır") { onUnblock(thread.id) }
+                        }
                     }
                 }
             }
-            1 -> SettingsGroup("Bildirim tercihlerin") {
-                NotificationPermissionButton()
-                PreferenceRow("Maç hatırlatmaları", "Yaklaşan maçlar ve kadro güncellemeleri", notifications.upcomingMatch) { onNotifications(notifications.copy(upcomingMatch = it)) }
-                PreferenceRow("Acil oyuncu çağrıları", "Yakınındaki eksik kadrolar", notifications.emergencyFill) { onNotifications(notifications.copy(emergencyFill = it)) }
-                PreferenceRow("Meydan okumalar", "Takımın için gelen teklifler", notifications.challenges) { onNotifications(notifications.copy(challenges = it)) }
-                PreferenceRow("Bekleme listesi", "Açılan kontenjanlar", notifications.waitlist) { onNotifications(notifications.copy(waitlist = it)) }
-                PreferenceRow("Sosyal bildirimler", "Mesajlar ve saha anıları", notifications.social) { onNotifications(notifications.copy(social = it)) }
-                PreferenceRow("Sessiz saatler", "${notifications.quietFrom} – ${notifications.quietTo}", notifications.quietHours) { onNotifications(notifications.copy(quietHours = it)) }
-                PreferenceRow("Haftalık spor özeti", "Doğrulanmış maçların ve MMR değişimin", notifications.weeklyDigest) { onNotifications(notifications.copy(weeklyDigest = it)) }
-                PreferenceRow("Yeniden maç önerileri", "İkinizin de tekrar oynamak istediği sporcular", notifications.rematch) { onNotifications(notifications.copy(rematch = it)) }
-                NotificationDeliveryControls(notifications, onNotifications)
-                PreferenceRow("Kampanyalar", "İsteğe bağlı duyuru ve teklifler", notifications.marketing) { onNotifications(notifications.copy(marketing = it)) }
+            1 -> {
+                SettingsSection("Bildirim izni") { SettingsNotificationPermissionRow() }
+                // The call radius sits under its switch; its note is the footnote of the same card.
+                SettingsSection("Maçlar", footnote = if (notifications.emergencyFill) "Güncel yaklaşık konumun varsa bu mesafe uygulanır. Konum yoksa seçtiğin ilçedeki çağrılar gösterilir." else null) {
+                    PreferenceRow("Maç hatırlatmaları", "Yaklaşan maçlar ve kadro güncellemeleri", notifications.upcomingMatch) { onNotifications(notifications.copy(upcomingMatch = it)) }
+                    SettingsDivider()
+                    PreferenceRow("Bekleme listesi", "Açılan kontenjanlar", notifications.waitlist) { onNotifications(notifications.copy(waitlist = it)) }
+                    SettingsDivider()
+                    PreferenceRow("Acil oyuncu çağrıları", "Yakınındaki eksik kadrolar", notifications.emergencyFill) { onNotifications(notifications.copy(emergencyFill = it)) }
+                    if (notifications.emergencyFill) {
+                        SettingsDivider()
+                        SettingsChoiceRow("Yakındaki acil çağrılar", notifications.emergencyRadiusKm, (listOf(1, 3, 5, 10, 25, 50) + notifications.emergencyRadiusKm).distinct().sorted(), { "En fazla $it km" }) { onNotifications(notifications.copy(emergencyRadiusKm = it)) }
+                    }
+                }
+                SettingsSection("Takım ve sosyal") {
+                    PreferenceRow("Meydan okumalar", "Takımın için gelen teklifler", notifications.challenges) { onNotifications(notifications.copy(challenges = it)) }
+                    SettingsDivider()
+                    PreferenceRow("Sosyal bildirimler", "Mesajlar ve saha anıları", notifications.social) { onNotifications(notifications.copy(social = it)) }
+                    SettingsDivider()
+                    PreferenceRow("Yeniden maç önerileri", "İkinizin de tekrar oynamak istediği sporcular", notifications.rematch) { onNotifications(notifications.copy(rematch = it)) }
+                }
+                SettingsSection("Özet ve duyurular") {
+                    PreferenceRow("Haftalık spor özeti", "Doğrulanmış maçların ve MMR değişimin", notifications.weeklyDigest) { onNotifications(notifications.copy(weeklyDigest = it)) }
+                    SettingsDivider()
+                    PreferenceRow("Kampanyalar", "İsteğe bağlı duyuru ve teklifler", notifications.marketing) { onNotifications(notifications.copy(marketing = it)) }
+                }
+                val quietTimes = remember { (0 until 48).map { slot -> "${(slot / 2).toString().padStart(2, '0')}:${if (slot % 2 == 0) "00" else "30"}" } }
+                SettingsSection("Zamanlama", footnote = if (notifications.quietHours && notifications.quietFrom == notifications.quietTo) "Başlangıç ve bitiş aynı olduğunda sessiz saat uygulanmaz." else null) {
+                    PreferenceRow("Sessiz saatler", "${notifications.quietFrom} – ${notifications.quietTo}", notifications.quietHours) { onNotifications(notifications.copy(quietHours = it)) }
+                    if (notifications.quietHours) {
+                        SettingsDivider()
+                        SettingsChoiceRow("Sessiz saat başlangıcı", notifications.quietFrom, (quietTimes + notifications.quietFrom).distinct().sorted(), { it }) { onNotifications(notifications.copy(quietFrom = it)) }
+                        SettingsDivider()
+                        SettingsChoiceRow("Sessiz saat bitişi", notifications.quietTo, (quietTimes + notifications.quietTo).distinct().sorted(), { it }) { onNotifications(notifications.copy(quietTo = it)) }
+                    }
+                }
             }
             2 -> {
-                MFloatingDropdownBox("Konu", category, listOf("Teknik sorun", "Hesap", "Ödeme", "Maç ve güvenlik"), { it }, { category = it }, icon = Icons.Rounded.SupportAgent)
-                MFloatingInputBox("Başlık", subject, { subject = it.take(100) }, placeholder = "Kısaca konuyu belirt", icon = Icons.Rounded.Title)
-                MFloatingInputBox("Nasıl yardımcı olalım?", message, { message = it.take(1000) }, placeholder = "Yaşadığın durumu veya talebini detaylıca yaz...", icon = Icons.Rounded.EditNote, singleLine = false, minLines = 3, maxLines = 5)
-                MButton("Destek talebini kaydet", { onSupport(subject.trim(), message.trim(), category); subject = ""; message = "" }, enabled = subject.trim().length >= 3 && message.trim().length >= 10)
-                AccountHistoryButton("support", "Tüm destek geçmişi")
-                AccountHistoryButton("reports", "Tüm şikâyet geçmişi")
-                SettingsGroup("Taleplerin") {
-                    if (supportRequests.isEmpty() && reports.isEmpty()) Text("Henüz bir talep yok.", color = MColors.Ink500)
-                    supportRequests.forEach { request ->
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            val state = when (request.status) { "resolved" -> "Yanıtlandı"; "rejected" -> "Kapandı"; else -> "İnceleniyor" }
-                            Text("${request.subject}\n${request.category} · $state", style = MaterialTheme.typography.bodySmall)
-                            request.response?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MColors.Ink700) }
-                        }
+                // The form is one unit: its card, then its button right under it (outside, so no shadow sits inside a card).
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SettingsSection("Yeni destek talebi") {
+                        SettingsChoiceRow("Konu", category, listOf("Teknik sorun", "Hesap", "Ödeme", "Maç ve güvenlik"), { it }) { category = it }
+                        SettingsDivider()
+                        SettingsFieldRow("Başlık", subject, { subject = it.take(100) }, placeholder = "Kısaca konuyu belirt")
+                        SettingsDivider()
+                        SettingsFieldRow("Nasıl yardımcı olalım?", message, { message = it.take(1000) }, placeholder = "Yaşadığın durumu veya talebini detaylıca yaz...", singleLine = false, minLines = 3, maxLines = 5)
                     }
-                    reports.forEach {
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text("${it.target}\n${it.reason} · ${when (it.status) { "resolved" -> "İşlendi"; "dismissed" -> "Kapandı"; else -> "İnceleniyor" }}", style = MaterialTheme.typography.bodySmall)
-                            it.resolutionReason?.let { res -> Text(res, style = MaterialTheme.typography.bodySmall, color = MColors.Ink700) }
-                        }
+                    MButton("Destek talebini kaydet", { onSupport(subject.trim(), message.trim(), category); subject = ""; message = "" }, enabled = subject.trim().length >= 3 && message.trim().length >= 10)
+                }
+                SettingsSection("Taleplerin") {
+                    if (supportRequests.isEmpty() && reports.isEmpty()) SettingsEmptyRow("Henüz bir talep yok.")
+                    supportRequests.forEachIndexed { index, request ->
+                        if (index > 0) SettingsDivider()
+                        val state = when (request.status) { "resolved" -> "Yanıtlandı"; "rejected" -> "Kapandı"; else -> "İnceleniyor" }
+                        SettingsRecordRow(request.subject, request.category, state, request.response)
                     }
+                    reports.forEachIndexed { index, report ->
+                        if (index > 0 || supportRequests.isNotEmpty()) SettingsDivider()
+                        val state = when (report.status) { "resolved" -> "İşlendi"; "dismissed" -> "Kapandı"; else -> "İnceleniyor" }
+                        SettingsRecordRow(report.target, report.reason, state, report.resolutionReason)
+                    }
+                }
+                // The history sheets need the server, exactly as the buttons they replace did.
+                if (repository != null) SettingsSection("Geçmiş") {
+                    SettingsHistoryRow("support", "Tüm destek geçmişi", Icons.Rounded.SupportAgent)
+                    SettingsDivider()
+                    SettingsHistoryRow("reports", "Tüm şikâyet geçmişi", Icons.Rounded.Flag)
                 }
             }
         }
-        SettingsGroup("Hesap") {
+        SettingsSection("Hesap") {
             if (snapshot?.s("role") in listOf("admin", "venue_owner")) {
-                MPremiumMenuRow(
-                    text = "Tesis yönetimi",
-                    subtitle = "Saha saatleri, rezervasyonlar ve tesis bilgileri",
+                SettingsNavRow(
+                    title = "Tesis yönetimi",
+                    detail = "Saha saatleri, rezervasyonlar ve tesis bilgileri",
                     icon = Icons.Rounded.Stadium,
                     onClick = { showVenueOperator = true }
                 )
+                SettingsDivider()
             }
             if (repository?.enabled == true) {
-                MPremiumMenuRow(
-                    text = if (exporting) "Hazırlanıyor…" else "Verilerimi dışa aktar",
+                SettingsNavRow(
+                    title = if (exporting) "Hazırlanıyor…" else "Verilerimi dışa aktar",
                     icon = Icons.Rounded.Download,
                     onClick = {
                         if (!exporting) deletionScope.launch {
@@ -207,8 +253,9 @@ fun AccountSettingsSheet(privacy: PrivacyPrefs, onPrivacy: (PrivacyPrefs) -> Uni
                         }
                     }
                 )
-                MPremiumMenuRow(
-                    text = "Açık oturumlarım",
+                SettingsDivider()
+                SettingsNavRow(
+                    title = "Açık oturumlarım",
                     icon = Icons.Rounded.Devices,
                     onClick = {
                         deletionScope.launch {
@@ -222,29 +269,36 @@ fun AccountSettingsSheet(privacy: PrivacyPrefs, onPrivacy: (PrivacyPrefs) -> Uni
                         }
                     }
                 )
+                SettingsDivider()
             }
-            MPremiumMenuRow(
-                text = "Oturumu kapat",
+            SettingsNavRow(
+                title = "Oturumu kapat",
                 icon = Icons.AutoMirrored.Rounded.Logout,
                 onClick = { confirmLogout = true }
             )
-            val deletionLocked = if (repository?.enabled == true) pendingDeletion else deletionRequested
-            MPremiumMenuRow(
-                text = if (deletionLocked) "Hesap silme talebi kaydedildi" else "Hesabımı sil",
-                subtitle = if (deletionLocked) deletionDay?.let { "Silinme tarihi: $it" } else "Hesabın ve kişisel verilerin kalıcı olarak silinir",
+        }
+        // The destructive row stands alone at the end; withdrawing the request stays attached to it.
+        val deletionLocked = if (repository?.enabled == true) pendingDeletion else deletionRequested
+        SettingsSection(label = null) {
+            SettingsNavRow(
+                title = if (deletionLocked) "Hesap silme talebi kaydedildi" else "Hesabımı sil",
+                detail = if (deletionLocked) deletionDay?.let { "Silinme tarihi: $it" } else "Hesabın ve kişisel verilerin kalıcı olarak silinir",
                 icon = Icons.Rounded.DeleteOutline,
                 onClick = { if (!deletionLocked) confirmDelete = true },
-                destructive = true
+                destructive = true,
+                enabled = !deletionLocked
             )
-            if (pendingDeletion) TextButton(onClick = { deletionScope.launch {
-                runCatching { repository?.command("account.delete.cancel", com.matchora.app.data.apiPayload(), repository.requestKey("cancel-deletion")) }
-                    .onSuccess { toastNotifier?.invoke("Hesap silme talebi geri çekildi", "↩️") }
-                    .onFailure {
-                        val msg = (it as? BackendFailure)?.message ?: "Silme talebi geri çekilemedi."
-                        deletionError = msg
-                        toastNotifier?.invoke(msg, "⚠️")
-                    }
-            } }, modifier = Modifier.fillMaxWidth()) { Text("Silme talebini geri çek") }
+            if (pendingDeletion) Row(Modifier.fillMaxWidth().padding(start = SettingsRowTextStart - 8.dp, end = 8.dp, bottom = 8.dp)) {
+                SettingsLink("Silme talebini geri çek") { deletionScope.launch {
+                    runCatching { repository?.command("account.delete.cancel", com.matchora.app.data.apiPayload(), repository.requestKey("cancel-deletion")) }
+                        .onSuccess { toastNotifier?.invoke("Hesap silme talebi geri çekildi", "↩️") }
+                        .onFailure {
+                            val msg = (it as? BackendFailure)?.message ?: "Silme talebi geri çekilemedi."
+                            deletionError = msg
+                            toastNotifier?.invoke(msg, "⚠️")
+                        }
+                } }
+            }
         }
     }
     if (showModeration) ModerationSheet { showModeration = false }
@@ -283,12 +337,204 @@ private fun SettingsGroup(title: String, content: @Composable ColumnScope.() -> 
     MCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { Text(title, style = MaterialTheme.typography.titleMedium); content() } }
 }
 
+// Every settings row below shares one inset, one gap, one minimum height and one hairline.
+private val SettingsRowInset = 16.dp
+private val SettingsRowGap = 12.dp
+private val SettingsRowIconSize = 32.dp
+private val SettingsRowMinHeight = 58.dp
+/** Where the text of a row with a leading icon starts. */
+private val SettingsRowTextStart = SettingsRowInset + SettingsRowIconSize + SettingsRowGap
+
+/**
+ * A quiet label, one card of flat rows and, only where needed, one grey footnote under the card.
+ * Label and footnote sit on the same left edge as the row text. The card is the same MCard as the language group.
+ */
+@Composable
+private fun SettingsSection(label: String?, footnote: String? = null, content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (label != null) Text(label, Modifier.padding(start = SettingsRowInset, top = 4.dp, end = SettingsRowInset), style = MaterialTheme.typography.labelMedium, color = MColors.Ink500, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        MCard(Modifier.fillMaxWidth(), content = content)
+        if (footnote != null) Text(footnote, Modifier.padding(horizontal = SettingsRowInset), style = MaterialTheme.typography.bodySmall, color = MColors.Ink500)
+    }
+}
+
+@Composable
+private fun SettingsDivider() {
+    HorizontalDivider(modifier = Modifier.padding(horizontal = SettingsRowInset), color = MColors.Line)
+}
+
+/** Row text: the title stays on one line, the grey detail on at most two. */
+@Composable
+private fun SettingsRowText(title: String, detail: String?, modifier: Modifier = Modifier, titleColor: Color = MColors.Ink900) {
+    Column(modifier.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = titleColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (!detail.isNullOrBlank()) Text(detail, style = MaterialTheme.typography.bodySmall, color = MColors.Ink500, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** Switch row. */
 @Composable
 private fun PreferenceRow(title: String, detail: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) { Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold); Text(detail, style = MaterialTheme.typography.bodySmall, color = MColors.Ink500) }
-        Switch(checked = checked, onCheckedChange = onChange)
+    Row(Modifier.fillMaxWidth().heightIn(min = SettingsRowMinHeight).padding(horizontal = SettingsRowInset),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(SettingsRowGap)) {
+        SettingsRowText(title, detail, Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = onChange,
+            colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = MColors.BrandDeep,
+                uncheckedThumbColor = MColors.Ink300, uncheckedTrackColor = MColors.SurfaceSunken, uncheckedBorderColor = MColors.Ink200))
     }
+}
+
+/** Label on the left, the current choice and a chevron on the right; a tap opens the choices. */
+@Composable
+private fun <T> SettingsChoiceRow(label: String, selected: T, options: List<T>, optionLabel: (T) -> String, onSelect: (T) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    val requireAccount = LocalRequireAccount.current
+    Row(Modifier.fillMaxWidth().clickable { requireAccount { expanded = true } }.heightIn(min = SettingsRowMinHeight).padding(horizontal = SettingsRowInset),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(SettingsRowGap)) {
+        SettingsRowText(label, null, Modifier.weight(1f))
+        Box {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(optionLabel(selected), Modifier.widthIn(max = 160.dp), style = MaterialTheme.typography.titleSmall, color = MColors.BrandDeep, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Icon(Icons.Rounded.ExpandMore, contentDescription = null, tint = MColors.Ink400, modifier = Modifier.size(18.dp))
+            }
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+                modifier = Modifier.widthIn(min = 200.dp).heightIn(max = 320.dp)
+            ) {
+                options.forEach { option ->
+                    DropdownMenuItem(
+                        text = { Text(optionLabel(option)) },
+                        onClick = {
+                            expanded = false
+                            onSelect(option)
+                        },
+                        trailingIcon = if (option == selected) {
+                            { Icon(Icons.Rounded.Check, contentDescription = null, tint = MColors.BrandDeep) }
+                        } else null
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Navigation row: icon in a soft tinted square, title, optional detail, chevron. */
+@Composable
+private fun SettingsNavRow(title: String, icon: ImageVector, onClick: () -> Unit, detail: String? = null, destructive: Boolean = false, enabled: Boolean = true) {
+    Row(Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick).heightIn(min = SettingsRowMinHeight).padding(horizontal = SettingsRowInset),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(SettingsRowGap)) {
+        Box(Modifier.size(SettingsRowIconSize).clip(RoundedCornerShape(10.dp)).background(if (destructive) MColors.RoseTint else MColors.BrandTint), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, tint = if (destructive) MColors.Rose else MColors.BrandDeep, modifier = Modifier.size(17.dp))
+        }
+        SettingsRowText(title, detail, Modifier.weight(1f), titleColor = if (destructive) MColors.Rose else MColors.Ink900)
+        if (enabled) Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = MColors.Ink400, modifier = Modifier.size(18.dp))
+    }
+}
+
+/** The one link style of the sheet. */
+@Composable
+private fun SettingsLink(text: String, onClick: () -> Unit) {
+    TextButton(onClick = onClick, contentPadding = PaddingValues(horizontal = 8.dp)) {
+        Text(text, style = MaterialTheme.typography.titleSmall, color = MColors.BrandDeep, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** A name on the left with one text action on the right. */
+@Composable
+private fun SettingsActionRow(title: String, action: String, onAction: () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = SettingsRowMinHeight).padding(start = SettingsRowInset, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = MColors.Ink900, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        SettingsLink(action, onAction)
+    }
+}
+
+/** Empty state of a group: one grey sentence, no extra box. */
+@Composable
+private fun SettingsEmptyRow(text: String) {
+    Row(Modifier.fillMaxWidth().heightIn(min = SettingsRowMinHeight).padding(horizontal = SettingsRowInset, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = MColors.Ink500, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** A support request or report: title with its status as a quiet label, one grey line, then the reply. */
+@Composable
+private fun SettingsRecordRow(title: String, meta: String, status: String, reply: String?) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = SettingsRowInset, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = MColors.Ink900, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            MBadge(status, textColor = MColors.Ink600, backgroundColor = MColors.SurfaceSunken)
+        }
+        if (meta.isNotBlank()) Text(meta, style = MaterialTheme.typography.bodySmall, color = MColors.Ink500, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (reply != null) Text(reply, style = MaterialTheme.typography.bodySmall, color = MColors.Ink700)
+    }
+}
+
+/** Form field as a flat row: the label, then a borderless input under it. A tap anywhere focuses it. */
+@Composable
+private fun SettingsFieldRow(label: String, value: String, onValueChange: (String) -> Unit, placeholder: String, singleLine: Boolean = true, minLines: Int = 1, maxLines: Int = 1) {
+    val focusRequester = remember { FocusRequester() }
+    val interaction = remember { MutableInteractionSource() }
+    Column(Modifier.fillMaxWidth().clickable(interactionSource = interaction, indication = null) { focusRequester.requestFocus() }
+        .padding(horizontal = SettingsRowInset, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = MColors.Ink900, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            singleLine = singleLine,
+            minLines = minLines,
+            maxLines = maxLines,
+            textStyle = MaterialTheme.typography.bodyMedium.copy(color = MColors.Ink900),
+            cursorBrush = SolidColor(MColors.BrandDeep),
+            modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
+            decorationBox = { innerTextField ->
+                Box(Modifier.fillMaxWidth()) {
+                    if (value.isEmpty()) Text(placeholder, style = MaterialTheme.typography.bodyMedium, color = MColors.Ink400, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
+                    innerTextField()
+                }
+            }
+        )
+    }
+}
+
+/** Opens the full account history; same behaviour as AccountHistoryButton, drawn as a row. */
+@Composable
+private fun SettingsHistoryRow(kind: String, label: String, icon: ImageVector) {
+    val backend = LocalBackendRepository.current ?: return
+    val requireAccount = LocalRequireAccount.current
+    var open by remember(backend.userId) { mutableStateOf(false) }
+    SettingsNavRow(label, icon, onClick = { requireAccount { open = true } })
+    if (open) AccountHistorySheet(kind) { open = false }
+}
+
+/** Device notification permission check; same behaviour as NotificationPermissionButton, drawn as a row. */
+@Composable
+private fun SettingsNotificationPermissionRow() {
+    var dialogState by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+    val request = rememberNotificationPermissionRequester { granted ->
+        val text = if (granted) "Bildirim izni açık. Bildirim tercihlerini bu ekrandan yönetebilirsin."
+        else "Bildirim izni kapalı. İstersen cihaz ayarlarından Matchora bildirimlerini açabilirsin."
+        dialogState = granted to text
+    }
+    SettingsNavRow(
+        title = "Cihaz bildirim iznini kontrol et",
+        detail = "Maç, kadro ve sohbet bildirimleri için sistem izni",
+        icon = Icons.Rounded.NotificationsActive,
+        onClick = request
+    )
+    dialogState?.let { (granted, text) -> AlertDialog(onDismissRequest = { dialogState = null },
+        title = { Text("Bildirim izni") }, text = { Text(text) },
+        confirmButton = {
+            if (!granted) {
+                TextButton(onClick = { dialogState = null; openNotificationSettings() }) { Text("Ayarları aç") }
+            } else {
+                TextButton(onClick = { dialogState = null }) { Text("Tamam") }
+            }
+        },
+        dismissButton = if (!granted) {
+            { TextButton(onClick = { dialogState = null }) { Text("Vazgeç") } }
+        } else null) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)

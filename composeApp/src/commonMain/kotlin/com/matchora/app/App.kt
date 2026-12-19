@@ -23,7 +23,6 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -393,7 +392,8 @@ private fun MainAppShell(
             campus = profile.campus,
             company = profile.company,
             jerseyNumber = profile.jerseyNumber,
-            fairPlay = profile.fairPlay
+            fairPlay = profile.fairPlay,
+            customSportName = profile.skills.firstNotNullOfOrNull { it.customSportName }
         ) else DemoData.mePlayer.copy(
             name = profile.name,
             area = profile.area,
@@ -403,7 +403,8 @@ private fun MainAppShell(
             verifiedMatches = profile.verifiedMatches,
             rating = primarySkill?.rating ?: DemoData.mePlayer.rating,
             verified = VerificationLevel.PHOTO in profile.verifications,
-            position = primarySkill?.position ?: profile.dominantSide
+            position = primarySkill?.position ?: profile.dominantSide,
+            customSportName = profile.skills.firstNotNullOfOrNull { it.customSportName }
         )
     }
 
@@ -572,14 +573,7 @@ private fun MainAppShell(
                     throw BackendFailure("PHOTO_REQUIRED", "Bir fotoğraf seç.")
                 }
                 val operation = if (publishMemory || threadId == null) "memory.create" else "chat.send"
-                val payload = if (operation == "memory.create") apiPayload(
-                    "caption" to memory.caption, "sport" to memory.sport, "venue" to memory.venue,
-                    "area" to memory.area, "city" to memory.city, "uploadId" to memory.remoteUploadId,
-                    "shareThreadId" to threadId, "matchScoreTag" to memory.matchScoreTag,
-                    "sceneTheme" to memory.sceneTheme, "approximateLocation" to memory.approximateLocation?.let {
-                        mapOf("latitude" to it.latitude, "longitude" to it.longitude)
-                    }
-                ) else apiPayload(
+                val payload = if (operation == "memory.create") memory.toCreatePayload(threadId) else apiPayload(
                     "threadId" to threadId, "text" to memory.caption, "uploadId" to memory.remoteUploadId,
                     "forwardId" to memory.id.takeIf { memory.remoteUploadId != null }
                 )
@@ -606,10 +600,7 @@ private fun MainAppShell(
             backendBusy++
             try {
                 if (upload == null) upload = memory.customBitmap?.let { backend.uploadPhoto(it) }
-                backend.command("memory.update", apiPayload("memoryId" to memory.id, "expectedVersion" to memory.version,
-                    "caption" to memory.caption, "venue" to memory.venue, "area" to memory.area, "city" to memory.city, "sport" to memory.sport,
-                    "matchScoreTag" to memory.matchScoreTag, "sceneTheme" to memory.sceneTheme, "uploadId" to upload,
-                    "approximateLocation" to memory.approximateLocation?.let { mapOf("latitude" to it.latitude, "longitude" to it.longitude) }), key)
+                backend.command("memory.update", memory.toUpdatePayload(upload), key)
                 backendRetry = null
                 showToast("Anı güncellendi", "✓")
             } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
@@ -670,7 +661,7 @@ private fun MainAppShell(
         profile = if (backend.enabled) signedProfile else signedProfile.copy(
             reliability = DemoData.me.reliability, fairPlay = DemoData.me.fairPlay,
             verifiedMatches = DemoData.me.verifiedMatches, streakWeeks = DemoData.me.streakWeeks,
-            skills = signedProfile.skills.map { selected -> DemoData.me.skills.firstOrNull { it.sport == selected.sport }?.copy(level = selected.level, position = selected.position) ?: selected } +
+            skills = signedProfile.skills.map { selected -> DemoData.me.skills.firstOrNull { it.sport == selected.sport }?.copy(level = selected.level, position = selected.position, customSportName = selected.customSportName) ?: selected } +
                 DemoData.me.skills.filter { demo -> signedProfile.skills.none { it.sport == demo.sport } }
         )
         isLoggedIn = true; hasCompletedPassport = true; showAuthSheet = false
@@ -1359,7 +1350,7 @@ private fun MainAppShell(
     }
 
     fun createTeam(newTeam: TeamProfile) {
-        if (remote("team.create", apiPayload("name" to newTeam.name, "sport" to newTeam.sport, "city" to newTeam.city.ifBlank { currentCity }, "area" to newTeam.area, "homeVenue" to newTeam.homeVenue, "networkScope" to newTeam.networkScope.name, "description" to newTeam.description, "availability" to newTeam.availability, "recruitingOpen" to newTeam.recruitingOpen, "requiredMmr" to newTeam.requiredMmr, "badge" to newTeam.badge, "colorHex" to ("#" + newTeam.color.toArgb().toUInt().toString(16).padStart(8, '0')))) { result -> competitionEntryTab = 2; competitionFocusId = result.s("id") }) return
+        if (remote("team.create", newTeam.copy(city = newTeam.city.ifBlank { currentCity }).toApiPayload()) { result -> competitionEntryTab = 2; competitionFocusId = result.s("id") }) return
         if (tokenBalance < TEAM_CREATION_FEE) { showToast("Kulüp kurmak için $TEAM_CREATION_FEE TKN gerekli", "💎"); showTokenTopUpSheet = true; return }
         tokenBalance -= TEAM_CREATION_FEE
         ledger = listOf(LedgerEntry(nextUniqueId("l_team"), LedgerType.SPEND, -TEAM_CREATION_FEE, "Kulüp kurma ücreti", "Şimdi", idempotencyKey = "team-fee-${newTeam.id}")) + ledger
@@ -1710,7 +1701,7 @@ private fun MainAppShell(
                         showToast("${player.name}, $teamName kadrosuna davet edildi", "🛡️")
                      } } },
                     onShareTeam = { team ->
-                        shareText("Matchora Kulüp Daveti", teamInvitationText(team.name, team.id, team.sport.label, team.area, team.badge))
+                        shareText("Matchora Kulüp Daveti", teamInvitationText(team.name, team.id, team.displaySportLabel, team.area, team.badge))
                         rewardShareBonus("Kulüp Paylaşım Bonusu · ${team.name}")
                     },
                     onShareTournament = { tourney ->
@@ -1796,7 +1787,7 @@ private fun MainAppShell(
                         }
                     },
                     onPublishedCommunity = { id -> networkEntryTab = 0; networkTargetId = id; showToast("Topluluğun oluşturuldu.", "🤝") },
-                    onCreateCommunity = { community -> if (!remote("community.create", apiPayload("name" to community.name, "type" to community.type, "access" to community.access, "city" to community.city, "area" to community.area, "description" to community.description, "sport" to (community.sports.firstOrNull() ?: Sport.FOOTBALL), "sports" to community.sports.map { it.name }))) requireAccount { if (tokenBalance < COMMUNITY_CREATION_FEE) { showToast("Topluluk açmak için $COMMUNITY_CREATION_FEE TKN gerekli", "💎"); showTokenTopUpSheet = true; return@requireAccount }; tokenBalance -= COMMUNITY_CREATION_FEE; ledger = listOf(LedgerEntry(nextUniqueId("l_community"), LedgerType.SPEND, -COMMUNITY_CREATION_FEE, "Topluluk açma ücreti", "Şimdi", idempotencyKey = "community-fee-${community.id}")) + ledger; previewCommunities = listOf(community) + previewCommunities; joinedCommunityIds = joinedCommunityIds + community.id; showToast("${community.name} topluluğu oluşturuldu", "🤝") } },
+                    onCreateCommunity = { community -> if (!remote("community.create", community.toApiPayload())) requireAccount { if (tokenBalance < COMMUNITY_CREATION_FEE) { showToast("Topluluk açmak için $COMMUNITY_CREATION_FEE TKN gerekli", "💎"); showTokenTopUpSheet = true; return@requireAccount }; tokenBalance -= COMMUNITY_CREATION_FEE; ledger = listOf(LedgerEntry(nextUniqueId("l_community"), LedgerType.SPEND, -COMMUNITY_CREATION_FEE, "Topluluk açma ücreti", "Şimdi", idempotencyKey = "community-fee-${community.id}")) + ledger; previewCommunities = listOf(community) + previewCommunities; joinedCommunityIds = joinedCommunityIds + community.id; showToast("${community.name} topluluğu oluşturuldu", "🤝") } },
                     onOpenCommunityChat = { com ->
                         if (!remote("community.chat", apiPayload("communityId" to com.id)) { res ->
                             activeChatThreadId = res.s("id")
@@ -2655,7 +2646,7 @@ private fun MainAppShell(
             AlertDialog(
                 onDismissRequest = { challengeTargetTeam = null; challengeSourceTeam = null },
                 title = { Text("Kaptan Takımı Gerekli") },
-                text = { Text("${target.name} takımına meydan okumak için bu branşta (${target.sport.label}) kaptanı olduğun bir takımın olmalı.") },
+                text = { Text("${target.name} takımına meydan okumak için bu branşta (${target.displaySportLabel}) kaptanı olduğun bir takımın olmalı.") },
                 confirmButton = {
                     TextButton(onClick = {
                         challengeTargetTeam = null

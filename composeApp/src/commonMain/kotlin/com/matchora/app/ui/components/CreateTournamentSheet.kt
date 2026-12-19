@@ -140,7 +140,7 @@ fun CreateTournamentSheet(
                                 format = appUiText("$liveCapacity Takım · Tek Eleme", languageTag)
                             } else if (cat == SportCategory.ESPORTS && selectedSport.category != SportCategory.ESPORTS) {
                                 selectedSport = Sport.ESPORTS_FC
-                                if (!titleCustomized || title.isBlank()) title = appUiText("FC 25 ${tournamentArea.ifBlank { tournamentCity }} E-Kupa", languageTag)
+                                if (!titleCustomized || title.isBlank()) title = appUiText("EA FC ${tournamentArea.ifBlank { tournamentCity }} E-Kupa", languageTag)
                                 platform = "PS5 & PC Crossplay"
                                 format = appUiText("$liveCapacity Takım · 1v1 Tek Maç Eleme", languageTag)
                             } else if (cat == SportCategory.CUSTOM) {
@@ -191,7 +191,15 @@ fun CreateTournamentSheet(
                                 }
                             },
                             sports = currentList,
-                            allowAll = false
+                            allowAll = false,
+                            // "Listede yok mu? Adını yaz" leads to the same manual branch as the "Özel Branş" category.
+                            onManualName = { name, isGame ->
+                                tournamentCategory = SportCategory.CUSTOM
+                                selectedSport = Sport.CUSTOM
+                                customSportName = name
+                                customIsGaming = isGame
+                                if (!titleCustomized || title.isBlank()) title = appUiText("$name ${tournamentArea.ifBlank { tournamentCity }} Kupası", languageTag)
+                            }
                         )
                     }
 
@@ -202,7 +210,7 @@ fun CreateTournamentSheet(
                             title = it.take(100)
                             titleCustomized = it.isNotBlank()
                         },
-                        placeholder = "Örn: FC 25 $tournamentCity E-Kupa",
+                        placeholder = "Örn: EA FC $tournamentCity E-Kupa",
                         subtitle = "Resmi kupa veya topluluk ligi başlığı",
                         icon = Icons.Rounded.EmojiEvents,
                         badgeText = "Zorunlu",
@@ -589,5 +597,10 @@ internal fun defaultTournamentRoster(sport: Sport): Int = when (sport) {
     Sport.BASEBALL, Sport.SOFTBALL -> 9
     Sport.AMERICAN_FOOTBALL, Sport.CRICKET, Sport.HOCKEY -> 11
     Sport.PADEL, Sport.BEACH_VOLLEYBALL -> 2
-    else -> 1
+    // Newer team sports start at the size of their own default format ("5v5" -> 5, "Grup · 4 kişi" -> 4).
+    else -> if (sport.isTeamSport) rosterFromFormat(defaultFormatForSport(sport)).coerceAtLeast(2) else 1
 }
+
+/** "5v5" -> 5 (one side), "Grup · 4 kişi" -> 4 (the whole group). */
+private fun rosterFromFormat(format: String): Int =
+    format.substringBefore('v', "").toIntOrNull() ?: Regex("\\d+").find(format)?.value?.toIntOrNull() ?: 1

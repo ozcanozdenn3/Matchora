@@ -26,7 +26,7 @@ function projectPublicPlayer(userId, row) {
  if (!row || row.status !== 'active') return {id:userId,name:'Silinen sporcu',skills:[],area:'',reliability:0,verifiedMatches:0,verifications:[]};
  if (!row.profile_payload) return {id:userId,name:'Yeni sporcu',skills:[],area:'',reliability:0,verifiedMatches:0,verifications:[]};
  const data=json(row.profile_payload),privacy=row.prefs_privacy?json(row.prefs_privacy):{};
- return {id:userId,name:data.name,city:data.city,area:data.area,bio:data.bio??'',dominantSide:data.dominantSide??'',availability:data.availability??[],campus:data.campus??null,company:data.company??null,jerseyNumber:data.jerseyNumber??null,skills:data.skills,verifications:data.verifications,verifiedMatches:data.verifiedMatches,reliability:privacy.showReliability===false?0:data.reliability,reliabilityVisible:privacy.showReliability!==false,fairPlay:data.fairPlay,avatarUploadId:data.avatarUploadId};
+ return {id:userId,name:data.name,city:data.city,area:data.area,bio:data.bio??'',dominantSide:data.dominantSide??'',availability:data.availability??[],campus:data.campus??null,company:data.company??null,jerseyNumber:data.jerseyNumber??null,skills:data.skills,...(data.customSportNames?.length?{customSportNames:data.customSportNames}:{}),verifications:data.verifications,verifiedMatches:data.verifiedMatches,reliability:privacy.showReliability===false?0:data.reliability,reliabilityVisible:privacy.showReliability!==false,fairPlay:data.fairPlay,avatarUploadId:data.avatarUploadId};
 }
 export async function preloadPublicPlayers(ctx,userIds) {
  ctx.publicPlayers??=new Map();

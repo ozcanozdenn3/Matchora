@@ -14,15 +14,18 @@ import { MatchoraService,handlers } from './service.mjs';
 import { PRODUCTS } from './billing.mjs';
 import { runJobs } from './jobs.mjs';
 import { privacyHtml, termsHtml, guidelinesHtml, deletionHtml } from './legal-pages.mjs';
+import { legacyCatalog, legacyCatalogView, legacyLabelLanguages } from './sport-compat.mjs';
 export async function readBody(req,limit=1024*1024){const chunks=[];let size=0;for await(const chunk of req){size+=chunk.length;ensure(size<=limit,413,'BODY_TOO_LARGE','İstek çok büyük.');chunks.push(chunk);}return Buffer.concat(chunks);}
 export function createApi(service,auth){
- const realtime=new RealtimeHub(service,auth);
+ const realtime=new RealtimeHub(service,auth),labelLanguage=legacyLabelLanguages(service);
  const server=createServer(async(req,res)=>{
   console.log(`[API] ${req.method} ${req.url} from ${req.socket.remoteAddress}`);
   const requestId=randomUUID();res.setHeader('X-Request-Id',requestId);res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Cache-Control','no-store');res.setHeader('Content-Security-Policy',"default-src 'none'; frame-ancestors 'none'");
+  // Apps without the catalog header only know the 63 released branch codes: every JSON answer to them goes through the legacy view.
+  const legacy = legacyCatalog(req.headers); let labels = 'tr';
   const send = (status, value) => {
    if (res.destroyed) return;
-   const body = JSON.stringify(value);
+   const body = JSON.stringify(legacy ? legacyCatalogView(value, labels) : value);
    res.setHeader('Content-Type', 'application/json; charset=utf-8');
    res.statusCode = status;
    const acceptsGzip = (req.headers['accept-encoding'] ?? '').split(',').some(entry =>
@@ -38,7 +41,7 @@ export function createApi(service,auth){
   };
   const sendHtml=(status,html)=>{if(res.destroyed)return;res.setHeader('Content-Security-Policy',"default-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'");res.writeHead(status,{'Content-Type':'text/html; charset=utf-8'});res.end(html);};
   try{
-   const url=new URL(req.url,'http://localhost');const origin=req.headers.origin;if(origin){ensure(service.config.corsOrigins.has(origin),403,'ORIGIN_DENIED','Bu kaynaktan erişilemiyor.');res.setHeader('Access-Control-Allow-Origin',origin);res.setHeader('Vary','Origin');res.setHeader('Access-Control-Allow-Headers','Authorization,Content-Type,Idempotency-Key,Prefer');res.setHeader('Access-Control-Allow-Methods','GET,POST,OPTIONS');}
+   const url=new URL(req.url,'http://localhost');const origin=req.headers.origin;if(origin){ensure(service.config.corsOrigins.has(origin),403,'ORIGIN_DENIED','Bu kaynaktan erişilemiyor.');res.setHeader('Access-Control-Allow-Origin',origin);res.setHeader('Vary','Origin');res.setHeader('Access-Control-Allow-Headers','Authorization,Content-Type,Idempotency-Key,Prefer,X-Matchora-Catalog');res.setHeader('Access-Control-Allow-Methods','GET,POST,OPTIONS');}
    if(req.method==='OPTIONS'){res.writeHead(204);res.end();return;}
    const bucket = req.socket.remoteAddress ?? 'unknown';
    const countRequest = db => rateLimit(db,`http:${bucket}`,service.clock(),240,60000);
@@ -59,6 +62,7 @@ export function createApi(service,auth){
    const bearer=req.headers.authorization?.startsWith('Bearer ')?req.headers.authorization.slice(7):null;
    const optionalAuth=(['/v1/bootstrap','/v1/events','/v1/memories','/v1/rankings'].includes(url.pathname)||url.pathname.startsWith('/v1/events/')||url.pathname.startsWith('/v1/players/')||url.pathname.startsWith('/v1/venues/')||url.pathname.startsWith('/v1/catalog/'))||(url.pathname.startsWith('/v1/media/')&&req.method==='GET');
    let actor=null;if(bearer)actor=await auth.actor(bearer);else if(!optionalAuth&&!url.pathname.startsWith('/v1/auth/'))ensure(false,401,'UNAUTHENTICATED','Giriş yapmalısın.');
+   if(legacy&&actor)labels=await labelLanguage(actor);
    if(req.method==='GET'&&url.pathname==='/v1/realtime'){await realtime.connect(req,res,actor,bearer);return;}
    if(req.method==='GET'&&url.pathname==='/v1/players/search'){send(200,await service.searchPlayers(actor,Object.fromEntries(url.searchParams)));return;}
    if(req.method==='GET'&&url.pathname.startsWith('/v1/history/')){send(200,await service.personalHistory(actor,url.pathname.split('/').at(-1),Object.fromEntries(url.searchParams)));return;}
@@ -98,7 +102,7 @@ export function createApi(service,auth){
    if(url.pathname==='/v1/auth/otp/verify'){send(200,await auth.verifyOtp(payload));return;}
    if(url.pathname==='/v1/auth/refresh'){send(200,await auth.refresh(payload));return;}
    if(url.pathname==='/v1/auth/logout'){ensure(actor,401,'UNAUTHENTICATED','Giriş gerekiyor.');keys(payload,['allDevices']);send(200,await auth.logout(actor,payload.allDevices===true));return;}
-   const operation=url.pathname.startsWith('/v1/commands/')?url.pathname.slice('/v1/commands/'.length):null;ensure(operation,404,'NOT_FOUND','Bulunamadı.');const response=await service.command(actor,operation,payload,req.headers['idempotency-key'],{compact:req.headers.prefer==='return=changes',city:url.searchParams.get('city')});
+   const operation=url.pathname.startsWith('/v1/commands/')?url.pathname.slice('/v1/commands/'.length):null;ensure(operation,404,'NOT_FOUND','Bulunamadı.');const response=await service.command(actor,operation,payload,req.headers['idempotency-key'],{compact:req.headers.prefer==='return=changes',city:url.searchParams.get('city'),legacyCatalog:legacy});
    // Publishing a live hint must not turn an already committed command into a failed write.
    void realtime.command(actor,operation,payload,response.result).catch(error=>{console.error(JSON.stringify({level:'error',task:'realtime',operation,message:error?.message??String(error)}));});
    send(200,response);

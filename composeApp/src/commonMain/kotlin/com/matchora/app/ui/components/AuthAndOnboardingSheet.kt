@@ -367,7 +367,7 @@ private fun PassportSetupView(draft: PassportDraft, onDraft: (PassportDraft) -> 
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(draft.name.ifBlank { "Sahadaki yerin hazır" }, color = Color.White, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("${draft.sport.emoji} ${appText(draft.sport.label)} · ${draft.district}", color = Color(0xFFB8C7CE), style = MaterialTheme.typography.bodySmall)
+                        Text("${draft.sport.emoji} ${sportLabelText(draft.sport, draft.customSportName)} · ${draft.district}", color = Color(0xFFB8C7CE), style = MaterialTheme.typography.bodySmall)
                         Text("SPORCU PASAPORTU · $provider", color = Color(0xFFE1C49D), fontSize = 9.sp, letterSpacing = 1.sp)
                     }
                 }
@@ -391,7 +391,10 @@ private fun PassportSetupView(draft: PassportDraft, onDraft: (PassportDraft) -> 
                 }
                 1 -> {
                     Text("Oyunun ve rolün", style = MaterialTheme.typography.titleLarge)
-                    SportPickerField(draft.sport, { sport -> if (sport != null) onDraft(draft.copy(sport = sport, position = positionsForSport(sport).first())) }, allowAll = false)
+                    SportPickerField(draft.sport, { sport -> if (sport != null) onDraft(draft.copy(sport = sport, position = positionsForSport(sport).first())) }, allowAll = false,
+                        customName = draft.customSportName, customIsGame = draft.customSportIsGame,
+                        // A branch that is not in the list: the manual branch plus the name the athlete typed.
+                        onManualName = { name, isGame -> onDraft(draft.copy(sport = Sport.CUSTOM, customSportName = name, customSportIsGame = isGame, position = positionsForSport(Sport.CUSTOM).first())) })
                     Text("Tercih ettiğin rol", style = MaterialTheme.typography.labelMedium, color = MColors.Ink500)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         positionsForSport(draft.sport).forEach { value -> FilterChip(draft.position == value, { onDraft(draft.copy(position = value)) }, label = { Text(value) }, colors = premiumChoiceChipColors()) }
@@ -414,7 +417,7 @@ private fun PassportSetupView(draft: PassportDraft, onDraft: (PassportDraft) -> 
                     }
                     MCard(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("${draft.sport.emoji} ${appText(draft.sport.label)} · ${appText(draft.position)}", style = MaterialTheme.typography.titleMedium)
+                            Text("${draft.sport.emoji} ${sportLabelText(draft.sport, draft.customSportName)} · ${appText(draft.position)}", style = MaterialTheme.typography.titleMedium)
                             Text("${appText(draft.level.label)} · ${draft.city} / ${draft.district}", color = MColors.Ink500, style = MaterialTheme.typography.bodySmall)
                         }
                     }
@@ -448,7 +451,7 @@ private fun PassportSetupView(draft: PassportDraft, onDraft: (PassportDraft) -> 
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedIconButton(onClick = { if (section == 0) onBack() else onSection(section - 1) }, modifier = Modifier.size(50.dp), shape = RoundedCornerShape(14.dp)) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Geri") }
                     MButton(if (section < 2) "Devam et · ${appText(titles[section + 1])}" else "Pasaportumu oluştur", {
-                        val validation = if (section == 0) draft.identityError() else if (section == 2) draft.identityError() ?: draft.preferencesError() else null
+                        val validation = if (section == 0) draft.identityError() else if (section == 1) draft.sportError() else draft.identityError() ?: draft.sportError() ?: draft.preferencesError()
                         if (validation != null) error = validation else if (section < 2) onSection(section + 1) else onSave()
                     }, Modifier.weight(1f), icon = if (section == 2) Icons.Rounded.Check else null, enabled = !busy && (section < 2 || !legalRequired || legalAccepted))
                 }

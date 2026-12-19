@@ -10,7 +10,7 @@ export async function rankingRows(ctx){
  for(const user of await ctx.db.all("SELECT p.user_id,p.payload,n.privacy FROM profiles p JOIN users u ON u.id=p.user_id JOIN preferences n ON n.user_id=p.user_id WHERE u.status='active'")){
   if(blocked?.has(user.user_id))continue;
   const privacy=json(user.privacy),p=json(user.payload);if(privacy.showInRankings===false)continue;
-  for(const skill of p.skills)rows.push({userId:user.user_id,name:p.name,avatarUploadId:p.avatarUploadId??null,city:p.city,area:p.area,sport:skill.sport,rating:skill.rating,verifiedMatches:skill.verifiedMatches,delta:privacy.showRatingHistory===false?0:deltas.get(`${user.user_id}:${skill.sport}`)??0});
+  for(const skill of p.skills)rows.push({userId:user.user_id,name:p.name,avatarUploadId:p.avatarUploadId??null,city:p.city,area:p.area,sport:skill.sport,...(skill.customSportName?{customSportName:skill.customSportName}:{}),rating:skill.rating,verifiedMatches:skill.verifiedMatches,delta:privacy.showRatingHistory===false?0:deltas.get(`${user.user_id}:${skill.sport}`)??0});
  }
  return rows.sort((a,b)=>b.rating-a.rating||a.userId.localeCompare(b.userId,'en'));
 }

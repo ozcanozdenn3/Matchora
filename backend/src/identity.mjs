@@ -2,9 +2,10 @@ import { ensure, text, integer, choice, keys, json } from './errors.mjs';
 import { legalConfiguration } from './legal.mjs';
 import { id, reviewSignIn } from './auth.mjs';
 import { SPORTS } from './sports.mjs';
+import { applyCustomSportNames, legacySkillsInput } from './sport-compat.mjs';
 import { canonicalTurkishCity } from './turkish-locale.mjs';
 import { row, profile, reward, encode, audit, notifyAdmins } from './model.mjs';
-const editable = ['name','city','area','bio','birthYear','phone','email','skills','campus','company','dominantSide','availability','jerseyNumber','avatarUploadId','expectedVersion'];
+const editable = ['name','city','area','bio','birthYear','phone','email','skills','customSportNames','campus','company','dominantSide','availability','jerseyNumber','avatarUploadId','expectedVersion'];
 function editableProfile(p, now) {
   keys(p, editable); const year = new Date(now).getUTCFullYear();
   const skills = p.skills;
@@ -23,12 +24,12 @@ function editableProfile(p, now) {
 }
 export const identityHandlers = {
   'profile.save': async (ctx, p) => {
-    const fields = editableProfile(p, ctx.now), old = await ctx.db.get('SELECT * FROM profiles WHERE user_id=?', [ctx.actor.id]);
+    const old = await ctx.db.get('SELECT * FROM profiles WHERE user_id=?', [ctx.actor.id]), previous = old ? json(old.payload) : {};
+    const fields = editableProfile({ ...p, skills: legacySkillsInput(ctx, p.skills, previous.skills) }, ctx.now);
     if(ctx.config.production){const legal=await legalConfiguration(ctx);ensure(legal.configured,503,'LEGAL_DOCUMENTS_PENDING','Belgeler henüz yayınlanmadı.');ensure(await ctx.db.get('SELECT id FROM legal_acceptances WHERE user_id=? AND terms_version=? AND privacy_version=?',[ctx.actor.id,legal.documents.terms.version,legal.documents.privacy.version]),403,'LEGAL_ACCEPTANCE_REQUIRED','Güncel kullanım koşulları ve gizlilik politikasını incelemelisin.');}
     if (old) ensure(p.expectedVersion === old.version, 409, 'VERSION_CONFLICT', 'Profil başka bir yerde güncellendi. Yenile ve tekrar dene.');
     if (fields.email) ensure(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fields.email), 400, 'INVALID_INPUT', 'Geçerli bir e-posta adresi gir.');
     if (fields.avatarUploadId) { const upload = await row(ctx, 'uploads', 'id', fields.avatarUploadId); ensure(upload.owner_id === ctx.actor.id && upload.status === 'ready', 403, 'FORBIDDEN', 'Fotoğraf kullanılamıyor.'); }
-    const previous = old ? json(old.payload) : {};
     const user = await row(ctx, 'users', 'id', ctx.actor.id);
     ensure(!fields.phone||fields.phone===user.phone,409,'PHONE_VERIFICATION_REQUIRED','Telefon numaranı değiştirmek için hesap ayarlarından telefon doğrulamasını kullan.');
     const archive = { ...(previous.skillArchive ?? {}) };
@@ -41,6 +42,10 @@ export const identityHandlers = {
       verifiedMatches: previous.verifiedMatches ?? 0, streakWeeks: previous.streakWeeks ?? 0,
       skills: fields.skills.map(skill => ({ ...skill, rating: archive[skill.sport]?.rating ?? 1000,
         wonMatches: archive[skill.sport]?.wonMatches ?? 0, verifiedMatches: archive[skill.sport]?.verifiedMatches ?? 0, winRate: archive[skill.sport]?.winRate ?? 0, localRank: null })) };
+    // Manual names of the CUSTOM branch: sent as a list or with the skill itself; the first one is also shown on the skill.
+    const ownName = Array.isArray(p.skills) ? p.skills.find(skill => skill?.sport === 'CUSTOM')?.customSportName : null;
+    applyCustomSportNames(next, next.skills.map(skill => skill.sport), p.customSportNames ?? (ownName == null ? null : [ownName]), previous.customSportNames);
+    if (next.customSportNames) next.skills = next.skills.map(skill => skill.sport === 'CUSTOM' ? { ...skill, customSportName: next.customSportNames[0] } : skill);
     await ctx.db.run('INSERT INTO profiles(user_id,payload,version,updated_at) VALUES(?,?,1,?) ON CONFLICT(user_id) DO UPDATE SET payload=?,version=profiles.version+1,updated_at=?', [ctx.actor.id, encode(next), ctx.now, encode(next), ctx.now]);
     await reward(ctx, ctx.actor.id, 'welcome', ctx.config?.welcomeTokens ?? 200);
     // Store reviewers cannot buy anything, so the review account gets Plus and a token balance of its own with its passport, once.

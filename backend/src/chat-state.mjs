@@ -78,7 +78,7 @@ export async function messageContent(ctx,message) {
   if(uploadId){
     let mem=ctx.memoryMetaByUploadId?.has(uploadId)?ctx.memoryMetaByUploadId.get(uploadId):undefined;
     if(mem===undefined)mem=await ctx.db.get("SELECT id,status,payload FROM memories WHERE upload_id=? AND status<>'deleted' ORDER BY created_at DESC LIMIT 1",[uploadId]);
-    if(mem){try{const mp=JSON.parse(mem.payload);memoryMeta={id:mem.id,sport:mp.sport??'FOOTBALL',venue:mp.venue??'',area:mp.area??'',city:mp.city??'',matchScoreTag:mp.matchScoreTag??null,sceneTheme:mp.sceneTheme??'NIGHT_TURF',isShowcase:true};}catch{}}
+    if(mem){try{const mp=JSON.parse(mem.payload);memoryMeta={id:mem.id,sport:mp.sport??'FOOTBALL',...(mp.customSportName?{customSportName:mp.customSportName}:{}),venue:mp.venue??'',area:mp.area??'',city:mp.city??'',matchScoreTag:mp.matchScoreTag??null,sceneTheme:mp.sceneTheme??'NIGHT_TURF',isShowcase:true};}catch{}}
   }
   return {readBy,text:metadata?.deleted_at?'Bu mesaj silindi.':message.body,uploadId,memoryMeta,
     sequence:Number(metadata?.sequence??0),version:Number(metadata?.version??1),edited:!!metadata?.edited_at,deleted:!!metadata?.deleted_at,reply};

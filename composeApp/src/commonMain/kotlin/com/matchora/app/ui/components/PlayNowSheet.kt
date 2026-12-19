@@ -787,7 +787,18 @@ fun PlayNowModalSheet(
                                                 adTitle = defaultListingTitle(adLocation, adCity, selected, customSportName, initialVenue, languageTag)
                                             }
                                         }
-                                    }, sports = currentList, allowAll = false)
+                                    }, sports = currentList, allowAll = false,
+                                        // "Listede yok mu? Adını yaz" leads to the same manual branch as the "Özel Branş" category.
+                                        onManualName = { name, isGame ->
+                                            adCategory = SportCategory.CUSTOM
+                                            adSport = Sport.CUSTOM
+                                            customSportName = name
+                                            customIsGaming = isGame
+                                            if (isGame) esAdType = defaultFormatForSport(Sport.ESPORTS_FC) else adFormat = defaultFormatForSport(Sport.CUSTOM)
+                                            if (!adPositionCustomized) adPosition = defaultPositionForSport(Sport.CUSTOM, languageTag)
+                                            if (!adTitleCustomized) adTitle = defaultListingTitle(adLocation, adCity, Sport.CUSTOM, name, initialVenue, languageTag)
+                                            adFormError = null
+                                        })
                                 }
 
                                 MFloatingInputBox(

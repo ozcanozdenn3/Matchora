@@ -223,7 +223,7 @@ fun VenueDetailSheet(
                         VenueInfoRow(
                             icon = Icons.Rounded.SportsSoccer,
                             label = "Branşlar ve sahalar",
-                            value = "${venue.sports.joinToString(", ") { it.label }} · ${venue.courts} saha"
+                            value = "${venue.sportBadges.joinToString(", ") { it.label }} · ${venue.courts} saha"
                         )
 
                         VenueInfoRow(

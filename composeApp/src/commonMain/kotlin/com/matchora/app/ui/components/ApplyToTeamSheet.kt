@@ -25,7 +25,6 @@ import androidx.compose.ui.unit.sp
 import com.matchora.app.domain.Sport
 import com.matchora.app.state.TeamProfile
 import com.matchora.app.state.emoji
-import com.matchora.app.state.label
 import com.matchora.app.ui.theme.MColors
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -76,7 +75,7 @@ fun ApplyToTeamSheet(
             item {
                 MSheetHeading(
                     title = "Kadroya başvur",
-                    subtitle = "${team.name} · ${team.sport.label} (${team.area})",
+                    subtitle = "${team.name} · ${team.displaySportLabel} (${team.area})",
                     icon = Icons.Rounded.PersonAddAlt1,
                     onDismiss = onDismiss
                 )

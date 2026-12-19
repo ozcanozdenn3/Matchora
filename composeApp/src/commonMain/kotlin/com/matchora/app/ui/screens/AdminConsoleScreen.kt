@@ -1615,7 +1615,7 @@ private fun AdminPendingMemoryCard(
     MCard {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("${memory.s("authorName").ifBlank { "Sporcu" }} · ${memory.s("sport")}", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                Text("${memory.s("authorName").ifBlank { "Sporcu" }} · ${memory.s("customSportName").ifBlank { memory.s("sport") }}", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                 Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     AdminTagChip("TEKRAR İNCELEME", MColors.Amber)
                     if (createdAt > 0L) Text(formatAdminTimestamp(createdAt), style = MaterialTheme.typography.labelSmall, color = MColors.Ink400)
@@ -1658,7 +1658,9 @@ private fun AdminVenueApplicationCard(
             if (phone.isNotBlank()) AdminCopyChip(phone) { onCopyPhone(phone) }
             Text("${app.s("city")} · ${app.s("area")} · ${app.i("courts", 1)} saha · ${app.i("cancellationHours", 24)}s iptal", style = MaterialTheme.typography.bodySmall)
             if (app.s("address").isNotBlank()) Text(app.s("address"), style = MaterialTheme.typography.bodySmall, color = MColors.Ink600)
-            val sportNames = app.ss("sports").map { code -> Sport.entries.firstOrNull { it.name == code }?.let { appText(it.label) } ?: code }
+            // The moderator reads what the applicant typed for a branch that is not in the list.
+            val typedSports = app.ss("customSportNames")
+            val sportNames = app.ss("sports").flatMap { code -> if (code == Sport.CUSTOM.name && typedSports.isNotEmpty()) typedSports else listOf(Sport.entries.firstOrNull { it.name == code }?.let { appText(it.label) } ?: code) }
             if (sportNames.isNotEmpty()) Text("Branşlar: ${sportNames.joinToString(", ")}", style = MaterialTheme.typography.bodySmall, color = MColors.Ink700)
             if (app.i("hourlyPriceTry") > 0) Text("Saatlik ücret: ${app.i("hourlyPriceTry")} ₺", style = MaterialTheme.typography.bodySmall, color = MColors.Ink700)
             if (app.ss("amenities").isNotEmpty()) Text("Olanaklar: ${app.ss("amenities").joinToString(", ")}", style = MaterialTheme.typography.bodySmall, color = MColors.Ink600)

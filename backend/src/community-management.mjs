@@ -3,6 +3,7 @@ import { ensure, keys, text, choice, json, integer } from './errors.mjs';
 import { row, encode, audit, release, settleHolds, cancelEvent, offerWaitlist, notify } from './model.mjs';
 import { ENTRY_LABELS } from './fees.mjs';
 import { SPORTS } from './sports.mjs';
+import { applyCommunitySportNames, legacySportInput, legacySportsInput } from './sport-compat.mjs';
 import { canonicalTurkishCity } from './turkish-locale.mjs';
 
 export async function closeCommunityParticipation(ctx, community, userId) {
@@ -42,15 +43,17 @@ export const communityManagementHandlers = {
     await audit(ctx,'community.archive',community.id);return{archived:true};
   },
   'community.update': async (ctx, p) => {
-    keys(p, ['communityId', 'expectedVersion', 'name', 'description', 'access', 'sport', 'sports', 'city', 'area']);
+    keys(p, ['communityId', 'expectedVersion', 'name', 'description', 'access', 'sport', 'sports', 'customSportName', 'customSportNames', 'city', 'area']);
     const community = await row(ctx, 'communities', 'id', p.communityId), data = json(community.payload);
     ensure(!data.archived,409,'COMMUNITY_ARCHIVED','Bu topluluk kapatıldı.');
     ensure(community.owner_id === ctx.actor.id, 403, 'FORBIDDEN', 'Topluluk yöneticisi olmalısın.');
     ensure(integer(p.expectedVersion, 'Sürüm', 1) === (data.version ?? 1), 409, 'VERSION_CONFLICT', 'Topluluk değişti. Yenileyip tekrar dene.');
-    const primarySport = p.sport ? choice(p.sport, SPORTS, 'Branş') : (Array.isArray(p.sports) && p.sports[0] ? choice(p.sports[0], SPORTS, 'Branş') : data.sport);
-    const sportsList = Array.isArray(p.sports) && p.sports.length ? p.sports.map(s => choice(s, SPORTS, 'Branş')) : (data.sports ?? [primarySport]);
+    const sentSport = legacySportInput(ctx, p.sport, data.sport), sentSports = legacySportsInput(ctx, p.sports, data.sports);
+    const primarySport = sentSport ? choice(sentSport, SPORTS, 'Branş') : (Array.isArray(sentSports) && sentSports[0] ? choice(sentSports[0], SPORTS, 'Branş') : data.sport);
+    const sportsList = Array.isArray(sentSports) && sentSports.length ? sentSports.map(s => choice(s, SPORTS, 'Branş')) : (data.sports ?? [primarySport]);
     ensure(sportsList.length <= 20);
     const next = { ...data, ...(p.city !== undefined ? { city: canonicalTurkishCity(text(p.city, 'İl', 2, 60)) } : {}), ...(p.area !== undefined ? { area: text(p.area, 'Bölge', 2, 60) } : {}), name: text(p.name, 'Topluluk adı', 3, 80), description: text(p.description ?? '', 'Açıklama', 0, 1000), sport: primarySport, sports: [...new Set([primarySport, ...sportsList])], version: (data.version ?? 1) + 1 };
+    applyCommunitySportNames(next, p, data);
     const access = choice(p.access, ['OPEN', 'APPROVAL', 'INVITE'], 'Katılım');
     await ctx.db.run('UPDATE communities SET access=?,payload=? WHERE id=?', [access, encode(next), community.id]);
     await ctx.db.run('UPDATE threads SET title=? WHERE pair_key=?', [next.name, `community:${community.id}`]);

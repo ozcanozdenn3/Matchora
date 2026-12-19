@@ -5,6 +5,7 @@ import { ENTRY_LABELS } from './fees.mjs';
 import { canonicalTurkishCity } from './turkish-locale.mjs';
 import { tournamentRules } from './tournament-rules.mjs';
 import { registeredVenue } from './venue-match.mjs';
+import { applyCustomSportName } from './sport-compat.mjs';
 
 export const managementHandlers={
  'event.update':async(ctx,p)=>{
@@ -58,13 +59,14 @@ export const managementHandlers={
  'challenge.cancel':async(ctx,p)=>{keys(p,['challengeId']);const item=await row(ctx,'challenges','id',p.challengeId),team=await row(ctx,'teams','id',item.from_team);ensure(team.captain_id===ctx.actor.id,403,'FORBIDDEN','Gönderen takım kaptanı olmalısın.');ensure(item.status==='PENDING',409,'INVALID_STATE','Yalnız bekleyen teklif geri çekilebilir.');await ctx.db.run("UPDATE challenges SET status='DECLINED' WHERE id=?",[item.id]);await release(ctx,item.created_by,`challenge:${item.id}`);await audit(ctx,'challenge.cancel',item.id);return{cancelled:true};},
  'team.request.cancel':async(ctx,p)=>{keys(p,['requestId']);const request=await row(ctx,'join_requests','id',p.requestId);ensure(request.scope==='team'&&request.user_id===ctx.actor.id,403,'FORBIDDEN','Başvuru sana ait değil.');ensure(request.status==='pending',409,'INVALID_STATE','Başvuru beklemede değil.');await ctx.db.run("UPDATE join_requests SET status='cancelled' WHERE id=?",[request.id]);await release(ctx,request.user_id,`team-join:${request.scope_id}`,false,ENTRY_LABELS.team);return{cancelled:true};},
  'team.update':async(ctx,p)=>{
-  const fields=['name','badge','colorHex','city','area','requiredMmr','availability','description','recruitingOpen','homeVenue','networkScope','coCaptainId','substituteIds','achievements'];keys(p,['teamId','expectedVersion',...fields]);
+  const fields=['name','badge','colorHex','city','area','requiredMmr','availability','description','recruitingOpen','homeVenue','networkScope','coCaptainId','substituteIds','achievements','customSportName'];keys(p,['teamId','expectedVersion',...fields]);
   const team=await row(ctx,'teams','id',p.teamId),data=json(team.payload);ensure(!data.archived,409,'TEAM_ARCHIVED','Bu takım kapatıldı.');ensure(team.captain_id===ctx.actor.id,403,'FORBIDDEN','Kaptan yetkisi gerekiyor.');
   if(p.expectedVersion!=null)ensure(integer(p.expectedVersion,'Sürüm',1)===(data.version??1),409,'VERSION_CONFLICT','Takım güncellendi. Yenile ve tekrar dene.');
   ensure(fields.some(field=>p[field]!==undefined),400,'INVALID_INPUT','Güncellenecek takım bilgisini seç.');const next={...data,version:(data.version??1)+1};
   for(const [field,label,min,max] of [['name','Takım adı',3,60],['badge','Amblem',1,12],['city','İl',2,60],['area','Bölge',2,60],['availability','Müsaitlik',0,200],['description','Açıklama',0,1000],['homeVenue','Ev sahası',0,160]])if(p[field]!==undefined){if(p[field]===null){if(min===0)next[field]='';}else next[field]=field==='city'?canonicalTurkishCity(text(p[field],label,min,max)):text(p[field],label,min,max);}
   if(p.colorHex!==undefined){ensure(typeof p.colorHex==='string'&&/^#[a-fA-F0-9]{8}$/.test(p.colorHex),400,'INVALID_INPUT','Takım rengi geçersiz.');next.colorHex=p.colorHex;}
   if(p.requiredMmr!==undefined)next.requiredMmr=integer(p.requiredMmr,'MMR',0,3000);
+  applyCustomSportName(next,team.sport,p.customSportName,data.customSportName);
   if(p.recruitingOpen!==undefined){ensure(typeof p.recruitingOpen==='boolean');next.recruitingOpen=p.recruitingOpen;}
   if(p.networkScope!==undefined)next.networkScope=choice(p.networkScope,['CITY','CAMPUS','COMPANY','TRAVEL'],'Kapsam');
   if(p.coCaptainId!==undefined)next.coCaptainId=p.coCaptainId?text(p.coCaptainId,'İkinci kaptan',2,80):null;

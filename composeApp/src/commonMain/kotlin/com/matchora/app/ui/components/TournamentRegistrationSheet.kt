@@ -45,7 +45,7 @@ fun TournamentRegistrationSheet(
                         withdraw -> "Kaptanı olduğun kayıtlı takım bulunamadı."
                         alreadyIn -> "Takımın bu turnuvaya zaten kayıtlı. Kadroyu değiştirmek için önce kaydı geri çek."
                         takenOut -> "Organizatör kaydını kaldırdı. Yeniden kayıt için organizatörün izni gerekiyor."
-                        else -> "Bu turnuvaya katılabilmek için '${tournament.sport.label}' branşında kaptanı olduğun bir takım gerekiyor."
+                        else -> "Bu turnuvaya katılabilmek için '${tournament.displaySportLabel}' branşında kaptanı olduğun bir takım gerekiyor."
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MColors.Ink600

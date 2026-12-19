@@ -152,7 +152,7 @@ fun ModerationSheet(onDismiss: () -> Unit) {
                             Text("${item.s("applicantName")} · ${item.s("city")} · ${item.s("area")}\n${item.s("address")}")
                             if (item.s("phone").isNotBlank()) Text("Telefon: ${item.s("phone")}", style = MaterialTheme.typography.bodySmall)
                             if (item.s("description").isNotBlank()) Text(item.s("description"), style = MaterialTheme.typography.bodySmall, color = MColors.Ink500)
-                            Text("${item.i("courts")} saha · ${item.ss("sports").joinToString()}\n${item.ss("amenities").joinToString()}", style = MaterialTheme.typography.bodySmall)
+                            Text("${item.i("courts")} saha · ${sportBadges(item.ss("sports").map(::sportFromWire).distinct(), item.ss("customSportNames")).joinToString { it.label }}\n${item.ss("amenities").joinToString()}", style = MaterialTheme.typography.bodySmall)
                             ModerationVenueApplicationPhotos(item.ss("photoUploadIds"))
                             Text("Onay, başvurana işletmeci yetkisi verir ve tesisi yayınlar. İşletme yetkisini doğruladıktan sonra onayla.", style = MaterialTheme.typography.bodySmall)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf(true to "Onayla ve yayınla", false to "Reddet").forEach { (approved, title) -> TextButton(onClick = {
@@ -385,6 +385,8 @@ fun CreateVenueSheet(venue: JsonObject? = null, application: Boolean = false, on
     var pickingRegion by remember { mutableStateOf(false) }
     var sport by remember { mutableStateOf(Sport.FOOTBALL) }
     var sports by remember(venue?.s("id"), application) { mutableStateOf(venue?.ss("sports")?.mapNotNull { name -> Sport.entries.firstOrNull { it.name == name } }.orEmpty()) }
+    // Typed names of branches that are not in the list; the manual branch stands in `sports` once for all of them.
+    var customNames by remember(venue?.s("id"), application) { mutableStateOf(venue?.ss("customSportNames").orEmpty()) }
     var hourlyPrice by remember(venue?.s("id"), application) { mutableStateOf(venue?.i("hourlyPriceTry", 0)?.takeIf { it > 0 }?.toString().orEmpty()) }
     val hourlyPriceValue = hourlyPrice.toIntOrNull()
     var amenities by remember(venue?.s("id"), application) { mutableStateOf(venue?.ss("amenities")?.joinToString(", ").orEmpty()) }
@@ -406,9 +408,19 @@ fun CreateVenueSheet(venue: JsonObject? = null, application: Boolean = false, on
         MFloatingInputBox("Tesis adı", name, { name = it.take(100); pendingKey = null }, placeholder = "Örn: Moda Sahil Arena",
             icon = Icons.Rounded.Stadium, badgeText = "Zorunlu")
         VenueFormCard(Icons.Rounded.SportsSoccer, "Branşlar", badge = "Zorunlu") {
-            VenueSportChips(sports, enabled = !saving,
-                onRemove = { removed -> sports = sports - removed; pendingKey = null },
-                onAdd = { added -> sport = added; if (added !in sports && sports.size < 20) { sports = sports + added; pendingKey = null } })
+            VenueSportChips(sportBadges(sports, customNames), enabled = !saving,
+                onRemove = { removed ->
+                    // A typed name goes on its own; the manual branch leaves with its last name.
+                    if (removed.typed) customNames = customNames - removed.label
+                    if (!removed.typed || customNames.isEmpty()) sports = sports - removed.sport
+                    pendingKey = null
+                },
+                onAdd = { added -> sport = added; if (added !in sports && sports.size < 20) { sports = sports + added; pendingKey = null } },
+                onManualName = { typed ->
+                    val names = addManualSportName(customNames, typed)
+                    if (names == null) toastNotifier?.invoke(MANUAL_SPORT_NAMES_FULL, "ℹ️")
+                    else if (Sport.CUSTOM in sports || sports.size < 20) { customNames = names; if (Sport.CUSTOM !in sports) sports = sports + Sport.CUSTOM; pendingKey = null }
+                })
         }
         MFloatingActionRow("İl ve ilçe", "$city · $area", Icons.Rounded.LocationCity, onClick = { pickingRegion = true })
         MFloatingInputBox("Açık adres", address, { address = it.take(300); pendingKey = null }, placeholder = "Mahalle, cadde, sokak, kapı no",
@@ -522,7 +534,7 @@ fun CreateVenueSheet(venue: JsonObject? = null, application: Boolean = false, on
                             "cancellationHours" to cancellation,
                             "hourlyPriceTry" to hourlyPriceValue,
                             "photoUploadIds" to uploadIds
-                        )
+                        ).withCustomSportNames(sports, customNames)
                         val op = if (application) "venue.application.create" else if (venue == null) "venue.create" else "venue.update"
                         val payload = if (application || venue == null) fields else JsonObject(fields + apiPayload("venueId" to venue.s("id"), "expectedVersion" to venue.i("version", 1)))
                         repo.command(op, payload, requestKey)
@@ -737,17 +749,19 @@ private fun VenueStepperRow(icon: ImageVector, label: String, value: Int, range:
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun VenueSportChips(sports: List<Sport>, enabled: Boolean, onRemove: (Sport) -> Unit, onAdd: (Sport) -> Unit) {
+private fun VenueSportChips(badges: List<SportBadge>, enabled: Boolean, onRemove: (SportBadge) -> Unit, onAdd: (Sport) -> Unit, onManualName: (String) -> Unit) {
     var picking by remember { mutableStateOf(false) }
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        sports.forEach { sport ->
+        badges.forEach { badge ->
             Row(
                 Modifier.height(32.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFFF3F5F9))
-                    .clickable(enabled = enabled) { onRemove(sport) }.padding(start = 9.dp, end = 7.dp),
+                    .clickable(enabled = enabled) { onRemove(badge) }.padding(start = 9.dp, end = 7.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                Text(sport.emoji, fontSize = 13.sp)
-                Text(sport.label, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = MColors.Ink800, maxLines = 1)
+                Text(badge.emoji, fontSize = 13.sp)
+                // A typed name is shown as written; a long one is shortened instead of pushing the chip off the row.
+                if (badge.typed) UserText(badge.label, Modifier.weight(1f, fill = false), fontSize = 13.sp, fontWeight = FontWeight.Medium, color = MColors.Ink800, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                else Text(badge.label, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = MColors.Ink800, maxLines = 1)
                 Icon(Icons.Rounded.Close, appText("Kaldır"), Modifier.size(13.dp), tint = MColors.Ink500)
             }
         }
@@ -760,7 +774,8 @@ private fun VenueSportChips(sports: List<Sport>, enabled: Boolean, onRemove: (Sp
             Text("Branş ekle", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MColors.BrandDeep)
         }
     }
-    if (picking) SportPickerSheet(null, Sport.entries, false, onDismiss = { picking = false }, onSelect = { selected -> picking = false; if (selected != null) onAdd(selected) })
+    if (picking) SportPickerSheet(null, Sport.entries, false, onDismiss = { picking = false }, onSelect = { selected -> picking = false; if (selected != null) onAdd(selected) },
+        onManualName = { typed, _ -> picking = false; onManualName(typed) })
 }
 
 @Composable

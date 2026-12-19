@@ -175,7 +175,7 @@ fun CommunitySpotlightCard(
             }
             if (community.sports.isNotEmpty()) {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(community.sports) { sport ->
+                    items(community.sportBadges) { badge ->
                         Surface(
                             shape = RoundedCornerShape(8.dp),
                             color = Color(0xFFF1F5F9),
@@ -183,7 +183,7 @@ fun CommunitySpotlightCard(
                             border = BorderStroke(1.dp, Color(0xFFE2E8F0))
                         ) {
                             Text(
-                                text = "${sport.emoji} ${appText(sport.label)}",
+                                text = sportBadgeText(badge),
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                 fontSize = 10.5.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -328,7 +328,7 @@ fun TeamSpotlightCard(team: TeamProfile, primaryLabel: String, onPrimary: () -> 
     MCard(Modifier.fillMaxWidth(), cornerRadius = 16.dp, elevation = 2.dp, onClick = onDetails) {
         SpotlightTitle(
             title = team.name,
-            subtitle = "${team.sport.emoji} ${appText(team.sport.label)} · ${team.area}",
+            subtitle = "${team.sport.emoji} ${sportLabelText(team.sport, team.customSportName)} · ${team.area}",
             emblem = team.badge,
             category = if (team.isMine && team.captainId == DemoData.ME) "TAKIMIN · KAPTANSIN" else if (team.isMine) "TAKIMIN" else if (team.lookingForOpponent) "RAKİP ARIYOR" else "KULÜP PROFİLİ",
             accent = if (team.isMine) GoldAccent else MintAccent,

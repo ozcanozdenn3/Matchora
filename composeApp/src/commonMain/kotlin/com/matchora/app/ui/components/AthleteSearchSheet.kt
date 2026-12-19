@@ -13,7 +13,6 @@ import androidx.compose.ui.unit.dp
 import com.matchora.app.data.*
 import com.matchora.app.domain.Sport
 import com.matchora.app.state.Player
-import com.matchora.app.state.label
 import com.matchora.app.ui.theme.MColors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -28,7 +27,6 @@ fun AthleteSearchSheet(onDismiss: () -> Unit, onSelect: (Player) -> Unit, initia
     var city by remember { mutableStateOf("") }
     var area by remember { mutableStateOf("") }
     var sport by remember { mutableStateOf<Sport?>(null) }
-    var sportMenu by remember { mutableStateOf(false) }
     var rows by remember(owner, query, city, area, sport) { mutableStateOf(emptyList<JsonObject>()) }
     var cursor by remember(owner, query, city, area, sport) { mutableStateOf<String?>(null) }
     var loading by remember(owner, query, city, area, sport) { mutableStateOf(true) }
@@ -86,22 +84,8 @@ fun AthleteSearchSheet(onDismiss: () -> Unit, onSelect: (Player) -> Unit, initia
                 MPremiumTextField(city, { city = it.take(60) }, label = "İl · isteğe bağlı", modifier = Modifier.weight(1f))
                 MPremiumTextField(area, { area = it.take(60) }, label = "İlçe · isteğe bağlı", modifier = Modifier.weight(1f))
             }
-            Box {
-                OutlinedButton(onClick = { sportMenu = true }) {
-                    Icon(Icons.Rounded.Sports, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(sport?.label ?: "Tüm branşlar")
-                }
-                DropdownMenu(
-                    expanded = sportMenu, onDismissRequest = { sportMenu = false },
-                    modifier = Modifier.heightIn(max = 320.dp)
-                ) {
-                    DropdownMenuItem(text = { Text("Tüm branşlar") }, onClick = { sport = null; sportMenu = false })
-                    Sport.entries.forEach { option ->
-                        DropdownMenuItem(text = { Text(option.label) }, onClick = { sport = option; sportMenu = false })
-                    }
-                }
-            }
+            // The shared picker instead of a 186-row menu: tabs, search and families.
+            MCompactSportPill(sport, { sport = it }, Modifier.fillMaxWidth())
             if (loading) LinearProgressIndicator(Modifier.fillMaxWidth(), color = MColors.Brand)
             error?.let { message ->
                 Text(message, color = MColors.Rose, style = MaterialTheme.typography.bodySmall)

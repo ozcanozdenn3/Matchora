@@ -3,6 +3,7 @@ import { ensure,json } from './errors.mjs';
 import { row,encode,notify } from './model.mjs';
 import { coarseMemoryLocation } from './memory-feed.mjs';
 import { canonicalTurkishCity, sameTurkishPlace } from './turkish-locale.mjs';
+import { applyCustomSportName } from './sport-compat.mjs';
 
 export function assertTeamOpen(team){ensure(!json(team.payload).archived,409,'TEAM_ARCHIVED','Bu takım kapatıldı; yeni işlem yapılamaz.');}
 
@@ -24,6 +25,7 @@ export async function scheduleChallenge(ctx,challenge,data){
  const area=matchedVenue?.data.area??homeData.area??place.area??city;
  const eventId=id(),threadId=id(),title=`${homeData.name} – ${json(away.payload).name}`;
  const payload={title,sport:home.sport,venue:matchedVenue?.data.name??data.venue,city,area,mode:'COMPETITIVE',levelRange:'Takım maçı',minReliability:0,verifiedOnly:false,description:data.note,isTeamEvent:true,challengeId:challenge.id,homeTeamId:home.id,awayTeamId:away.id,networkScope:'CITY',...(matchedVenue?{venueId:matchedVenue.id}:{}),...(venuePoint?{approximateLocation:venuePoint,saveMeetingLocation:true}:{})};
+ applyCustomSportName(payload,home.sport,null,homeData.customSportName||json(away.payload).customSportName);
  await ctx.db.run('INSERT INTO events(id,host_id,sport,status,capacity,starts_at,ends_at,commitment,city,district,latitude,longitude,payload,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',[eventId,home.captain_id,home.sport,'FULL',all.length,data.startsAtEpochMillis,data.startsAtEpochMillis+3600000,0,payload.city,payload.area,venuePoint?.latitude??null,venuePoint?.longitude??null,encode(payload),ctx.now]);
  await ctx.db.run('INSERT INTO threads(id,kind,event_id,title,created_at) VALUES(?,?,?,?,?)',[threadId,'EVENT',eventId,title,ctx.now]);
  for(const userId of all){

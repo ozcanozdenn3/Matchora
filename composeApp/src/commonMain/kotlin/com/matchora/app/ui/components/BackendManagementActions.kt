@@ -16,6 +16,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.matchora.app.data.*
+import com.matchora.app.domain.Sport
 import com.matchora.app.state.*
 import com.matchora.app.ui.theme.MColors
 import kotlinx.coroutines.launch
@@ -324,14 +325,17 @@ fun BackendCommunityActions(community: CommunityInfo, onArchived: () -> Unit = {
         var name by remember { mutableStateOf(community.name) }
         var description by remember { mutableStateOf(community.description) }
         var access by remember { mutableStateOf(community.access) }
-        var selectedSports by remember { mutableStateOf(community.sports.ifEmpty { listOf(com.matchora.app.domain.Sport.FOOTBALL) }) }
+        var selectedSports by remember { mutableStateOf(community.sports.ifEmpty { listOf(Sport.FOOTBALL) }) }
+        // Typed names of the manual branch; it stands in the list once for all of them.
+        var customNames by remember { mutableStateOf(community.customSportNames) }
+        val toast = LocalToastNotifier.current
         AlertDialog(onDismissRequest = { edit = false }, title = { Text("Topluluğu düzenle") }, text = { Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             MPremiumTextField(name, { name = it.take(80) }, label = "Ad")
             MPremiumTextField(description, { description = it.take(1000) }, label = "Açıklama", singleLine = false, minLines = 2, maxLines = 4)
             MFloatingDropdownBox("Katılım", access, CommunityAccess.entries, { it.label }, { access = it })
             Text("Branşlar", style = MaterialTheme.typography.labelMedium)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                com.matchora.app.domain.Sport.entries.filter { it != com.matchora.app.domain.Sport.CUSTOM }.take(4).forEach { sp ->
+                popularSports(SportTab.SPORT).take(4).forEach { sp ->
                     val active = sp in selectedSports
                     FilterChip(active, {
                         selectedSports = if (active && selectedSports.size > 1) selectedSports - sp else (selectedSports + sp).distinct()
@@ -342,9 +346,23 @@ fun BackendCommunityActions(community: CommunityInfo, onArchived: () -> Unit = {
                 if (picked != null) {
                     selectedSports = if (picked in selectedSports && selectedSports.size > 1) selectedSports - picked else (listOf(picked) + selectedSports).distinct()
                 }
-            }, allowAll = false)
-            Text("Seçili: ${selectedSports.joinToString(", ") { it.label }}", style = MaterialTheme.typography.bodySmall)
-        } }, confirmButton = { TextButton(onClick = { command("community.update", apiPayload("communityId" to community.id, "expectedVersion" to (original?.i("version", 1) ?: 1), "name" to name, "description" to description, "access" to access, "sport" to (selectedSports.firstOrNull() ?: com.matchora.app.domain.Sport.FOOTBALL).name, "sports" to selectedSports.map { it.name })); edit = false }, enabled = name.trim().length >= 3 && selectedSports.isNotEmpty()) { Text("Kaydet") } }, dismissButton = { TextButton(onClick = { edit = false }) { Text("Vazgeç") } })
+            }, allowAll = false, customName = customNames.firstOrNull(), addsToList = true,
+                onManualName = { typed, _ ->
+                    val names = addManualSportName(customNames, typed, first = true)
+                    if (names == null) toast?.invoke(MANUAL_SPORT_NAMES_FULL, "ℹ️")
+                    else { customNames = names; selectedSports = (listOf(Sport.CUSTOM) + selectedSports).distinct() }
+                })
+            // Every branch is a chip; tapping one removes it while another branch remains.
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                sportBadges(selectedSports, customNames).forEach { badge ->
+                    MPillActionButton("${sportBadgeText(badge).let { if (it.length > 22) it.take(21) + "…" else it }} ✕", {
+                        val nextNames = if (badge.typed) customNames - badge.label else customNames
+                        val nextSports = if (badge.typed && nextNames.isNotEmpty()) selectedSports else selectedSports - badge.sport
+                        if (nextSports.isNotEmpty()) { customNames = nextNames; selectedSports = nextSports }
+                    }, tone = MPillTone.NEUTRAL, compact = true)
+                }
+            }
+        } }, confirmButton = { TextButton(onClick = { command("community.update", communityUpdatePayload(community.id, original?.i("version", 1) ?: 1, name, description, access, selectedSports, customNames)); edit = false }, enabled = name.trim().length >= 3 && selectedSports.isNotEmpty()) { Text("Kaydet") } }, dismissButton = { TextButton(onClick = { edit = false }) { Text("Vazgeç") } })
     }
     if (remove) {
         val members = snapshot?.a("ownedCommunityMembers")?.filter { it.s("community_id") == community.id && it.s("user_id") != backend.userId }.orEmpty()

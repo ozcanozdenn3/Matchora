@@ -29,11 +29,15 @@ fun CreateCommunitySheet(city: String, district: String, onDismiss: () -> Unit, 
     var sports by remember(form) { mutableStateOf(draft.ss("sports").mapNotNull { runCatching { Sport.valueOf(it) }.getOrNull() }.ifEmpty { listOf(sport) }) }
     // Football is only the starting value: the first sport the organiser picks replaces it instead of joining it.
     var sportPicked by remember(form) { mutableStateOf(draft.b("sportPicked")) }
+    // Names typed for branches that are not in the list; the manual branch stands in `sports` once for all of them.
+    var customNames by remember(form) { mutableStateOf(draft.ss("customSportNames")) }
+    val sportError = manualSportNamesError(sports, customNames)
+    val toast = LocalToastNotifier.current
     var selectedCity by remember(form) { mutableStateOf(draft.s("city", city)) }
     var selectedDistrict by remember(form) { mutableStateOf(draft.s("district", district)) }
     var location by remember { mutableStateOf(false) }
     CreationDraftEffect(form) { apiPayload("name" to name, "description" to description, "type" to type,
-        "access" to access, "sport" to sport, "sports" to sports, "sportPicked" to sportPicked, "city" to selectedCity, "district" to selectedDistrict) }
+        "access" to access, "sport" to sport, "sports" to sports, "customSportNames" to customNames, "sportPicked" to sportPicked, "city" to selectedCity, "district" to selectedDistrict) }
     ActivitySheet("Topluluğunu oluştur", "Spor çevreni bir araya getir", { form.requestDismiss(onDismiss) }, Icons.Rounded.Hub,
         confirmDismiss = { form.confirmDismiss(onDismiss) }) {
         CreationFormBody(form) {
@@ -46,29 +50,40 @@ fun CreateCommunitySheet(city: String, district: String, onDismiss: () -> Unit, 
             icon = Icons.Rounded.Hub,
             badgeText = "Zorunlu"
         )
-        SportPickerField(sport, { selected ->
-            if (selected != null) {
-                sport = selected
-                // The latest pick leads the list, and the list's first sport is the community's main one.
-                sports = if (sportPicked) (listOf(selected) + (sports - selected)).take(12) else listOf(selected)
-                sportPicked = true
-            }
-        }, allowAll = false)
-        if (sports.size > 1) {
+        // The latest pick leads the list, and the list's first sport is the community's main one.
+        fun lead(selected: Sport) {
+            sport = selected
+            sports = if (sportPicked) (listOf(selected) + (sports - selected)).take(12) else listOf(selected)
+            if (Sport.CUSTOM !in sports) customNames = emptyList()
+            sportPicked = true
+        }
+        SportPickerField(sport, { selected -> if (selected != null) lead(selected) }, allowAll = false,
+            customName = customNames.firstOrNull(), addsToList = true,
+            onManualName = { name, _ ->
+                val names = addManualSportName(customNames, name, first = true)
+                if (names == null) toast?.invoke(MANUAL_SPORT_NAMES_FULL, "ℹ️")
+                else { customNames = names; lead(Sport.CUSTOM) }
+            })
+        if (sportError != null) Text(sportError, color = MColors.Rose, style = MaterialTheme.typography.bodySmall)
+        val badges = sportBadges(sports, customNames)
+        if (badges.size > 1) {
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                sports.forEach { sp ->
+                badges.forEach { badge ->
                     MPillActionButton(
-                        text = "${sp.emoji} ${sp.label} ✕",
+                        text = "${sportBadgeText(badge)} ✕",
                         tone = MPillTone.NEUTRAL,
                         compact = true,
                         onClick = {
-                            if (sports.size > 1) {
-                                val nextSports = sports - sp
+                            // A typed name goes on its own; the manual branch leaves with its last name.
+                            val nextNames = if (badge.typed) customNames - badge.label else customNames
+                            val nextSports = if (badge.typed && nextNames.isNotEmpty()) sports else sports - badge.sport
+                            if (nextSports.isNotEmpty()) {
+                                customNames = nextNames
                                 sports = nextSports
-                                if (sport == sp) sport = nextSports.first()
+                                if (sport !in nextSports) sport = nextSports.first()
                             }
                         }
                     )
@@ -107,9 +122,9 @@ fun CreateCommunitySheet(city: String, district: String, onDismiss: () -> Unit, 
             if (needsTokens) { requestTokens(); return@MButton }
             val district = selectedDistrict.trim().ifBlank { "Merkez" }
             val community = CommunityInfo("community_${Clock.System.now().toEpochMilliseconds()}", name.trim(), type, district, 1,
-                access, type.emoji, 0, description.trim(), sports, selectedCity)
+                access, type.emoji, 0, description.trim(), sports, selectedCity, customSportNames = customNames)
             form.submit("community.create", community.toApiPayload(), { onCreate(community) }, onPublished, onDismiss)
-        }, enabled = !form.busy && (needsTokens || name.trim().length >= 3 && selectedCity.isNotBlank() && selectedDistrict.trim().length >= 2))
+        }, enabled = !form.busy && (needsTokens || name.trim().length >= 3 && selectedCity.isNotBlank() && selectedDistrict.trim().length >= 2 && sportError == null))
         }
         }
     }

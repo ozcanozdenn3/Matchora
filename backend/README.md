@@ -60,6 +60,8 @@ Simülatör Keychain yetkileri Xcode'un kullandığı Mach-O XML/DER bölümleri
 - `POST /v1/auth/exchange`, `/otp/start`, `/otp/verify`, `/contact/start`, `/contact/verify`, `/refresh`, `/logout`. Tüm auth yolları `/v1/auth` altındadır.
 - `POST /v1/auth/dev`: yalnız açıkça etkinleştirilmiş yerel geliştirme.
 - `POST /v1/commands/:operation`: Bearer oturumu, JSON ve `Idempotency-Key` gerekir.
+- `X-Matchora-Catalog: 2` başlığı: 186 kodluk branş kataloğunu bilen uygulama (1.6+) her istekte ve anlık bağlantıda gönderir. Başlık yoksa (yayındaki eski sürümler) yanıtlardaki yeni branş kodları `sport: "CUSTOM"` + `customSportName` (branş adı), `sports` listelerinde tek `CUSTOM` olarak döner; girişlerde 186 kodun tümü her istemciden kabul edilir. Tek yer: `src/sport-compat.mjs`, katalog: `src/sports.mjs`.
+- Elle branş adı: tek branşlı kayıtlarda (ilan, turnuva, takım, topluluğun ana branşı, anı) `customSportName`; çok branşlı kayıtlarda (tesis, tesis başvurusu, topluluk listesi, sporcu pasaportu) `customSportNames` (en fazla 5). İsteğe bağlıdır, 2–60 karakterdir ve yalnız `CUSTOM` seçiliyken saklanır; ilan ve turnuvanın önceki kuralları değişmedi (ilanda `CUSTOM` ile zorunlu, turnuvada en fazla 80 karakter).
 - `GET /v1/threads/:id/messages?before=...&limit=50`: eski mesajlar.
 - `POST /v1/media`: JPEG/PNG; sunucuda decode/resize/yeniden kodlama. `GET /v1/media/:id` her istekte erişimi kontrol eder.
 - `GET /v1/passports/verify?code=...`: kısa süreli, imzalı sporcu kartı; özel iletişim alanı içermez.

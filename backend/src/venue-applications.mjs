@@ -5,17 +5,19 @@ import { row,profile,encode,audit,notify,hold,release } from './model.mjs';
 import { feesOf } from './fees.mjs';
 import { venuePhotoUploadIds } from './operations.mjs';
 import { SPORTS } from './sports.mjs';
+import { applyCustomSportNames } from './sport-compat.mjs';
 import { canonicalTurkishCity, sameTurkishPlace } from './turkish-locale.mjs';
 
 export const venueApplicationHandlers={
  'venue.application.create':async(ctx,p)=>{
-  keys(p,['name','city','area','sports','amenities','courts','cancellationHours','hourlyPriceTry','address','approximateLocation','phone','description','photoUploadIds']);await profile(ctx);
+  keys(p,['name','city','area','sports','customSportNames','amenities','courts','cancellationHours','hourlyPriceTry','address','approximateLocation','phone','description','photoUploadIds']);await profile(ctx);
   ensure(Array.isArray(p.sports)&&p.sports.length>0&&p.sports.length<=20&&new Set(p.sports).size===p.sports.length);
   ensure(Array.isArray(p.amenities??[])&&(p.amenities??[]).length<=30);
   const pending=await ctx.db.get("SELECT COUNT(*) AS n FROM venue_applications WHERE user_id=? AND status='pending'",[ctx.actor.id]);
   ensure(Number(pending.n)<3,409,'APPLICATION_LIMIT','En fazla üç bekleyen tesis başvurusu olabilir.');
   const photoUploadIds=await venuePhotoUploadIds(ctx,p.photoUploadIds,[]);
   const payload={name:text(p.name,'Tesis adı',3,100),city:canonicalTurkishCity(text(p.city,'İl',2,60)),area:text(p.area,'İlçe',2,80),address:text(p.address,'Tesis adresi',10,300),sports:p.sports.map(s=>choice(s,SPORTS,'Branş')),amenities:(p.amenities??[]).map(a=>text(a,'Olanak',1,60)),courts:integer(p.courts,'Saha sayısı',1,50),cancellationHours:integer(p.cancellationHours??24,'İptal süresi',0,168),hourlyPriceTry:integer(p.hourlyPriceTry??0,'Saatlik ücret',0,100000),approximateLocation:venueLocation(p.approximateLocation),phone:text(p.phone??'','Telefon',0,40),description:text(p.description??'','Açıklama',0,1000),photoUploadIds};
+  applyCustomSportNames(payload,payload.sports,p.customSportNames);
   const duplicate=await ctx.db.all("SELECT payload FROM venue_applications WHERE user_id=? AND status='pending'",[ctx.actor.id]);
   ensure(!duplicate.some(a=>{const v=json(a.payload);return sameTurkishPlace(v.name,payload.name)&&sameTurkishPlace(v.city,payload.city)&&sameTurkishPlace(v.area,payload.area);}),409,'ALREADY_REQUESTED','Bu tesisin başvurusu zaten inceleniyor.');
   const applicationId=id();await hold(ctx,ctx.actor.id,`venue-application:${applicationId}`,feesOf(ctx).venueApplication,'Tesis başvuru ücreti',true);await ctx.db.run("INSERT INTO venue_applications(id,user_id,payload,status,created_at,updated_at) VALUES(?,?,?,'pending',?,?)",[applicationId,ctx.actor.id,encode(payload),ctx.now,ctx.now]);

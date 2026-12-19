@@ -189,13 +189,13 @@ object DemoData {
             description = "Kask zorunludur. Kartal sahiline kadar gidip dönüşte kahve molası."
         ),
         SportEvent(
-            id = "e12", title = "FC 25 Kadıköy E-Kupa Elemesi", sport = Sport.ESPORTS_FC, venue = "Online · PS5 / Crossplay Lobi",
+            id = "e12", title = "EA FC Kadıköy E-Kupa Elemesi", sport = Sport.ESPORTS_FC, venue = "Online · PS5 / Crossplay Lobi",
             area = "Kadıköy Online", day = "Bugün", time = "21:30", startsInMin = 110, durationMin = 45, distanceKm = 0.1f,
             capacity = 2, participantIds = listOf("p1"), waitlistCount = 0,
             mode = PlayMode.COMPETITIVE, levelRange = "Div 1-3", minReliability = 85, verifiedOnly = true,
             pricePerPersonTry = 50, hostId = "p1", status = EventStatus.FILLING,
             score = ScoreBreakdown(95, 90, 88, 92, 94, listOf("Düşük ping lobi", "PSN & EA ID doğrulanmış")),
-            description = "FC 25 1v1 rekabetçi eleme maçı. Maç sonucu ekran görüntüsü ile sisteme onaylatılır."
+            description = "EA FC 1v1 rekabetçi eleme maçı. Maç sonucu ekran görüntüsü ile sisteme onaylatılır."
         ),
         SportEvent(
             id = "e13", title = "Valorant 5v5 Topluluk Scrim", sport = Sport.ESPORTS_VALORANT, venue = "Online · Riot TR & Discord",
@@ -358,7 +358,7 @@ object DemoData {
             emptyList(), isLeague = false
         ),
         TournamentInfo(
-            "tr4", "FC 25 Kadıköy E-Kupa 🏆", Sport.ESPORTS_FC, "Tek eleme · 16 Oyuncu", 14, 16, "28 Eki – 05 Kas",
+            "tr4", "EA FC Kadıköy E-Kupa 🏆", Sport.ESPORTS_FC, "Tek eleme · 16 Oyuncu", 14, 16, "28 Eki – 05 Kas",
             "Online Discord Arena", "Crossplay (PS5 / PC / Xbox)", "Kayıtlar açık", "Ödül: 5.000 TKN & Kupa",
             listOf(BracketMatch(1, "Özcan Ö. (TR)", "Emre K. (TR)", null, null), BracketMatch(1, "Kaan U. (TR)", "Burak S. (TR)", null, null)),
             emptyList(), isLeague = false

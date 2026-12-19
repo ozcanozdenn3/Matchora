@@ -1701,6 +1701,9 @@ private fun CreateMemoryPostSheet(
 ) {
     val liveMode = LocalBackendRepository.current != null
     var selectedSport by remember { mutableStateOf(initialPost?.sport ?: Sport.FOOTBALL) }
+    // A branch that is not in the list: Sport.CUSTOM plus the name the author typed.
+    var customSportName by remember { mutableStateOf(initialPost?.customSportName.orEmpty()) }
+    var customIsGame by remember { mutableStateOf(false) }
     val venueOptions = if (liveMode) emptyList() else listOf(
         "Moda Sahil Arena · Moda",
         "Kalamış Tenis Kulübü · Kalamış",
@@ -1775,7 +1778,8 @@ private fun CreateMemoryPostSheet(
                     timeAgo = "Şimdi",
                     likes = 1,
                     sceneTheme = selectedTheme,
-                    customBitmap = pickedBitmap, remoteUploadId = initialPost?.remoteUploadId
+                    customBitmap = pickedBitmap, remoteUploadId = initialPost?.remoteUploadId,
+                    customSportName = typedSportName(selectedSport, customSportName)
                 )
 
                 MCard(modifier = Modifier.fillMaxWidth()) {
@@ -1833,7 +1837,9 @@ private fun CreateMemoryPostSheet(
                             icon = Icons.Rounded.Palette
                         )
 
-                        SportPickerField(selectedSport, { if (it != null) selectedSport = it }, allowAll = false)
+                        SportPickerField(selectedSport, { if (it != null) selectedSport = it }, allowAll = false,
+                            customName = customSportName, customIsGame = customIsGame,
+                            onManualName = { name, isGame -> selectedSport = Sport.CUSTOM; customSportName = name; customIsGame = isGame })
 
                         MFloatingActionRow("İl ve ilçe", "$postCity · $postDistrict", Icons.Rounded.LocationCity, onClick = { showPostRegion = true })
                         VenueChoiceField("Konum & Saha", selectedVenue, { selectedVenue = it; mapPoint = null }, venueOptions, postCity)
@@ -1888,7 +1894,8 @@ private fun CreateMemoryPostSheet(
                                     likedByMe = false,
                                     sceneTheme = selectedTheme,
                                     customBitmap = pickedBitmap, remoteUploadId = initialPost?.remoteUploadId,
-                                    version = initialPost?.version ?: 1, status = if (initialPost?.status == "rejected") "pending" else "approved", approximateLocation = mapPoint
+                                    version = initialPost?.version ?: 1, status = if (initialPost?.status == "rejected") "pending" else "approved", approximateLocation = mapPoint,
+                                    customSportName = typedSportName(selectedSport, customSportName)
                                 )
                                 onPublish(post, selectedShareTarget.first)
                             },

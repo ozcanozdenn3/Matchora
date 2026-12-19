@@ -11,158 +11,11 @@ import com.matchora.app.ui.theme.MColors
 // Backend sözleşmeleri domain/Models.kt içinde kalır.
 // ═══════════════════════════════════════════════════════════════════════════════
 
-val Sport.label: String
-    get() = when (this) {
-        Sport.FOOTBALL -> "Futbol"
-        Sport.TENNIS -> "Tenis"
-        Sport.PADEL -> "Padel"
-        Sport.BASKETBALL -> "Basketbol"
-        Sport.VOLLEYBALL -> "Voleybol"
-        Sport.RUNNING -> "Koşu"
-        Sport.SWIMMING -> "Yüzme"
-        Sport.TABLE_TENNIS -> "Masa Tenisi"
-        Sport.BADMINTON -> "Badminton"
-        Sport.FITNESS -> "Fitness / GYM"
-        Sport.PILATES_YOGA -> "Pilates & Yoga"
-        Sport.CYCLING -> "Bisiklet"
-        Sport.ESPORTS_FC -> "FC 25 (FIFA)"
-        Sport.ESPORTS_VALORANT -> "Valorant"
-        Sport.ESPORTS_LOL -> "League of Legends"
-        Sport.ESPORTS_CS2 -> "CS2"
-        Sport.CHESS -> "Satranç"
-        Sport.HANDBALL -> "Hentbol"
-        Sport.FUTSAL -> "Futsal"
-        Sport.RUGBY -> "Ragbi"
-        Sport.AMERICAN_FOOTBALL -> "Amerikan Futbolu"
-        Sport.BASEBALL -> "Beyzbol"
-        Sport.SOFTBALL -> "Softbol"
-        Sport.CRICKET -> "Kriket"
-        Sport.HOCKEY -> "Çim Hokeyi"
-        Sport.ICE_HOCKEY -> "Buz Hokeyi"
-        Sport.WATER_POLO -> "Su Topu"
-        Sport.BEACH_VOLLEYBALL -> "Plaj Voleybolu"
-        Sport.SQUASH -> "Squash"
-        Sport.PICKLEBALL -> "Pickleball"
-        Sport.BOXING -> "Boks"
-        Sport.KICKBOXING -> "Kick Boks"
-        Sport.WRESTLING -> "Güreş"
-        Sport.JUDO -> "Judo"
-        Sport.KARATE -> "Karate"
-        Sport.TAEKWONDO -> "Tekvando"
-        Sport.FENCING -> "Eskrim"
-        Sport.ATHLETICS -> "Atletizm"
-        Sport.GYMNASTICS -> "Jimnastik"
-        Sport.WEIGHTLIFTING -> "Halter"
-        Sport.CROSSFIT -> "CrossFit"
-        Sport.DANCE -> "Dans"
-        Sport.HIKING -> "Doğa Yürüyüşü"
-        Sport.CLIMBING -> "Tırmanış"
-        Sport.ORIENTEERING -> "Oryantiring"
-        Sport.TRIATHLON -> "Triatlon"
-        Sport.ROWING -> "Kürek"
-        Sport.CANOEING -> "Kano"
-        Sport.SAILING -> "Yelken"
-        Sport.SURFING -> "Sörf"
-        Sport.DIVING -> "Dalış"
-        Sport.SKIING -> "Kayak"
-        Sport.SNOWBOARDING -> "Snowboard"
-        Sport.ICE_SKATING -> "Buz Pateni"
-        Sport.SKATEBOARDING -> "Kaykay"
-        Sport.ROLLER_SKATING -> "Paten"
-        Sport.GOLF -> "Golf"
-        Sport.ARCHERY -> "Okçuluk"
-        Sport.EQUESTRIAN -> "Binicilik"
-        Sport.BOWLING -> "Bowling"
-        Sport.BILLIARDS -> "Bilardo"
-        Sport.DARTS -> "Dart"
-        Sport.CUSTOM -> "Özel / Diğer"
-    }
-
-val Sport.emoji: String
-    get() = when (this) {
-        Sport.FOOTBALL -> "⚽"
-        Sport.TENNIS -> "🎾"
-        Sport.PADEL -> "🏓"
-        Sport.BASKETBALL -> "🏀"
-        Sport.VOLLEYBALL -> "🏐"
-        Sport.RUNNING -> "🏃"
-        Sport.SWIMMING -> "🏊"
-        Sport.TABLE_TENNIS -> "🏓"
-        Sport.BADMINTON -> "🏸"
-        Sport.FITNESS -> "🏋️"
-        Sport.PILATES_YOGA -> "🧘"
-        Sport.CYCLING -> "🚴"
-        Sport.ESPORTS_FC -> "🎮"
-        Sport.ESPORTS_VALORANT -> "🎯"
-        Sport.ESPORTS_LOL -> "⚔️"
-        Sport.ESPORTS_CS2 -> "💣"
-        Sport.CHESS -> "♟️"
-        Sport.HANDBALL -> "🤾"
-        Sport.FUTSAL -> "⚽"
-        Sport.RUGBY -> "🏉"
-        Sport.AMERICAN_FOOTBALL -> "🏈"
-        Sport.BASEBALL -> "⚾"
-        Sport.SOFTBALL -> "🥎"
-        Sport.CRICKET -> "🏏"
-        Sport.HOCKEY -> "🏑"
-        Sport.ICE_HOCKEY -> "🏒"
-        Sport.WATER_POLO -> "🤽"
-        Sport.BEACH_VOLLEYBALL -> "🏐"
-        Sport.SQUASH -> "🎾"
-        Sport.PICKLEBALL -> "🏓"
-        Sport.BOXING -> "🥊"
-        Sport.KICKBOXING -> "🥊"
-        Sport.WRESTLING -> "🤼"
-        Sport.JUDO -> "🥋"
-        Sport.KARATE -> "🥋"
-        Sport.TAEKWONDO -> "🥋"
-        Sport.FENCING -> "🤺"
-        Sport.ATHLETICS -> "🏃"
-        Sport.GYMNASTICS -> "🤸"
-        Sport.WEIGHTLIFTING -> "🏋️"
-        Sport.CROSSFIT -> "🏋️"
-        Sport.DANCE -> "💃"
-        Sport.HIKING -> "🥾"
-        Sport.CLIMBING -> "🧗"
-        Sport.ORIENTEERING -> "🧭"
-        Sport.TRIATHLON -> "🏊"
-        Sport.ROWING -> "🚣"
-        Sport.CANOEING -> "🛶"
-        Sport.SAILING -> "⛵"
-        Sport.SURFING -> "🏄"
-        Sport.DIVING -> "🤿"
-        Sport.SKIING -> "🎿"
-        Sport.SNOWBOARDING -> "🏂"
-        Sport.ICE_SKATING -> "⛸️"
-        Sport.SKATEBOARDING -> "🛹"
-        Sport.ROLLER_SKATING -> "🛼"
-        Sport.GOLF -> "⛳"
-        Sport.ARCHERY -> "🏹"
-        Sport.EQUESTRIAN -> "🏇"
-        Sport.BOWLING -> "🎳"
-        Sport.BILLIARDS -> "🎱"
-        Sport.DARTS -> "🎯"
-        Sport.CUSTOM -> "✨"
-    }
-
-val Sport.isTeamSport: Boolean
-    get() = when (this) {
-        Sport.FOOTBALL, Sport.BASKETBALL, Sport.VOLLEYBALL, Sport.HANDBALL, Sport.FUTSAL,
-        Sport.RUGBY, Sport.AMERICAN_FOOTBALL, Sport.BASEBALL, Sport.SOFTBALL, Sport.CRICKET,
-        Sport.HOCKEY, Sport.ICE_HOCKEY, Sport.WATER_POLO, Sport.BEACH_VOLLEYBALL,
-        Sport.ESPORTS_VALORANT, Sport.ESPORTS_LOL, Sport.ESPORTS_CS2 -> true
-        else -> false
-    }
-
-val Sport.isESport: Boolean
-    get() = when (this) {
-        Sport.ESPORTS_FC, Sport.ESPORTS_VALORANT, Sport.ESPORTS_LOL, Sport.ESPORTS_CS2, Sport.CHESS -> true
-        else -> false
-    }
+// Branch labels, emojis, families and flags live in SportCatalog.kt.
 
 enum class SportCategory(val label: String, val emoji: String) {
     PHYSICAL("Fiziksel Sporlar", "🏃‍♂️"),
-    ESPORTS("E-Spor & Zeka", "🎮"),
+    ESPORTS("E-spor & Oyun", "🎮"),
     CUSTOM("Özel / Diğer", "✨")
 }
 
@@ -191,17 +44,6 @@ data class EventGeoPoint(
     val latitude: Double,
     val longitude: Double
 )
-
-val Sport.category: SportCategory
-    get() = when (this) {
-        Sport.ESPORTS_FC, Sport.ESPORTS_VALORANT, Sport.ESPORTS_LOL,
-        Sport.ESPORTS_CS2, Sport.CHESS -> SportCategory.ESPORTS
-        Sport.CUSTOM -> SportCategory.CUSTOM
-        else -> SportCategory.PHYSICAL
-    }
-
-val physicalSports: List<Sport> = Sport.entries.filter { it.category == SportCategory.PHYSICAL }
-val esportSports: List<Sport> = Sport.entries.filter { it.category == SportCategory.ESPORTS }
 
 val EventStatus.label: String
     get() = when (this) {
@@ -276,7 +118,9 @@ data class Player(
     val fairPlay: Float = 0f,
     val city: String = "İstanbul",
     /** Rating in each sport of the passport; `rating` is the first sport's. */
-    val sportRatings: Map<Sport, Int> = emptyMap()
+    val sportRatings: Map<Sport, Int> = emptyMap(),
+    /** Typed name of the passport's manual branch. */
+    val customSportName: String? = null
 ) {
     val initials: String get() = name.split(" ").mapNotNull { it.firstOrNull()?.uppercase() }.take(2).joinToString("")
     val firstName: String get() = name.substringBefore(" ")
@@ -397,10 +241,13 @@ data class TeamProfile(
     val city: String = "",
     val homeVenue: String = "",
     val networkScope: EventNetworkScope = EventNetworkScope.CITY,
-    val version: Int = 1
+    val version: Int = 1,
+    /** Typed name of a manual branch. */
+    val customSportName: String? = null
 ) {
     val tier: Tier get() = Tier.of(rating)
     val record: String get() = "$wins G · $draws B · $losses M"
+    val displaySportLabel: String get() = sportDisplayLabel(sport, customSportName)
 }
 
 enum class ChallengeStatus(val label: String) { PENDING("Bekliyor"), ACCEPTED("Kabul edildi"), DECLINED("Reddedildi"), SCHEDULED("Planlandı") }
@@ -534,8 +381,12 @@ data class CommunityInfo(
     val sports: List<Sport>,
     val city: String = "",
     val ownerId: String? = null,
-    val version: Int = 1
-)
+    val version: Int = 1,
+    /** Typed names of the manual branch in [sports]. */
+    val customSportNames: List<String> = emptyList()
+) {
+    val sportBadges: List<SportBadge> get() = sportBadges(sports, customSportNames)
+}
 
 data class VenueSlotInfo(
     val id: String,
@@ -569,8 +420,12 @@ data class VenueInfo(
     val phone: String = "",
     val description: String = "",
     val photoUploadIds: List<String> = emptyList(),
-    val ownerId: String = ""
-)
+    val ownerId: String = "",
+    /** Typed names of the manual branch in [sports]. */
+    val customSportNames: List<String> = emptyList()
+) {
+    val sportBadges: List<SportBadge> get() = sportBadges(sports, customSportNames)
+}
 
 enum class ThreadType(val label: String) {
     EVENT("Etkinlik"), TEAM("Takım"), SQUAD("Squad"), BROADCAST("Duyuru"), DIRECT("Direkt")
@@ -617,7 +472,9 @@ data class MatchMemoryPost(
     val isShowcase: Boolean = true,
     val authorAvatarUploadId: String? = null,
     val comments: List<MemoryComment> = emptyList(),
-    val moderationReason: String? = null
+    val moderationReason: String? = null,
+    /** Typed name of a manual branch. */
+    val customSportName: String? = null
 )
 
 data class ChatMsg(
@@ -781,9 +638,12 @@ data class SportSkill(
     val verifiedMatches: Int,
     val winRate: Int,
     val localRank: Int?,
-    val position: String?
+    val position: String?,
+    /** Typed name of the manual branch. */
+    val customSportName: String? = null
 ) {
     val tier: Tier get() = Tier.of(rating)
+    val displaySportLabel: String get() = sportDisplayLabel(sport, customSportName)
 }
 
 data class MatchHistoryItem(

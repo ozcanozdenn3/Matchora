@@ -28,7 +28,8 @@ import com.matchora.app.state.LocalAppLanguage
 import com.matchora.app.state.TeamProfile
 import com.matchora.app.state.appUiText
 import com.matchora.app.state.emoji
-import com.matchora.app.state.label
+import com.matchora.app.state.manualSportNameError
+import com.matchora.app.state.typedSportName
 import com.matchora.app.ui.theme.MColors
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -52,6 +53,10 @@ fun CreateTeamSheet(
     val languageTag = LocalAppLanguage.current.tag
     var teamName by remember(form) { mutableStateOf(draft.s("name")) }
     var selectedSport by remember(form) { mutableStateOf(draft.formEnum("sport", Sport.FOOTBALL)) }
+    // A branch that is not in the list: Sport.CUSTOM plus the name the captain typed.
+    var customSportName by remember(form) { mutableStateOf(draft.s("customSportName")) }
+    var customIsGame by remember(form) { mutableStateOf(draft.b("customIsGame")) }
+    val sportError = manualSportNameError(selectedSport, customSportName)
     var selectedArea by remember(form) { mutableStateOf(draft.s("area", currentArea)) }
     var selectedCity by remember(form) { mutableStateOf(draft.s("city", currentCity)) }
     var homeVenue by remember(form) { mutableStateOf(draft.s("venue")) }
@@ -83,7 +88,8 @@ fun CreateTeamSheet(
     }
 
     CreationDraftEffect(form) { apiPayload(
-        "name" to teamName, "sport" to selectedSport, "area" to selectedArea, "city" to selectedCity,
+        "name" to teamName, "sport" to selectedSport, "customSportName" to customSportName, "customIsGame" to customIsGame,
+        "area" to selectedArea, "city" to selectedCity,
         "venue" to homeVenue, "availability" to availability, "badge" to badgeText,
         "color" to selectedColorIndex, "mmr" to minMmr, "recruiting" to recruitingOpen, "bio" to bio
     ) }
@@ -118,7 +124,7 @@ fun CreateTeamSheet(
                         crestColor = teamColors[selectedColorIndex],
                         teamName = teamName,
                         sportEmoji = selectedSport.emoji,
-                        sportLabel = selectedSport.label,
+                        sportLabel = sportLabelText(selectedSport, customSportName),
                         city = selectedCity,
                         area = selectedArea,
                         recruitingOpen = recruitingOpen,
@@ -192,8 +198,12 @@ fun CreateTeamSheet(
                     SportPickerField(
                         selectedSport = selectedSport,
                         onSelect = { if (it != null) selectedSport = it },
-                        allowAll = false
+                        allowAll = false,
+                        customName = customSportName,
+                        customIsGame = customIsGame,
+                        onManualName = { name, isGame -> selectedSport = Sport.CUSTOM; customSportName = name; customIsGame = isGame }
                     )
+                    if (sportError != null) Text(sportError, color = MColors.Rose, style = MaterialTheme.typography.bodySmall)
 
                     MFloatingActionRow(
                         label = "Kulübün bölgesi",
@@ -275,7 +285,7 @@ fun CreateTeamSheet(
                     text = if (form.busy) "Kulübün kaydediliyor…" else if (needsTokens) "Token yükle · $teamFee TKN gerekli" else if (teamFee > 0) "Kulübü kur · $teamFee TKN" else "Kulübü kur",
                     onClick = {
                         if (needsTokens) { requestTokens(); return@MButton }
-                        if (teamName.isNotBlank()) {
+                        if (teamName.isNotBlank() && sportError == null) {
                             val newTeam = TeamProfile(
                                 id = "team_${teamName.hashCode().toUInt().toString(16)}",
                                 name = teamName.trim(),
@@ -301,14 +311,15 @@ fun CreateTeamSheet(
                                 recruitingOpen = recruitingOpen,
                                 requiredMmr = minMmr,
                                 city = selectedCity,
-                                homeVenue = homeVenue.trim()
+                                homeVenue = homeVenue.trim(),
+                                customSportName = typedSportName(selectedSport, customSportName)
                             )
                             form.submit("team.create", newTeam.toApiPayload(), { onCreateTeam(newTeam) }, onPublished, onDismiss)
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
                     icon = Icons.Rounded.Shield,
-                    enabled = !form.busy && (needsTokens || teamName.trim().length >= 3)
+                    enabled = !form.busy && (needsTokens || teamName.trim().length >= 3 && sportError == null)
                 )
             }
         }

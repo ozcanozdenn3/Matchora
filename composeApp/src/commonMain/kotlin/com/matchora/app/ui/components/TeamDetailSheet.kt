@@ -28,7 +28,6 @@ import com.matchora.app.state.DemoData
 import com.matchora.app.state.Player
 import com.matchora.app.state.TeamProfile
 import com.matchora.app.state.emoji
-import com.matchora.app.state.label
 import com.matchora.app.ui.theme.MColors
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -157,7 +156,7 @@ fun TeamDetailSheet(
                                     }
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text(
-                                        text = "${team.sport.emoji} ${appText(team.sport.label)} · ${team.area} · ${appText(team.tier.label)}",
+                                        text = "${team.sport.emoji} ${sportLabelText(team.sport, team.customSportName)} · ${team.area} · ${appText(team.tier.label)}",
                                         fontSize = 11.sp,
                                         color = Color(0xFFCCD8DB),
                                         maxLines = 2,

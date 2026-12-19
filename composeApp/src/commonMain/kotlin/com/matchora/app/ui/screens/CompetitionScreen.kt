@@ -927,7 +927,7 @@ fun CompetitionScreen(
                     captainedTeams.filter { it.sport == target.sport && it.id != target.id }.forEach { source ->
                         MPremiumMenuRow(
                             text = "${source.badge} ${source.name}",
-                            subtitle = source.sport.label,
+                            subtitle = source.displaySportLabel,
                             icon = Icons.Rounded.Shield,
                             onClick = { challengeTarget = null; currentTarget?.let { onOpenChallengeSheet(source, it) } }
                         )

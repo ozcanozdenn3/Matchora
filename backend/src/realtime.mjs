@@ -1,5 +1,6 @@
 import { ensure, keys } from './errors.mjs';
 import { assertThread } from './model.mjs';
+import { legacyCatalog, legacyCatalogView } from './sport-compat.mjs';
 
 const UUID = /^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$/;
 
@@ -29,7 +30,8 @@ export class RealtimeHub {
       'X-Accel-Buffering': 'no'
     });
     res.flushHeaders?.();
-    const client = { res, token, actor: current, closed: false, checking: false, timer: null };
+    // The connection keeps the catalog its app announced, so every message is written in that app's terms.
+    const client = { res, token, actor: current, legacyCatalog: legacyCatalog(req.headers), closed: false, checking: false, timer: null };
     clients.add(client);
     this.connections.set(actor.id, clients);
     const close = () => {
@@ -75,7 +77,7 @@ export class RealtimeHub {
       client.res.destroy();
       return;
     }
-    client.res.write(`data: ${JSON.stringify(event)}\n\n`);
+    client.res.write(`data: ${JSON.stringify(client.legacyCatalog ? legacyCatalogView(event) : event)}\n\n`);
   }
 
   invalidate(userIds, sourceSessionId = null, threadId = null) {

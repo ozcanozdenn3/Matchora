@@ -64,7 +64,14 @@ private data class FlowGlyph(
     val spin: Float
 )
 
-private val FlowEmojis = Sport.entries.map { it.emoji }.distinct() + listOf("🏆", "👟", "🥅", "🧤")
+// A short curated set, not the whole catalog: every glyph is measured up front and only the first few dozen are drawn.
+internal val FlowEmojis = (listOf(
+    Sport.FOOTBALL, Sport.TENNIS, Sport.TABLE_TENNIS, Sport.BASKETBALL, Sport.VOLLEYBALL, Sport.RUNNING, Sport.SWIMMING,
+    Sport.BADMINTON, Sport.FITNESS, Sport.PILATES_YOGA, Sport.CYCLING, Sport.HANDBALL, Sport.RUGBY, Sport.AMERICAN_FOOTBALL,
+    Sport.BASEBALL, Sport.SOFTBALL, Sport.CRICKET, Sport.HOCKEY, Sport.ICE_HOCKEY, Sport.WATER_POLO, Sport.BOXING,
+    Sport.WRESTLING, Sport.JUDO, Sport.FENCING, Sport.GYMNASTICS, Sport.DANCE, Sport.HIKING, Sport.CLIMBING,
+    Sport.ORIENTEERING, Sport.ROWING, Sport.CANOEING, Sport.SAILING, Sport.SURFING, Sport.DIVING, Sport.SKIING, Sport.GOLF
+).map { it.emoji } + listOf("🏆", "👟", "🥅", "🧤")).distinct()
 
 @Composable
 fun SportsFlowBackground(

@@ -13,6 +13,12 @@ import kotlinx.serialization.json.*
 import kotlinx.datetime.Clock
 
 class BackendFailure(val code: String, message: String, val status: Int = 0) : Exception(message)
+/**
+ * Sent with every API request, the realtime connection included. It tells the server this build knows the
+ * 186-code branch catalog; without it the server answers in the 63-code form of the older apps.
+ */
+const val CATALOG_HEADER = "X-Matchora-Catalog"
+const val CATALOG_VERSION = "2"
 /** Full event ID, or the short invitation code from share texts (ILN-XXXXXX). */
 internal fun isEventLookupId(value: String): Boolean =
     Regex("[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}").matches(value) ||
@@ -35,7 +41,8 @@ object NativeSessionPersistence : SessionPersistence {
 class BackendRepository(val baseUrl: String = BackendBuildConfig.BASE_URL, val mode: String = BackendBuildConfig.MODE,
     private val transport: suspend (ApiHttpRequest) -> ApiHttpResponse = ::executeApiRequest,
     private val persistence: SessionPersistence = NativeSessionPersistence,
-    pendingSendStorage: PendingSendStorage = DevicePendingSendStorage) {
+    pendingSendStorage: PendingSendStorage = DevicePendingSendStorage,
+    private val realtime: suspend (String, Map<String, String>, (String) -> Unit) -> Unit = ::observeRealtime) {
     val enabled: Boolean get() = mode != "preview"
     private val parser = Json { ignoreUnknownKeys = true }
     private val requestMutex = Mutex()
@@ -159,7 +166,7 @@ class BackendRepository(val baseUrl: String = BackendBuildConfig.BASE_URL, val m
                     val owner = userId
                     val token = session?.s("accessToken") ?: break
                     invalidationMutex.withLock { reconcileNeeded = true }
-                    observeRealtime(baseUrl.trimEnd('/') + "/v1/realtime", mapOf("Authorization" to "Bearer $token")) { frame ->
+                    realtime(baseUrl.trimEnd('/') + "/v1/realtime", mapOf("Authorization" to "Bearer $token", CATALOG_HEADER to CATALOG_VERSION)) { frame ->
                         if (userId == owner) events.trySend(frame)
                     }
                     backoff = 1000
@@ -367,7 +374,7 @@ class BackendRepository(val baseUrl: String = BackendBuildConfig.BASE_URL, val m
 
     private suspend fun raw(path: String, method: String, body: ByteArray?, headers: Map<String, String>, onUploadProgress: ((Long,Long)->Unit)? = null): ApiHttpResponse {
         if (baseUrl.isBlank()) throw BackendFailure("CONFIGURATION_REQUIRED", "API adresi yapılandırılmadı.")
-        return try { transport(ApiHttpRequest(baseUrl.trimEnd('/') + path, method, headers, body, onUploadProgress)) }
+        return try { transport(ApiHttpRequest(baseUrl.trimEnd('/') + path, method, headers + (CATALOG_HEADER to CATALOG_VERSION), body, onUploadProgress)) }
         catch (error: kotlinx.coroutines.CancellationException) { throw error }
         catch (error: Exception) { throw BackendFailure("OFFLINE", "Sunucuya ulaşılamadı. Bağlantını kontrol edip tekrar dene.") }
     }

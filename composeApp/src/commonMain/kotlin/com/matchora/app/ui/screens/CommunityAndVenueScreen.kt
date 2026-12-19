@@ -496,14 +496,14 @@ fun CommunityAndVenueScreen(
                             )
                             if (fresh.sports.isNotEmpty()) {
                                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    items(fresh.sports) { sport ->
+                                    items(fresh.sportBadges) { badge ->
                                         Surface(
                                             shape = RoundedCornerShape(8.dp),
                                             color = Color(0xFFF1F5F9),
                                             border = BorderStroke(1.dp, Color(0xFFE2E8F0))
                                         ) {
                                             Text(
-                                                text = "${sport.emoji} ${appText(sport.label)}",
+                                                text = sportBadgeText(badge),
                                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                                 fontSize = 10.5.sp,
                                                 fontWeight = FontWeight.SemiBold,
