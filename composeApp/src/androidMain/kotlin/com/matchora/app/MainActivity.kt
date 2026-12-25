@@ -1,11 +1,20 @@
 package com.matchora.app
 
 import android.os.Bundle
+import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 
 class MainActivity : ComponentActivity() {
+    // Applied to the whole context, so sheets and dialogs (their own windows) use the same scale.
+    override fun attachBaseContext(newBase: Context) {
+        val system = newBase.resources.configuration
+        val scale = com.matchora.app.state.phoneUiScale(system.smallestScreenWidthDp, system.densityDpi, system.fontScale)
+        val override = Configuration().apply { densityDpi = scale.densityDpi; fontScale = scale.fontScale }
+        super.attachBaseContext(newBase.createConfigurationContext(override))
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         com.matchora.app.data.AndroidBackendRuntime.context = applicationContext
